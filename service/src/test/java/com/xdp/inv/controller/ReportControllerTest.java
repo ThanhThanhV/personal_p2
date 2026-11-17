@@ -1,5 +1,15 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.service.report.WarehouseInventoryService;
+import com.xdp.inv.service.report.InventoryInboundOutboundService;
+import com.xdp.inv.service.report.InventoryLedgerService;
+import com.xdp.inv.service.report.ItemHistoryReportService;
+import com.xdp.inv.service.report.InventoryAgeReportService;
+import com.xdp.inv.service.report.InventoryWarehouseTypeReportService;
+import com.xdp.inv.service.report.AverageCostByFactoryService;
+import com.xdp.inv.service.report.SlowMovingReportService;
+import com.xdp.inv.service.report.InventoryReportDetailService;
+import com.xdp.inv.service.report.InventoryClosingStockService;
 import com.xdp.inv.dto.report.filter.InventoryReportFilter;
 import com.xdp.inv.service.report.InventoryReportService;
 import com.xdp.inv.service.report.ShiftHandoverReportService;
@@ -27,7 +37,12 @@ class ReportControllerTest {
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new ReportController(inventoryService, shiftService)).build();
+        mvc = MockMvcBuilders.standaloneSetup(new ReportController(
+                mock(WarehouseInventoryService.class), mock(InventoryInboundOutboundService.class),
+                mock(InventoryLedgerService.class), mock(ItemHistoryReportService.class), inventoryService,
+                mock(InventoryAgeReportService.class), mock(InventoryWarehouseTypeReportService.class),
+                mock(AverageCostByFactoryService.class), shiftService, mock(SlowMovingReportService.class),
+                mock(InventoryReportDetailService.class), mock(InventoryClosingStockService.class))).build();
     }
 
     @Test
@@ -64,10 +79,10 @@ class ReportControllerTest {
             "average-cost-by-factory-report", "slow-moving-report", "inventory-report-detail",
             "reports-exist-by-account"
     })
-    void disabledLegacyReportsAreNotRegistered(String endpoint) throws Exception {
+    void restoredLegacyReportsAreRegistered(String endpoint) throws Exception {
         mvc.perform(post("/report/" + endpoint).header("cid", "137")
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk());
         verifyNoInteractions(inventoryService, shiftService);
     }
 }

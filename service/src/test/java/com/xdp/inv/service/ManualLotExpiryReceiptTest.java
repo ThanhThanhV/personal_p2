@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.model.LotBinding;
 import com.xdp.inv.model.LotCatalog;
 import com.xdp.inv.repository.custom.ManualLotReceiptCustomRepo;
@@ -9,7 +10,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ExpiryCalculationMethod;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;

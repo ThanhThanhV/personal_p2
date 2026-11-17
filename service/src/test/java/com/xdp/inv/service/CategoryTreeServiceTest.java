@@ -19,7 +19,7 @@ import static org.mockito.Mockito.when;
 class CategoryTreeServiceTest {
 
     private final CategoryRepo repo = mock(CategoryRepo.class);
-    private final CategoryService service = new CategoryService();
+    private final CategoryService service = new CategoryService(null);
     private final RequestContext context = RequestContext.of(137L, "tester");
 
     @BeforeEach

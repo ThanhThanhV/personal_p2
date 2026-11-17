@@ -14,9 +14,15 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.*;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.StringJoiner;
 
 /** Loc han muc trong DB truoc COUNT/OFFSET, khong loc lai sau khi da phan trang. */
 @Repository
@@ -27,6 +33,7 @@ public class AuditAdjustmentOptionsCustomRepo {
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String dbSchema;
 
+    /** Giai đoạn 2: nguồn chọn kiểm kê có join danh mục cũ.
     private static final String SOURCE = """
             SELECT a.id AS audit_id, a.code AS audit_code, a.name AS audit_name, a.period,
                    a.location_id AS audit_location_id, al.code AS audit_location_code, al.name AS audit_location_name,
@@ -55,6 +62,40 @@ public class AuditAdjustmentOptionsCustomRepo {
               AND ((:direction = 'ADJ-IN' AND d.discrepancy > 0)
                 OR (:direction = 'ADJ-OUT' AND d.discrepancy < 0))
             """;
+
+    */
+
+    private static final String SOURCE = """
+            SELECT a.id AS audit_id, a.code AS audit_code, a.name AS audit_name, a.period,
+                   a.location_id AS audit_location_id,
+                   d.id AS ref_id, d.item_id,
+                   l.id AS lot_id, l.code AS lot_code, l.site_id, l.warehouse_id, l.location_id,
+                   d.unit, d.unit_cost, d.discrepancy
+            FROM {schema}.inv_audit a
+            JOIN {schema}.inv_audit_detail d ON d.audit_id = a.id AND d.company_id = a.company_id
+            JOIN {schema}.lot_master l ON l.id = d.lot_id AND l.company_id = d.company_id
+            WHERE a.company_id = :companyId AND a.status = 1
+              AND (d.status IS NULL OR d.status <> 0)
+              AND d.unit IS NOT NULL AND TRIM(d.unit) <> '' AND d.unit_cost >= 0
+              AND l.item_id = d.item_id AND l.site_id = a.site_id AND l.warehouse_id = a.warehouse_id
+              AND (a.location_id IS NULL OR l.location_id = a.location_id)
+              AND ((:direction = 'ADJ-IN' AND d.discrepancy > 0)
+                OR (:direction = 'ADJ-OUT' AND d.discrepancy < 0))
+            """;
+
+    /** ID ứng viên để service lấy MD theo batch và resolve mã trước COUNT/OFFSET. */
+    public List<Object[]> findDimensions(RequestContext context, AuditAdjustmentOptionsRequest request) {
+        Query query = source(context, request);
+        return jdbc.query(schema("SELECT DISTINCT item_id, site_id, warehouse_id, location_id, audit_location_id FROM ("
+                        + query.sql + ") candidates"), query.parameters,
+                (rs, index) -> new Object[]{
+                        rs.getObject("item_id", Long.class),
+                        rs.getObject("site_id", Long.class),
+                        rs.getObject("warehouse_id", Long.class),
+                        rs.getObject("location_id", Long.class),
+                        rs.getObject("audit_location_id", Long.class)
+                });
+    }
 
     private static final String ACTIVE_USAGE = """
               AND (t.ref_type = 'AUDIT' OR (t.ref_type IS NULL AND h.type = 'AUDIT'))
@@ -85,10 +126,16 @@ public class AuditAdjustmentOptionsCustomRepo {
                 ORDER BY t.id
                 """;
         return jdbc.query(schema(sql), query.parameters, (rs, index) -> new NonCanonicalUsage(
-                rs.getLong("id"), rs.getObject("ref_id", Long.class), rs.getString("unit"),
-                rs.getBigDecimal("quantity"), rs.getString("document_code"), rs.getString("audit_code")));
+                rs.getLong("id"),
+                rs.getObject("ref_id", Long.class),
+                rs.getString("unit"),
+                rs.getBigDecimal("quantity"),
+                rs.getString("document_code"),
+                rs.getString("audit_code")
+        ));
     }
 
+    /** Giai đoạn 2: trả nhãn danh mục trực tiếp từ SQL cũ.
     public Page<AuditAdjustmentHeaderOption> findHeaders(RequestContext context, AuditAdjustmentOptionsRequest request,
                                                        Pageable pageable, Map<Long, BigDecimal> quantities) {
         Query query = eligible(context, request, quantities);
@@ -113,6 +160,37 @@ public class AuditAdjustmentOptionsCustomRepo {
         return new PageImpl<>(content, pageable, total);
     }
 
+    */
+
+    public Page<AuditAdjustmentHeaderOption> findHeaders(RequestContext context, AuditAdjustmentOptionsRequest request,
+                                                       Pageable pageable, Map<Long, BigDecimal> quantities) {
+        Query query = eligible(context, request, quantities);
+        String grouped = """
+                SELECT audit_id, audit_code, audit_name, period, site_id, warehouse_id,
+                       audit_location_id,
+                       COUNT(*) AS eligible_detail_count
+                FROM eligible
+                GROUP BY audit_id, audit_code, audit_name, period, site_id, warehouse_id,
+                         audit_location_id
+                """;
+        long total = jdbc.queryForObject(schema(query.sql + " SELECT COUNT(*) FROM (" + grouped + ") headers"),
+                query.parameters, Long.class);
+        query.parameters.addValue("size", pageable.getPageSize()).addValue("offset", pageable.getOffset());
+        List<AuditAdjustmentHeaderOption> content = jdbc.query(schema(query.sql + grouped
+                        + " ORDER BY audit_id LIMIT :size OFFSET :offset"), query.parameters,
+                (rs, index) -> new AuditAdjustmentHeaderOption(
+                        rs.getLong("audit_id"),
+                        rs.getString("audit_code"),
+                        rs.getString("audit_name"),
+                        rs.getString("period"),
+                        rs.getLong("site_id"),
+                        rs.getLong("warehouse_id"),
+                        rs.getObject("audit_location_id", Long.class),
+                        rs.getInt("eligible_detail_count")
+                ));
+        return new PageImpl<>(content, pageable, total);
+    }
+
     public List<AuditAdjustmentTransactionOption> findDetails(RequestContext context, AuditAdjustmentOptionsRequest request,
                                                               Map<Long, BigDecimal> quantities) {
         Query query = eligible(context, request, quantities);
@@ -126,7 +204,7 @@ public class AuditAdjustmentOptionsCustomRepo {
         StringJoiner overrides = new StringJoiner(" UNION ALL ");
         int index = 0;
         // Chi sinh ten bind theo index noi bo; khong noi gia tri input vao SQL.
-        for (var entry : quantities.entrySet()) {
+        for (Map.Entry<Long, BigDecimal> entry : quantities.entrySet()) {
             overrides.add("SELECT CAST(:usageId" + index + " AS BIGINT) AS id, CAST(:usageQty" + index
                     + " AS NUMERIC(38,6)) AS quantity");
             source.parameters.addValue("usageId" + index, entry.getKey()).addValue("usageQty" + index, entry.getValue());
@@ -164,6 +242,7 @@ public class AuditAdjustmentOptionsCustomRepo {
         return new Query(sql, source.parameters);
     }
 
+    /** Giai đoạn 2: bộ lọc mã tham chiếu alias danh mục cũ.
     private Query source(RequestContext context, AuditAdjustmentOptionsRequest request) {
         StringBuilder sql = new StringBuilder(SOURCE);
         MapSqlParameterSource parameters = new MapSqlParameterSource("companyId", context.getCompanyId())
@@ -184,6 +263,41 @@ public class AuditAdjustmentOptionsCustomRepo {
         appendSelection(sql, parameters, "lot", "l.id", "l.code",
                 request.getLotId(), request.getLotIds(), request.getLotCode(), request.getLotCodes(), true);
         return new Query(sql.toString(), parameters);
+    }
+
+    */
+
+    private Query source(RequestContext context, AuditAdjustmentOptionsRequest request) {
+        StringBuilder sql = new StringBuilder(SOURCE);
+        MapSqlParameterSource parameters = new MapSqlParameterSource("companyId", context.getCompanyId())
+                .addValue("direction", request.getDirection());
+        appendText(sql, parameters, "auditCode", "a.code", request.getAuditCode());
+
+        if (request.getAuditCodes() != null && !request.getAuditCodes().isEmpty()) {
+            sql.append(" AND a.code IN (:auditCodes)"); parameters.addValue("auditCodes", request.getAuditCodes());
+        }
+        appendIds(sql, parameters, "site", "l.site_id", request.getSiteId(), request.getSiteIds());
+        appendIds(sql, parameters, "warehouse", "l.warehouse_id", request.getWarehouseId(), request.getWarehouseIds());
+        appendIds(sql, parameters, "location", "l.location_id", request.getLocationId(), request.getLocationIds());
+        appendIds(sql, parameters, "item", "d.item_id", request.getItemId(), request.getItemIds());
+        appendSelection(sql, parameters, "lot", "l.id", "l.code",
+                request.getLotId(), request.getLotIds(), request.getLotCode(), request.getLotCodes(), true);
+        return new Query(sql.toString(), parameters);
+    }
+
+    private void appendIds(StringBuilder sql, MapSqlParameterSource parameters, String field,
+            String column, Long id, Set<Long> ids) {
+        Set<Long> selected = new LinkedHashSet<>();
+        if (ids != null) {
+            selected.addAll(ids);
+        }
+        if (id != null) {
+            selected.add(id);
+        }
+        if (!selected.isEmpty()) {
+            sql.append(" AND ").append(column).append(" IN (:").append(field).append("Ids)");
+            parameters.addValue(field + "Ids", selected);
+        }
     }
 
     /** Trong mot cap: gop ID don/nhieu; co ID thi bo qua ma. Cac cap khac nhau ket hop AND. */
@@ -223,6 +337,7 @@ public class AuditAdjustmentOptionsCustomRepo {
         }
     }
 
+    /** Giai đoạn 2: mapper đọc nhãn từ các join cũ.
     private AuditAdjustmentTransactionOption mapDetail(ResultSet rs, int row) throws SQLException {
         Set<String> documents = new LinkedHashSet<>();
         var array = rs.getArray("used_document_codes");
@@ -251,6 +366,44 @@ public class AuditAdjustmentOptionsCustomRepo {
                 rs.getObject("location_id", Long.class),
                 rs.getString("location_code"),
                 rs.getString("location_name"),
+                rs.getString("unit"),
+                rs.getBigDecimal("unit_cost"),
+                rs.getBigDecimal("discrepancy"),
+                rs.getBigDecimal("approved_quantity"),
+                rs.getBigDecimal("pending_quantity"),
+                rs.getBigDecimal("draft_quantity"),
+                rs.getBigDecimal("remaining_quantity"),
+                documents
+        );
+    }
+
+    */
+
+    private AuditAdjustmentTransactionOption mapDetail(ResultSet rs, int row) throws SQLException {
+        Set<String> documents = new LinkedHashSet<>();
+        Array array = rs.getArray("used_document_codes");
+        if (array != null) {
+            try {
+                for (Object value : (Object[]) array.getArray()) {
+                    documents.add(value.toString());
+                }
+            } finally {
+                array.free();
+            }
+        }
+        // Chi tiet kiem ke chua co ma code; khong gan ma header vao refCode.
+        return new AuditAdjustmentTransactionOption(
+                "AUDIT",
+                rs.getString("audit_code"),
+                null,
+                rs.getLong("ref_id"),
+                rs.getLong("audit_id"),
+                rs.getLong("item_id"),
+                rs.getLong("lot_id"),
+                rs.getString("lot_code"),
+                rs.getLong("site_id"),
+                rs.getLong("warehouse_id"),
+                rs.getObject("location_id", Long.class),
                 rs.getString("unit"),
                 rs.getBigDecimal("unit_cost"),
                 rs.getBigDecimal("discrepancy"),

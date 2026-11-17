@@ -1,10 +1,10 @@
 package com.xdp.inv.service.workflow.inv_audit;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.InvAudit;
 import com.xdp.inv.model.InvAuditDetail;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.InvAuditDetailRepo;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.service.support.AuditStorageValidator;
 import com.xdp.lib.dto.RequestContext;
@@ -28,7 +28,7 @@ class InvAuditItemStorageTest {
     private final InvAuditDetailRepo details = mock(InvAuditDetailRepo.class);
     private final LotMasterRepo lots = mock(LotMasterRepo.class);
     private final InvAuditScopeValidator validator = new InvAuditScopeValidator(details, lots,
-            mock(ItemRepo.class), mock(AuditStorageValidator.class));
+            mock(MdInventoryCatalog.class), mock(AuditStorageValidator.class));
     private final RequestContext context = RequestContext.of(137L, "audit-storage-test");
     private final InvAudit audit = InvAudit.builder().id(10L).companyId(137L).code("AUDIT-10")
             .siteId(30L).warehouseId(40L).build();

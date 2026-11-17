@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.cancel_document.process;
 
 import com.xdp.inv.repository.CancellationDependencyRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -27,7 +28,7 @@ class CancellationDownstreamGuardTest {
         when(repo.findUnsafeGiDownstreamMovements(137L, Set.of("GI-001")))
                 .thenReturn(List.of());
 
-        assertThatCode(() -> new CancellationDownstreamGuard(repo).validateGi(
+        assertThatCode(() -> new CancellationDownstreamGuard(repo, mock(MdInventoryCatalog.class)).validateGi(
                 RequestContext.of(137L, "test"), source("GI-001", null)))
                 .doesNotThrowAnyException();
     }
@@ -42,7 +43,7 @@ class CancellationDownstreamGuardTest {
         when(repo.findUnsafeGiDownstreamMovements(137L, Set.of("GI-001")))
                 .thenReturn(List.of(blocking));
 
-        assertThatThrownBy(() -> new CancellationDownstreamGuard(repo).validateGi(
+        assertThatThrownBy(() -> new CancellationDownstreamGuard(repo, mock(MdInventoryCatalog.class)).validateGi(
                 RequestContext.of(137L, "test"), source("GI-001", null)))
                 .isInstanceOf(BusinessException.class);
     }
@@ -53,7 +54,7 @@ class CancellationDownstreamGuardTest {
         when(repo.findUnsafeGiDownstreamMovements(137L, Set.of("GI-ORIGINAL")))
                 .thenReturn(List.of());
 
-        new CancellationDownstreamGuard(repo).validateGi(RequestContext.of(137L, "test"),
+        new CancellationDownstreamGuard(repo, mock(MdInventoryCatalog.class)).validateGi(RequestContext.of(137L, "test"),
                 source("GI-CANCEL-001", "GI-ORIGINAL"));
 
         verify(repo).findUnsafeGiDownstreamMovements(137L, Set.of("GI-ORIGINAL"));
@@ -66,10 +67,11 @@ class CancellationDownstreamGuardTest {
                 .getAnnotation(Query.class).value();
 
         assertThat(sql)
-                .contains("history.create_date>source_item_sites.source_create_date")
-                .contains("blocking_header.transaction IN ('TRANSFER','ADJ-IN','ADJ-OUT')")
-                .contains("COALESCE(blocking_header.ref_type,'')<>'DOCUMENT-CANCEL'")
-                .contains("blocking_header.status=1");
+                .contains("history.create_date > source_item_sites.source_create_date")
+                .contains("blocking_header.transaction IN ('TRANSFER', 'ADJ-IN', 'ADJ-OUT')")
+                .contains("COALESCE(blocking_header.ref_type, '') <> 'DOCUMENT-CANCEL'")
+                .contains("blocking_header.status = 1", "item_site.item_id AS \"itemId\"", "item_site.site_id AS \"siteId\"")
+                .doesNotContain("JOIN scm_inv_service.item item", "JOIN scm_inv_service.site site");
     }
 
     private CancellationSourceData source(String code, String refCode) {

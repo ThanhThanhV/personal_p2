@@ -6,7 +6,7 @@ import com.xdp.inv.dto.response.ItemTransactionResponseDTO;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExpiryPolicyHistory;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.dto.response.ItemSuggestResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ExpiryCalculationMethod;

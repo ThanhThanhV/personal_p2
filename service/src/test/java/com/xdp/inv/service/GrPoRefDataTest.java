@@ -1,5 +1,8 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.dto.request.GrPoRefRequest;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvHeaderRepo;
@@ -7,7 +10,6 @@ import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_po.sdk.api.SharedGrHeaderAPI;
 import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
 import com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI;
@@ -146,7 +148,7 @@ class GrPoRefDataTest {
     @Test
     void apiScopeMaSaiKhongFallbackVaPhieuGocChiThayNguonCuaNo() {
         InvHeaderRepo repo = mock(InvHeaderRepo.class);
-        ItemService items = mock(ItemService.class);
+        MdInventoryCatalog items = mock(MdInventoryCatalog.class);
         GrPoRefQueryService query = new GrPoRefQueryService(repo, headers, transactions, service, items, dataSource);
         when(repo.findByCompanyIdAndCode(137L, "INV-1")).thenReturn(Optional.of(pushed()));
         GrPoRefRequest request = new GrPoRefRequest();

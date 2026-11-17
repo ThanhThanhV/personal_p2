@@ -18,6 +18,8 @@ import java.util.regex.Pattern;
 
 @Component
 @Slf4j
+// Contract/SQL danh mục cũ; caller mới dùng DTO điều kiện và API tìm kiếm tại MD.
+@Deprecated(forRemoval = true)
 public class ConditionSqlBuilder {
 
     @Value("${DB_SCHEMA:scm_inv_service}")

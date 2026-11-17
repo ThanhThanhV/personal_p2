@@ -1,5 +1,7 @@
 package com.xdp.scm_inv.sdk.dto.response;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+
 import com.xdp.lib.models.CouchDbEntity;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ExpiryCalculationMethod;
 import io.swagger.v3.oas.annotations.media.Schema;

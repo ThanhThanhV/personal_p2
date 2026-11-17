@@ -25,10 +25,10 @@ class SoReservationOpenApiContractTest {
     @ValueSource(strings = {"processSO", "processCancelSO"})
     void reservationOperationsDescribeArrayPayloadAndBothOutcomes(String name) throws Exception {
         Method method = ItemWarehouseAllocationController.class.getDeclaredMethod(name,
-                Long.class, String.class, String.class, List.class);
+                Long.class, String.class, List.class);
         assertFalse(method.getAnnotation(Operation.class).description().isBlank());
         assertEquals(2, method.getAnnotation(ApiResponses.class).value().length);
-        RequestBody body = method.getParameters()[3].getAnnotation(RequestBody.class);
+        RequestBody body = method.getParameters()[2].getAnnotation(RequestBody.class);
         assertNotNull(body);
         assertTrue(body.required());
         assertEquals(BaseTransactionDTO.class, body.content()[0].array().schema().implementation());

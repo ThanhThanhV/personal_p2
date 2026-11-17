@@ -12,6 +12,7 @@ import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
+@Deprecated(forRemoval = true)
 public class WarehouseLocationOptionsService {
     private final WarehouseLocationOptionsRepository repository;
 

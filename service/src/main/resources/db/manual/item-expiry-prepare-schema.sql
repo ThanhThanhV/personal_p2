@@ -1,3 +1,5 @@
+/*
+DDL cũ chuẩn bị cả danh mục Kho; chỉ giữ tra cứu trước khi xóa.
 -- DDL dùng chung bởi API /migrate-data/item-expiry/schema sau metadata preflight.
 -- API quản lý transaction/khóa/timeout. Không chạy cùng backfill trong một transaction.
 -- Chỉ bổ sung schema HSD: không rename *_v2, không sửa Flyway history/checksum.
@@ -48,6 +50,26 @@ CREATE TABLE IF NOT EXISTS scm_inv_service.item_expiry_policy_history (
 
 CREATE UNIQUE INDEX IF NOT EXISTS item_expiry_policy_history_uq_version
     ON scm_inv_service.item_expiry_policy_history (company_id, item_id, policy_version);
+
+CREATE INDEX IF NOT EXISTS inv_transaction_idx_company_id_id
+    ON scm_inv_service.inv_transaction (company_id, id);
+
+*/
+
+-- Metadata Item/history do MD quản lý; API Kho chỉ chuẩn bị schema giao dịch/lô.
+ALTER TABLE scm_inv_service.inv_transaction
+    ADD COLUMN IF NOT EXISTS manufactured_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS expired_at TIMESTAMPTZ;
+
+ALTER TABLE scm_inv_service.lot_master
+    ADD COLUMN IF NOT EXISTS manufactured_at TIMESTAMPTZ;
+
+ALTER TABLE scm_inv_service.lot_catalog
+    ADD COLUMN IF NOT EXISTS manufactured_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS expired_at TIMESTAMPTZ;
+
+ALTER TABLE IF EXISTS scm_inv_service.migrate_lot_master
+    ADD COLUMN IF NOT EXISTS manufactured_at TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS inv_transaction_idx_company_id_id
     ON scm_inv_service.inv_transaction (company_id, id);

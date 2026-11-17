@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.repository.PrdInvRefRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -23,6 +24,7 @@ public class PrdProdReceiptQueryService {
 
     private final PrdInvRefRepo prdInvRefRepo;
     private final InvHeaderRepo invHeaderRepo;
+    private final MdInventoryCatalog mdCatalog;
 
     @Transactional(readOnly = true)
     public List<PrdProdReceiptLineDTO> search(
@@ -43,6 +45,8 @@ public class PrdProdReceiptQueryService {
         if (lines.isEmpty()) {
             return lines;
         }
+        mdCatalog.enrichCatalogRows(context, lines);
+
         Set<Long> transactionIds = lines.stream()
                 .map(PrdProdReceiptLineDTO::getTransactionId)
                 .collect(Collectors.toSet());

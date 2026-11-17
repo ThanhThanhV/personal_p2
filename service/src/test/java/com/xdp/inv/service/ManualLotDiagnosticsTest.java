@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.model.LotBinding;
 import com.xdp.inv.model.LotCatalog;
 import com.xdp.inv.repository.custom.ManualLotReceiptCustomRepo;
@@ -10,7 +11,6 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;

@@ -3,16 +3,16 @@ package com.xdp.inv.serial.validation;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.SerialTransaction;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.serial.domain.SerialOperation;
-import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.inv.serial.support.SerialItemPolicy;
+import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialState;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
@@ -79,8 +79,8 @@ public class SerialValidationHandler {
 
         List<InvTransaction> transactions = transactionSupport
                 .loadTransactions(context.getCompanyId(), headerId);
-        Map<Long, Item> itemById = transactionSupport
-                .loadItems(context.getCompanyId(), transactions);
+        Map<Long, ItemDTO> itemById = transactionSupport
+                .loadItems(context, transactions);
         List<SerialTransaction> draftHistories = serialTransactionRepository
                 .findByCompanyIdAndHeaderIdAndState(
                         context.getCompanyId(), headerId, SerialState.DRAFT.getValue());
@@ -127,11 +127,11 @@ public class SerialValidationHandler {
 
     private int expectedQuantity(
             InvTransaction transaction,
-            Map<Long, Item> itemById,
+            Map<Long, ItemDTO> itemById,
             Integer headerStatus,
             Set<Long> trackedTransactionIds
     ) {
-        Item item = transactionSupport.requireItem(transaction, itemById);
+        ItemDTO item = transactionSupport.requireItem(transaction, itemById);
         boolean submitted = ApplicationConstants.STATUS_PENDING.equals(headerStatus)
                 || ApplicationConstants.STATUS_APPROVED.equals(headerStatus);
         boolean required = submitted

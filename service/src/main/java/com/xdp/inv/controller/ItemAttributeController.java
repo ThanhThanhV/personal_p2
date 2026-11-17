@@ -21,12 +21,13 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Tag(name = "ItemAttributeController", description = "Item Attribute Controller")
+@Deprecated(forRemoval = true)
 public class ItemAttributeController {
 
     final ItemAttributeService service;
 
     @GetMapping("/get-values")
-    @Operation(summary = "Get Values By Code")
+    @Operation(deprecated = true, summary = "Get Values By Code")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getValues(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -40,7 +41,7 @@ public class ItemAttributeController {
     }
 
     @GetMapping("/get-by/{categoryId}/{itemId}")
-    @Operation(summary = "Get List By CategoryID & ItemID")
+    @Operation(deprecated = true, summary = "Get List By CategoryID & ItemID")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getItemAttributes(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -56,7 +57,7 @@ public class ItemAttributeController {
     }
 
     @PostMapping("/process-save/{itemId}")
-    @Operation(summary = "Create new Attribute By ItemID")
+    @Operation(deprecated = true, summary = "Create new Attribute By ItemID")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> processSave(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,

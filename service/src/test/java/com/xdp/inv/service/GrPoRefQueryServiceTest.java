@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.dto.request.GrPoRefRequest;
 import com.xdp.inv.dto.response.GrPoLineResponse;
@@ -48,7 +50,7 @@ class GrPoRefQueryServiceTest {
     private final SharedGrHeaderAPI headers = mock(SharedGrHeaderAPI.class);
     private final SharedGrTransactionAPI transactions = mock(SharedGrTransactionAPI.class);
     private final GrPoRefService references = mock(GrPoRefService.class);
-    private final ItemService items = mock(ItemService.class);
+    private final MdInventoryCatalog items = mock(MdInventoryCatalog.class);
     private final DataSource dataSource = mock(DataSource.class);
     private final Connection connection = mock(Connection.class);
     private final GrPoRefQueryService query = new GrPoRefQueryService(
@@ -57,7 +59,7 @@ class GrPoRefQueryServiceTest {
     @BeforeEach
     void setUp() throws Exception {
         when(dataSource.getConnection()).thenReturn(connection);
-        when(items.getMapByIds(eq(context), anySet())).thenReturn(Map.of());
+        when(items.itemsWithExchangesByIds(eq(context), anySet())).thenReturn(Map.of());
         when(references.otherDrafts(eq(connection), eq(context), any(), anySet(), anySet(), anyBoolean()))
                 .thenReturn(List.of());
     }
@@ -114,7 +116,8 @@ class GrPoRefQueryServiceTest {
         assertThat(result.getTotalElements()).isEqualTo(92);
         verify(transactions).inventoryLinePage(eq(context), any(), eq(0), eq(20));
         verifyNoMoreInteractions(transactions);
-        verifyNoInteractions(headers, items);
+        verifyNoInteractions(headers);
+        verify(items).itemsWithExchangesByIds(eq(context), anySet());
     }
 
     @Test
@@ -196,7 +199,7 @@ class GrPoRefQueryServiceTest {
             assertThat(row.ownQuantity()).isEqualByComparingTo("9");
             assertThat(row.usedQuantity()).isEqualByComparingTo("1");
         });
-        verifyNoInteractions(items);
+        verify(items).itemsWithExchangesByIds(eq(context), anySet());
     }
 
     @Test

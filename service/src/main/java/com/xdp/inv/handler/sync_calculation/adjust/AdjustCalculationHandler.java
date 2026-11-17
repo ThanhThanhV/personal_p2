@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.sync_calculation.adjust;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
@@ -166,7 +167,7 @@ public class AdjustCalculationHandler
         // Dieu chinh Tang/Giam
         boolean increase = command.equals(ApplicationConstants.Command.INCREASE.name());
 
-        Map<Long, ItemDTO> items = itemService.findMapByIds(context, itemIds);
+        Map<Long, ItemDTO> items = mdCatalog.itemsWithExchangesByIds(context, itemIds);
         for (LotTransactionDTO tranDTO : lotTransactions) {
             ItemDTO item = items.get(tranDTO.getItemId());
             ApplicationConstants.ValidationCode itemError = ValidateUtils.inventoryItemError(item);
@@ -197,13 +198,13 @@ public class AdjustCalculationHandler
             // Neu khac don vi co so thi quy doi
             if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
                 // Gan cho TransactionDTO
-                BigDecimal baseQuantity = itemExchangeService.convertQuantity(
+                BigDecimal baseQuantity = mdItemExchangeService.convertQuantity(
                         tranDTO.getItemId(), tranDTO.getUnit(),
                         tranDTO.getUnitBase(), tranDTO.getQuantity(), item);
                 tranDTO.setUnit(tranDTO.getUnitBase());
                 tranDTO.setQuantity(baseQuantity);
-            } else if (tranDTO.getUnitBase() != null && itemExchangeService != null) {
-                itemExchangeService.convertQuantity(
+            } else if (tranDTO.getUnitBase() != null && mdItemExchangeService != null) {
+                mdItemExchangeService.convertQuantity(
                         tranDTO.getItemId(), tranDTO.getUnit(),
                         tranDTO.getUnitBase(), tranDTO.getQuantity(), item);
             }

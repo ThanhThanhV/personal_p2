@@ -1,13 +1,13 @@
 package com.xdp.inv.handler.transaction;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.service.ItemExchangeService;
+import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -103,13 +103,13 @@ class AbstractBusinessHandlerUnitValidationTest {
     @Test
     void shouldStoreBaseUnitAndBaseQuantityTogether() {
         TestBusinessHandler handler = new TestBusinessHandler();
-        ItemExchangeService exchangeService = mock(ItemExchangeService.class);
-        ReflectionTestUtils.setField(handler, "quantityPolicyService", exchangeService);
+        MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
+        ReflectionTestUtils.setField(handler, "mdItemExchangeService", mdItemExchangeService);
         InvTransactionDTO row = validRow("BOX");
         ItemDTO item = ItemDTO.builder().id(20L).code("ITEM01").unit("EA").build();
         RefTransactionResponse response = new RefTransactionResponse();
         response.setItemDTOMap(Map.of("ITEM01", item));
-        when(exchangeService.convertQuantity(
+        when(mdItemExchangeService.convertQuantity(
                 20L, "BOX", "EA", BigDecimal.ONE, item))
                 .thenReturn(new BigDecimal("10"));
 
@@ -128,13 +128,13 @@ class AbstractBusinessHandlerUnitValidationTest {
     @Test
     void shouldUseItemBaseUnitWhenDirectTransactionOmitsUnit() {
         TestBusinessHandler handler = new TestBusinessHandler();
-        ItemExchangeService exchangeService = mock(ItemExchangeService.class);
-        ReflectionTestUtils.setField(handler, "quantityPolicyService", exchangeService);
+        MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
+        ReflectionTestUtils.setField(handler, "mdItemExchangeService", mdItemExchangeService);
         InvTransactionDTO row = validRow(null);
         ItemDTO item = ItemDTO.builder().id(20L).code("ITEM01").unit(" ea ").build();
         RefTransactionResponse response = new RefTransactionResponse();
         response.setItemDTOMap(Map.of("ITEM01", item));
-        when(exchangeService.convertQuantity(
+        when(mdItemExchangeService.convertQuantity(
                 20L, "EA", "EA", BigDecimal.ONE, item))
                 .thenReturn(BigDecimal.ONE);
 
@@ -155,8 +155,8 @@ class AbstractBusinessHandlerUnitValidationTest {
     void inactiveItemStopsBeforeConversionInBothValidationModesIncludingZeroQuantity() {
         for (boolean showError : List.of(true, false)) {
             TestBusinessHandler handler = new TestBusinessHandler();
-            ItemExchangeService exchangeService = mock(ItemExchangeService.class);
-            ReflectionTestUtils.setField(handler, "quantityPolicyService", exchangeService);
+            MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
+            ReflectionTestUtils.setField(handler, "mdItemExchangeService", mdItemExchangeService);
             InvTransactionDTO row = validRow("EA");
             row.setQuantity(BigDecimal.ZERO);
             RefTransactionResponse refs = new RefTransactionResponse();
@@ -176,7 +176,7 @@ class AbstractBusinessHandlerUnitValidationTest {
                                 error -> assertThat(error.getCode()).isEqualTo("6403"));
             }
             assertThat(handler.processed).isFalse();
-            org.mockito.Mockito.verifyNoInteractions(exchangeService);
+            org.mockito.Mockito.verifyNoInteractions(mdItemExchangeService);
         }
     }
 
@@ -184,8 +184,8 @@ class AbstractBusinessHandlerUnitValidationTest {
     @org.junit.jupiter.params.provider.CsvSource({"true,service", "false,service", "true,asset", "false,asset"})
     void serviceAndAssetBlockDirectSaveBeforeConversionEvenWithZeroQuantity(boolean showError, String type) {
         TestBusinessHandler handler = new TestBusinessHandler();
-        ItemExchangeService exchanges = mock(ItemExchangeService.class);
-        ReflectionTestUtils.setField(handler, "quantityPolicyService", exchanges);
+        MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
+        ReflectionTestUtils.setField(handler, "mdItemExchangeService", mdItemExchangeService);
         InvTransactionDTO row = validRow("EA");
         row.setQuantity(BigDecimal.ZERO);
         RefTransactionResponse refs = new RefTransactionResponse();
@@ -205,7 +205,7 @@ class AbstractBusinessHandlerUnitValidationTest {
                     assertThat(error.getCode()).isEqualTo("6413"));
         }
         assertThat(handler.processed).isFalse();
-        org.mockito.Mockito.verifyNoInteractions(exchanges);
+        org.mockito.Mockito.verifyNoInteractions(mdItemExchangeService);
     }
 
     private Map<Long, List<InfoMessageDTO>> process(

@@ -128,18 +128,19 @@ class LotSerialPostgresDevSmokeTest {
         Assumptions.assumeFalse(headerIds.isEmpty(), "company has no inventory header with transactions");
         long headerId = headerIds.getFirst();
 
+        Set<Long> itemIds = invTransactionRepo.findItemIdsByHeader(COMPANY_ID, headerId);
         var page = invTransactionRepo.findByCompanyIdAndInvHeader(
-                COMPANY_ID, headerId, "#", -1, PageRequest.of(0, 20));
+                COMPANY_ID, headerId, itemIds, PageRequest.of(0, 20));
         assertThat(page.getTotalElements()).isPositive();
         assertThat(page.getContent()).allSatisfy(row -> {
             assertThat(row.getUseManualLot()).isNotNull();
-            assertThat(row.getItemSerialRequired()).isNotNull();
-            assertThat(row.getItemSerialSupplierRequired()).isNotNull();
+            assertThat(row.getItemSerialRequired()).isNull();
+            assertThat(row.getItemSerialSupplierRequired()).isNull();
         });
 
         assertThatCode(() -> {
             try (Stream<?> rows = invTransactionRepo.findByCompanyIdAndInvHeader(
-                    COMPANY_ID, headerId, "#", -1)) {
+                    COMPANY_ID, headerId, itemIds)) {
                 rows.findFirst();
             }
         }).doesNotThrowAnyException();

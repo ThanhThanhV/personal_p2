@@ -1,17 +1,16 @@
 package com.xdp.inv.wms.operation.service.outbound;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
-import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.RedisLockService;
-import com.xdp.inv.service.SiteService;
-import com.xdp.inv.service.WarehouseLocationService;
-import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.wms.operation.dto.WmsPickingPlanLineRequest;
 import com.xdp.inv.wms.operation.dto.WmsPickingPlanRequest;
 import com.xdp.inv.wms.operation.dto.WmsTaskDTO;
@@ -57,11 +56,7 @@ public class WmsPickingTaskService {
     private final WmsRequestFulfillmentRepo requestFulfillmentRepo;
     private final ItemWarehouseAllocationRepo itemWarehouseAllocationRepo;
     private final LotMasterRepo lotMasterRepo;
-    private final WarehouseLocationRepo warehouseLocationRepo;
-    private final ItemService itemService;
-    private final SiteService siteService;
-    private final WarehouseService warehouseService;
-    private final WarehouseLocationService warehouseLocationService;
+    private final MdInventoryCatalog mdCatalog;
     private final WmsConfigService wmsConfigService;
     private final RedisLockService redisLockService;
     private final TransactionTemplate transactionTemplate;
@@ -176,7 +171,7 @@ public class WmsPickingTaskService {
                 .peek(line -> { if (line.getItemId() != null) itemIds.add(line.getItemId()); })
                 .map(WmsRequestLine::getId)
                 .collect(Collectors.toSet());
-        itemService.validateActiveItems(context, itemIds);
+        mdCatalog.validateActiveItems(context, itemIds);
         List<ItemWarehouseAllocation> allocations;
         try (Stream<ItemWarehouseAllocation> stream = itemWarehouseAllocationRepo.findData(
                 context.getCompanyId(),
@@ -356,19 +351,7 @@ public class WmsPickingTaskService {
                 .map(WmsPickingPlanLineRequest::getFromLocationCode)
                 .filter(code -> !StringUtils.isBlank(code))
                 .collect(Collectors.toSet());
-        Map<String, WarehouseLocation> selectedLocationByCode;
-        try (Stream<WarehouseLocation> stream = selectedLocationCodes.isEmpty()
-                ? Stream.empty()
-                : warehouseLocationRepo.findByCompanyIdAndCodeIn(
-                        context.getCompanyId(),
-                        selectedLocationCodes
-                )) {
-            selectedLocationByCode = stream.collect(Collectors.toMap(
-                    WarehouseLocation::getCode,
-                    Function.identity(),
-                    (first, ignored) -> first
-            ));
-        }
+        Map<String, WarehouseLocationDTO> selectedLocationByCode = mdCatalog.physicalLocationsByCodes(context, selectedLocationCodes);
         Map<Long, BigDecimal> remainingByAllocation = allocations.stream()
                 .collect(Collectors.toMap(
                         ItemWarehouseAllocation::getId,
@@ -504,12 +487,12 @@ public class WmsPickingTaskService {
     public void resolvePickingSelectionLocation(
             WmsPickingPlanLineRequest selection,
             WmsRequestLine requestLine,
-            Map<String, WarehouseLocation> locationByCode
+            Map<String, WarehouseLocationDTO> locationByCode
     ) {
         if (StringUtils.isBlank(selection.getFromLocationCode())) {
             return;
         }
-        WarehouseLocation location = locationByCode.get(selection.getFromLocationCode());
+        WarehouseLocationDTO location = locationByCode.get(selection.getFromLocationCode());
         if (location == null) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.warehouse_location_validate_not_found
@@ -695,14 +678,14 @@ public class WmsPickingTaskService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, ItemDTO> items = itemIds.isEmpty() ? Map.of() : itemService.findMapByIds(context, itemIds);
-        Map<Long, SiteDTO> sites = siteIds.isEmpty() ? Map.of() : siteService.findMapByIds(context, siteIds);
+        Map<Long, ItemDTO> items = itemIds.isEmpty() ? Map.of() : mdCatalog.itemsByIds(context, itemIds);
+        Map<Long, SiteDTO> sites = siteIds.isEmpty() ? Map.of() : mdCatalog.sitesByIds(context, siteIds);
         Map<Long, WarehouseDTO> warehouses = warehouseIds.isEmpty()
                 ? Map.of()
-                : warehouseService.findMapByIds(context, warehouseIds);
+                : mdCatalog.warehousesByIds(context, warehouseIds);
         Map<Long, WarehouseLocationDTO> locations = locationIds.isEmpty()
                 ? Map.of()
-                : warehouseLocationService.findMapByIds(context, locationIds);
+                : mdCatalog.locationsByIds(context, locationIds);
         Map<Long, LotMaster> lots;
         try (Stream<LotMaster> stream = lotIds.isEmpty()
                 ? Stream.empty()

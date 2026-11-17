@@ -1,5 +1,7 @@
 package com.xdp.inv.migrate.service.inventory;
 
+import com.xdp.inv.service.stock.StockCatalogTestFixture;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
 import com.xdp.inv.service.stock.HistoricalStockValidator.Document;
@@ -400,11 +402,11 @@ class HistoricalStockPostgresTest {
     }
 
     private static HistoricalStockValidator validator(NamedParameterJdbcTemplate jdbc) {
+        String schema = jdbc.queryForObject("SELECT relnamespace::regnamespace::text FROM pg_class"
+                + " WHERE oid='scm_inv_service.inv_header'::regclass", Map.of(), String.class);
         HistoricalStockValidator validator = new HistoricalStockValidator(jdbc.getJdbcTemplate().getDataSource(),
-                new ObjectMapper().findAndRegisterModules());
-        String table = jdbc.queryForObject("SELECT tableoid::regclass::text FROM scm_inv_service.item LIMIT 1",
-                Map.of(), String.class);
-        ReflectionTestUtils.setField(validator, "schema", table.substring(0, table.indexOf('.')));
+                new ObjectMapper().findAndRegisterModules(), StockCatalogTestFixture.catalog(jdbc, schema));
+        ReflectionTestUtils.setField(validator, "schema", schema);
         return validator;
     }
 

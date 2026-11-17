@@ -1,7 +1,10 @@
 package com.xdp.inv.wms.request.handler.process_save;
 
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.wms.request.dto.WmsReference;
 import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
@@ -10,9 +13,6 @@ import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import org.springframework.stereotype.Component;
@@ -187,7 +187,7 @@ public class TransferRequestProcessSaveHandler extends AbstractWmsRequestProcess
                 : StringUtils.isNotBlank(line.getWarehouseCode())
                 ? reference.getWarehouseCodeMap().get(line.getWarehouseCode())
                 : null;
-        WarehouseLocation location = line.getLocationId() != null
+        WarehouseLocationDTO location = line.getLocationId() != null
                 ? reference.getLocationMap().get(line.getLocationId())
                 : StringUtils.isNotBlank(line.getLocationCode())
                 ? reference.getLocationCodeMap().get(line.getLocationCode())
@@ -247,7 +247,7 @@ public class TransferRequestProcessSaveHandler extends AbstractWmsRequestProcess
     }
 
     private Long resolveLocationId(Long id, String code, WmsReference reference) {
-        WarehouseLocation value = id != null
+        WarehouseLocationDTO value = id != null
                 ? reference.getLocationMap().get(id)
                 : StringUtils.isNotBlank(code) ? reference.getLocationCodeMap().get(code) : null;
         return value != null ? value.getId() : null;

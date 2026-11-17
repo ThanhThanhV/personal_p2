@@ -2,7 +2,7 @@ package com.xdp.inv.repository;
 
 import com.xdp.inv.model.ItemPackaging;
 import com.xdp.lib.repo.BaseRepo;
-import com.xdp.scm_inv.sdk.dto.ItemPackagingDTO;
+import com.xdp.md.sdk.dto.ItemPackagingDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -14,6 +14,8 @@ import java.util.Optional;
 import java.util.Set;
 
 @Repository
+// Danh mục do MD sở hữu; giữ query legacy cho đến khi hoàn tất chuyển luồng và báo cáo.
+@Deprecated(forRemoval = true)
 public interface ItemPackagingRepo extends BaseRepo<ItemPackaging, Long> {
 
     Optional<ItemPackaging> findByCompanyIdAndId(Long companyId, Long id);
@@ -49,7 +51,7 @@ public interface ItemPackagingRepo extends BaseRepo<ItemPackaging, Long> {
     List<ItemPackaging> findByCompanyIdAndItemIdIn(Long companyId, Set<Long> itemIds);
 
     @Query("""
-            SELECT NEW com.xdp.scm_inv.sdk.dto.ItemPackagingDTO(
+            SELECT NEW com.xdp.md.sdk.dto.ItemPackagingDTO(
                 p.id, p.code, p.itemId, i.code, p.uom, p.packagingType, p.barcode,
                 p.barcodeSource, p.barcodeType,
                 p.length, p.width, p.height, p.dimensionUom, p.netWeight,

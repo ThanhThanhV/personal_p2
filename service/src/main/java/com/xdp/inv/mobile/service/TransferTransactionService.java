@@ -4,6 +4,8 @@ import com.xdp.inv.mobile.dto.filter.TransferTransactionMobileFilter;
 import com.xdp.inv.mobile.dto.response.LotTransactionMobileDTO;
 import com.xdp.inv.mobile.dto.response.TransferTransactionMobileResponse;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import java.util.Set;
 import com.xdp.lib.dto.RequestContext;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -25,12 +27,15 @@ import java.util.stream.Collectors;
 public class TransferTransactionService {
 
     final LotTransactionRepo lotTransactionRepo;
+    final MdInventoryCatalog mdCatalog;
 
 
     public Page<TransferTransactionMobileResponse> search(RequestContext context, TransferTransactionMobileFilter search, Pageable pageable) {
 
+        Set<Long> keywordItemIds = mdCatalog.itemIdsForSqlLike(context, search.getKeyword(), null);
+        if (keywordItemIds.isEmpty()) keywordItemIds = Set.of(-2L);
         Page<String> page = lotTransactionRepo.searchTransferMobileRefCode(context.getCompanyId(),
-                search.getKeyword(),
+                search.getKeyword(), keywordItemIds,
                 search.getStatus(),
                 pageable);
 
@@ -38,7 +43,8 @@ public class TransferTransactionService {
             return Page.empty(pageable);
         }
 
-        List<LotTransactionMobileDTO> transactions = lotTransactionRepo.findTransferByRefCodeIn(page.getContent());
+        List<LotTransactionMobileDTO> transactions = lotTransactionRepo.findTransferByRefCodeIn(context.getCompanyId(), page.getContent());
+        mdCatalog.enrichCatalogRows(context, transactions);
 
         Map<String, List<LotTransactionMobileDTO>> transactionMap = transactions.stream()
                 .collect(Collectors.groupingBy(

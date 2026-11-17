@@ -1,8 +1,10 @@
 package com.xdp.inv.handler.transaction;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.service.ItemExchangeService;
+import com.xdp.inv.integration.MdItemExchangeService;
+import com.xdp.inv.service.PackagingResolverService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -11,7 +13,6 @@ import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
@@ -33,10 +34,13 @@ import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> implements BusinessHandler<H> {
 
     @Autowired
-    private ItemExchangeService quantityPolicyService;
+    private MdItemExchangeService mdItemExchangeService;
 
-    void configureQuantityPolicy(ItemExchangeService service) {
-        this.quantityPolicyService = service;
+    @Autowired
+    private PackagingResolverService packagingBatchLoader;
+
+    void configureQuantityPolicy(MdItemExchangeService mdItemExchangeService) {
+        this.mdItemExchangeService = mdItemExchangeService;
     }
 
     @Override
@@ -60,6 +64,9 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
             request.setTransactions(Collections.emptyList());
         }
         boolean showError = request.isShowError();
+        if (packagingBatchLoader != null) {
+            refResponse.setPackagingSnapshot(packagingBatchLoader.prepare(context, request.getTransactions(), refResponse));
+        }
 
         for (H record : request.getTransactions()) {
             if (record == null) {
@@ -120,11 +127,11 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
             record.setUnit(baseUnit);
         }
         record.setUnitBase(baseUnit);
-        if (quantityPolicyService == null) {
+        if (mdItemExchangeService == null) {
             return true;
         }
         try {
-            record.setBaseQuantity(quantityPolicyService.convertQuantity(
+            record.setBaseQuantity(mdItemExchangeService.convertQuantity(
                     item.getId(), record.getUnit(), baseUnit, record.getQuantity(), item));
         } catch (BusinessException exception) {
             if (!showError) {

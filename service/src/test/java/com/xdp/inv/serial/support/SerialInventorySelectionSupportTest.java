@@ -1,24 +1,24 @@
 package com.xdp.inv.serial.support;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.SerialTransaction;
-import com.xdp.inv.model.Item;
-import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.LotMaster;
+import com.xdp.inv.model.LotTransaction;
+import com.xdp.inv.model.Serial;
 import com.xdp.inv.model.SerialInventory;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.ItemRepo;
-import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.AvailabilityRequest;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.SerialDTO;
-import com.xdp.inv.model.Serial;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,6 +35,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -46,7 +47,7 @@ class SerialInventorySelectionSupportTest {
     private static final RequestContext CONTEXT = RequestContext.of(137L, "test");
 
     @Mock InvTransactionRepo transactionRepository;
-    @Mock ItemRepo itemRepository;
+    @Mock MdInventoryCatalog mdCatalog;
     @Mock LotTransactionRepo lotTransactionRepository;
     @Mock LotMasterRepo lotMasterRepository;
     @Mock SerialInventoryCustomRepo customRepository;
@@ -58,7 +59,7 @@ class SerialInventorySelectionSupportTest {
     @BeforeEach
     void setUp() {
         SerialTransactionSupport transactionSupport = new SerialTransactionSupport(
-                transactionRepository, itemRepository);
+                transactionRepository, mdCatalog);
         support = new SerialInventorySelectionSupport(
                 transactionSupport, lotTransactionRepository, lotMasterRepository, customRepository,
                 serialRepository, serialInventoryRepository);
@@ -69,7 +70,7 @@ class SerialInventorySelectionSupportTest {
         InvTransaction transaction = InvTransaction.builder()
                 .id(200L).companyId(137L).itemId(300L)
                 .quantity(BigDecimal.valueOf(3)).build();
-        Item item = Item.builder().id(300L).companyId(137L)
+        ItemDTO item = ItemDTO.builder().id(300L).companyId(137L)
                 .serialRequired(true).build();
         LotTransaction firstLot = lot(401L, 200L, 40L, 2);
         LotTransaction secondLot = lot(402L, 200L, 41L, 1);
@@ -99,7 +100,7 @@ class SerialInventorySelectionSupportTest {
         InvTransaction transaction = InvTransaction.builder()
                 .id(200L).companyId(137L).itemId(300L)
                 .quantity(BigDecimal.valueOf(2)).build();
-        Item item = Item.builder().id(300L).companyId(137L)
+        ItemDTO item = ItemDTO.builder().id(300L).companyId(137L)
                 .serialRequired(true).build();
         LotTransaction lot = lot(401L, 200L, 40L, 2);
         when(lotTransactionRepository.findAllByCompanyIdAndInvTransactionIdIn(
@@ -122,7 +123,7 @@ class SerialInventorySelectionSupportTest {
         InvTransaction transaction = InvTransaction.builder()
                 .id(200L).companyId(137L).itemId(300L)
                 .quantity(BigDecimal.valueOf(2)).build();
-        Item item = Item.builder().id(300L).companyId(137L)
+        ItemDTO item = ItemDTO.builder().id(300L).companyId(137L)
                 .serialRequired(true).build();
         when(lotTransactionRepository.findAllByCompanyIdAndInvTransactionIdIn(
                 137L, Set.of(200L))).thenReturn(List.of(lot(401L, 200L, 40L, 2)));
@@ -144,7 +145,7 @@ class SerialInventorySelectionSupportTest {
         InvTransaction transaction = InvTransaction.builder()
                 .id(200L).companyId(137L).itemId(300L)
                 .quantity(BigDecimal.ONE).build();
-        Item item = Item.builder().id(300L).companyId(137L)
+        ItemDTO item = ItemDTO.builder().id(300L).companyId(137L)
                 .serialRequired(true).build();
         when(lotTransactionRepository.findAllByCompanyIdAndInvTransactionIdIn(
                 137L, Set.of(200L))).thenReturn(List.of(lot(401L, 200L, 40L, 1)));
@@ -170,7 +171,7 @@ class SerialInventorySelectionSupportTest {
         InvTransaction transaction = InvTransaction.builder()
                 .id(200L).companyId(137L).itemId(300L)
                 .quantity(BigDecimal.ONE).build();
-        Item item = Item.builder().id(300L).code("ITEM-01").companyId(137L)
+        ItemDTO item = ItemDTO.builder().id(300L).code("ITEM-01").companyId(137L)
                 .serialRequired(true).build();
         when(lotTransactionRepository.findAllByCompanyIdAndInvTransactionIdIn(
                 137L, Set.of(200L))).thenReturn(List.of(lot(401L, 200L, 40L, 1)));
@@ -199,7 +200,7 @@ class SerialInventorySelectionSupportTest {
         InvTransaction transaction = InvTransaction.builder()
                 .id(200L).companyId(137L).itemId(300L)
                 .quantity(BigDecimal.ONE).build();
-        Item item = Item.builder().id(300L).code("ITEM-01").companyId(137L)
+        ItemDTO item = ItemDTO.builder().id(300L).code("ITEM-01").companyId(137L)
                 .serialRequired(true).build();
         when(lotTransactionRepository.findAllByCompanyIdAndInvTransactionIdIn(
                 137L, Set.of(200L))).thenReturn(List.of(lot(401L, 200L, 40L, 1)));
@@ -226,7 +227,7 @@ class SerialInventorySelectionSupportTest {
         InvTransaction transaction = InvTransaction.builder()
                 .id(200L).companyId(137L).itemId(300L)
                 .quantity(BigDecimal.ONE).build();
-        Item item = Item.builder().id(300L).code("ITEM-01").companyId(137L)
+        ItemDTO item = ItemDTO.builder().id(300L).code("ITEM-01").companyId(137L)
                 .serialRequired(true).build();
         when(lotTransactionRepository.findAllByCompanyIdAndInvTransactionIdIn(
                 137L, Set.of(200L))).thenReturn(List.of(lot(401L, 200L, 40L, 1)));
@@ -252,7 +253,7 @@ class SerialInventorySelectionSupportTest {
         InvTransaction transaction = InvTransaction.builder()
                 .id(200L).companyId(137L).itemId(300L)
                 .quantity(BigDecimal.valueOf(2)).build();
-        Item item = Item.builder().id(300L).code("ITEM-01").companyId(137L)
+        ItemDTO item = ItemDTO.builder().id(300L).code("ITEM-01").companyId(137L)
                 .serialRequired(true).build();
         when(lotTransactionRepository.findAllByCompanyIdAndInvTransactionIdIn(
                 137L, Set.of(200L))).thenReturn(List.of(lot(401L, 200L, 40L, 2)));
@@ -276,7 +277,7 @@ class SerialInventorySelectionSupportTest {
         InvTransaction transaction = InvTransaction.builder()
                 .id(200L).companyId(137L).itemId(300L)
                 .quantity(BigDecimal.ONE).build();
-        Item item = Item.builder().id(300L).code("ITEM-01").companyId(137L)
+        ItemDTO item = ItemDTO.builder().id(300L).code("ITEM-01").companyId(137L)
                 .serialRequired(true).build();
         when(lotTransactionRepository.findAllByCompanyIdAndInvTransactionIdIn(
                 137L, Set.of(200L))).thenReturn(List.of(lot(401L, 200L, 40L, 1)));
@@ -302,7 +303,7 @@ class SerialInventorySelectionSupportTest {
         InvTransaction transaction = InvTransaction.builder()
                 .id(200L).invHeaderId(100L).companyId(137L).itemId(300L)
                 .quantity(BigDecimal.ONE).build();
-        Item item = Item.builder().id(300L).code("ITEM-01").companyId(137L)
+        ItemDTO item = ItemDTO.builder().id(300L).code("ITEM-01").companyId(137L)
                 .serialRequired(true).build();
         LotTransaction source = lot(401L, 200L, 40L, 1);
         Serial serial = Serial.builder().id(1_501L).companyId(137L).itemId(300L)
@@ -314,8 +315,8 @@ class SerialInventorySelectionSupportTest {
                 137L, Set.of(1_501L))).thenReturn(List.of(inventory));
         when(transactionRepository.findByCompanyIdAndInvHeaderId(137L, 100L))
                 .thenReturn(Stream.of(transaction));
-        when(itemRepository.findAllByCompanyIdAndIdIn(137L, Set.of(300L)))
-                .thenReturn(List.of(item));
+        when(mdCatalog.itemsByIds(any(), eq(Set.of(300L))))
+                .thenReturn(Map.of(item.getId(), item));
         when(lotMasterRepository.findAllByCompanyIdAndIdIn(137L, Set.of(40L)))
                 .thenReturn(List.of(LotMaster.builder().id(40L).companyId(137L)
                         .code("LOT-40").build()));
@@ -337,7 +338,7 @@ class SerialInventorySelectionSupportTest {
         InvTransaction transaction = InvTransaction.builder()
                 .id(200L).invHeaderId(100L).companyId(137L).itemId(300L)
                 .quantity(BigDecimal.ONE).build();
-        Item item = Item.builder().id(300L).code("ITEM-01").companyId(137L)
+        ItemDTO item = ItemDTO.builder().id(300L).code("ITEM-01").companyId(137L)
                 .serialRequired(true).build();
         LotTransaction source = lot(401L, 200L, 40L, 1);
         Serial serial = Serial.builder().id(1_501L).companyId(137L).itemId(999L)
@@ -352,8 +353,8 @@ class SerialInventorySelectionSupportTest {
                 137L, Set.of(1_501L))).thenReturn(List.of(inventory));
         when(transactionRepository.findByCompanyIdAndInvHeaderId(137L, 100L))
                 .thenReturn(Stream.of(transaction));
-        when(itemRepository.findAllByCompanyIdAndIdIn(137L, Set.of(300L)))
-                .thenReturn(List.of(item));
+        when(mdCatalog.itemsByIds(any(), eq(Set.of(300L))))
+                .thenReturn(Map.of(item.getId(), item));
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> support.selectRequestedByTransferLots(
@@ -370,7 +371,7 @@ class SerialInventorySelectionSupportTest {
         InvTransaction transaction = InvTransaction.builder()
                 .id(200L).invHeaderId(100L).companyId(137L).itemId(300L)
                 .quantity(BigDecimal.ONE).build();
-        Item item = Item.builder().id(300L).code("ITEM-01").companyId(137L)
+        ItemDTO item = ItemDTO.builder().id(300L).code("ITEM-01").companyId(137L)
                 .serialRequired(true).build();
         LotTransaction source = lot(401L, 200L, 40L, 1);
         Serial serial = Serial.builder().id(1_501L).companyId(137L).itemId(300L)
@@ -385,8 +386,8 @@ class SerialInventorySelectionSupportTest {
                         .code("LOT-40").build()));
         when(transactionRepository.findByCompanyIdAndInvHeaderId(137L, 100L))
                 .thenReturn(Stream.of(transaction));
-        when(itemRepository.findAllByCompanyIdAndIdIn(137L, Set.of(300L)))
-                .thenReturn(List.of(item));
+        when(mdCatalog.itemsByIds(any(), eq(Set.of(300L))))
+                .thenReturn(Map.of(item.getId(), item));
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> support.selectRequestedByTransferLots(

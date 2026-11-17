@@ -47,6 +47,8 @@ import java.math.BigDecimal;
 )
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
+// Danh mục đã chuyển quyền sở hữu sang MD; giữ mapping cho truy vấn cũ chờ giai đoạn 2/4.
+@Deprecated(forRemoval = true)
 public class ItemStandardCostHistory extends PersistableEntity<Long> {
 
     @Id

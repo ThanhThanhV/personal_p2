@@ -1,5 +1,8 @@
 package com.xdp.inv.migrate.service.inventory;
 
+import com.xdp.inv.service.stock.StockCatalogTestFixture;
+import com.xdp.inv.service.stock.StockCatalogTestFixture;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.migrate.dto.gr.GrReplaceItemsRequest;
 import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
@@ -474,20 +477,21 @@ class GrItemReplacementPostgresTest {
     private static GrItemReplacementService service(NamedParameterJdbcTemplate jdbc, InventoryResyncReplayService replay,
                                                       GrPoMigrationReferenceSupport po) {
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
-        HistoricalStockValidator historical = new HistoricalStockValidator(jdbc.getJdbcTemplate().getDataSource(), mapper);
         String schema = jdbc.queryForObject("SELECT relnamespace::regnamespace::text FROM pg_class"
                 + " WHERE oid='scm_inv_service.inv_header'::regclass", Map.of(), String.class);
+        HistoricalStockValidator historical = new HistoricalStockValidator(jdbc.getJdbcTemplate().getDataSource(), mapper,
+                StockCatalogTestFixture.catalog(jdbc, schema));
         ReflectionTestUtils.setField(historical, "schema", schema);
         return new GrItemReplacementService(jdbc, new ObjectMapper(), mock(RedisLockService.class),
-                mock(InventoryResyncLockService.class), replay, new GrItemReplacementGuard(jdbc), po,
-                mock(AccountUsageValidator.class), historical);
+                mock(InventoryResyncLockService.class), replay, new GrItemReplacementGuard(jdbc, StockCatalogTestFixture.catalog(jdbc, schema)), po,
+                mock(AccountUsageValidator.class), historical, StockCatalogTestFixture.migrationCatalog(jdbc));
     }
 
     private static InventoryResyncReplayService replay(NamedParameterJdbcTemplate jdbc, InventoryV2RebuildService rebuild) {
-        WacMigrationService wac = new WacMigrationService(jdbc);
+        WacMigrationService wac = new WacMigrationService(jdbc, StockCatalogTestFixture.migrationCatalog(jdbc));
         ReflectionTestUtils.setField(wac, "inventoryV2RebuildService", rebuild);
         return new InventoryResyncReplayService(jdbc, jdbc.getJdbcTemplate().getDataSource(), rebuild, wac,
-                new InventoryV2MergeService(jdbc, rebuild));
+                new InventoryV2MergeService(jdbc, rebuild, null, StockCatalogTestFixture.migrationCatalog(jdbc)), StockCatalogTestFixture.migrationCatalog(jdbc));
     }
 
     private static TransactionTemplate transaction(NamedParameterJdbcTemplate jdbc) {

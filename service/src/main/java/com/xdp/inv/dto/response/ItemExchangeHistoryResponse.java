@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 @Schema(name = "ItemExchangeHistoryResponse", description = "Snapshot bất biến của một lần thay đổi cấu hình quy đổi")
+@Deprecated(forRemoval = true)
 public record ItemExchangeHistoryResponse(
         @Schema(description = "ID snapshot lịch sử", example = "99001") Long id,
         @Schema(description = "ID cấu hình quy đổi", example = "9001") Long itemExchangeId,

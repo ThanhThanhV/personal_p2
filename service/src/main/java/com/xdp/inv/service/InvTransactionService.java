@@ -1,5 +1,13 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
+import io.vertx.core.json.Json;
+import java.math.RoundingMode;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.dto.response.InvTransactionResponse;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.response.ItemTransactionResponseDTO;
@@ -91,16 +99,10 @@ public class InvTransactionService {
     private ConfigService configService;
 
     @Autowired
-    private SiteService siteService;
+    private MdInventoryCatalog mdCatalog;
 
-    @Autowired
-    private ItemService itemService;
 
-    @Autowired
-    private WarehouseService warehouseService;
 
-    @Autowired
-    private WarehouseLocationService warehouseLocationService;
 
     @Autowired
     private UnitSharedService unitSharedService;
@@ -345,6 +347,8 @@ public class InvTransactionService {
 
         List<InvAccounting> accounts = invAccountingService.findByItemTransaction(context, invTransaction);
         InvHeader header = getInvHeaderService().findById(context, invTransaction.getInvHeaderId());
+        ItemDTO item = mdCatalog.itemsByIds(context, Set.of(invTransaction.getItemId()))
+                .get(invTransaction.getItemId());
         List<PickItem> transactions = null;
         if (header.getTransaction().equals(ApplicationConstants.TransactionType.GI.name())) {
             // Cau hinh theo Hang hoa hoac Nha may
@@ -355,21 +359,18 @@ public class InvTransactionService {
                     invTransaction.getId(),
                     invTransaction.getItemId(),
                     invTransaction.getWarehouseId(),
-                    isCompany
+                    isCompany, item == null ? null : item.getPricingMethod()
             );
         }
 
-        ItemDTO item = itemService.findMapByIds(context, Set.of(invTransaction.getItemId()))
-                .get(invTransaction.getItemId());
-
-        SiteDTO site = siteService.findMapByIds(context, Set.of(invTransaction.getSiteId()))
+        SiteDTO site = mdCatalog.sitesByIds(context, Set.of(invTransaction.getSiteId()))
                 .get(invTransaction.getSiteId());
 
-        WarehouseDTO warehouse = warehouseService.findMapByIds(context, Set.of(invTransaction.getWarehouseId()))
+        WarehouseDTO warehouse = mdCatalog.warehousesByIds(context, Set.of(invTransaction.getWarehouseId()))
                 .get(invTransaction.getWarehouseId());
 
         WarehouseLocationDTO location = invTransaction.getLocationId() == null ? null
-                : warehouseLocationService.getMapByIds(context, Set.of(invTransaction.getLocationId()))
+                : mdCatalog.locationsByIds(context, Set.of(invTransaction.getLocationId()))
                 .get(invTransaction.getLocationId());
 
         InvTransactionResponse response = InvTransactionResponse.of(
@@ -382,18 +383,17 @@ public class InvTransactionService {
                 transactions
         );
         if (invTransaction.getToSiteId() != null) {
-            SiteDTO toSite = siteService.findMapByIds(context, Set.of(invTransaction.getToSiteId()))
+            SiteDTO toSite = mdCatalog.sitesByIds(context, Set.of(invTransaction.getToSiteId()))
                     .get(invTransaction.getToSiteId());
             response.setToSiteCode(toSite == null ? null : toSite.getCode());
         }
         if (invTransaction.getToWarehouseId() != null) {
-            WarehouseDTO toWarehouse = warehouseService.findMapByIds(context, Set.of(invTransaction.getToWarehouseId()))
+            WarehouseDTO toWarehouse = mdCatalog.warehousesByIds(context, Set.of(invTransaction.getToWarehouseId()))
                     .get(invTransaction.getToWarehouseId());
             response.setToWarehouseCode(toWarehouse == null ? null : toWarehouse.getCode());
         }
         if (invTransaction.getToLocationId() != null) {
-            WarehouseLocationDTO toLocation = warehouseLocationService
-                    .findMapByIds(context, Set.of(invTransaction.getToLocationId()))
+            WarehouseLocationDTO toLocation = mdCatalog.locationsByIds(context, Set.of(invTransaction.getToLocationId()))
                     .get(invTransaction.getToLocationId());
             response.setToLocationCode(toLocation == null ? null : toLocation.getCode());
         }
@@ -409,63 +409,56 @@ public class InvTransactionService {
                 .findAllByCompanyIdAndIdIn(context.getCompanyId(), ids)
                 .stream()
                 .collect(Collectors.toMap(InvTransaction::getId, Function.identity()));
-        return invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), ids, ignoreIds)
+        return mdCatalog.readCatalogRows(context, invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), ids, ignoreIds)).stream()
                 .filter(Objects::nonNull)
                 .peek(dto -> applyBaseSnapshot(dto, snapshots.get(dto.getId())))
                 .collect(Collectors.toMap(InvTransactionDTO::getId, Function.identity(), (a, b) -> a));
     }
 
     @Transactional(readOnly = true)
-    public Map<Long, List<InvTransactionDTO>> getMapDTOByHeaderIds(
-            RequestContext context,
-            Set<Long> headerIds
-    ) {
-        Map<Long, InvTransaction> snapshots = loadBaseSnapshots(context, headerIds);
-        Map<Long, List<LotTransactionDTO>> lotMap =
-                lotTransactionRepo
-                        .findByHeaderIds(context.getCompanyId(), headerIds)
-                        .collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
-
-        return invTransactionRepo
-                .findByHeaderIds(context.getCompanyId(), headerIds)
-                .peek(inv -> applyBaseSnapshot(inv, snapshots.get(inv.getId())))
-                .peek(inv -> inv.setLotTransactions(lotMap.getOrDefault(inv.getId(), List.of())))
+    public Map<Long, List<InvTransactionDTO>> getMapDTOByHeaderIds(RequestContext context, Set<Long> headerIds) {
+        return getListDTOByHeaderIds(context, headerIds).stream()
                 .collect(Collectors.groupingBy(InvTransactionDTO::getHeaderId));
     }
 
     @Transactional(readOnly = true)
-    public List<InvTransactionDTO> getListDTOByHeaderIds(
-            RequestContext context,
-            Set<Long> headerIds
-    ) {
+    public List<InvTransactionDTO> getListDTOByHeaderIds(RequestContext context, Set<Long> headerIds) {
         Map<Long, InvTransaction> snapshots = loadBaseSnapshots(context, headerIds);
-        Map<Long, List<LotTransactionDTO>> lotMap =
-                lotTransactionRepo
-                        .findByHeaderIds(context.getCompanyId(), headerIds)
-                        .collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
-
-        return invTransactionRepo
-                .findByHeaderIds(context.getCompanyId(), headerIds)
-                .peek(inv -> applyBaseSnapshot(inv, snapshots.get(inv.getId())))
-                .peek(inv -> inv.setLotTransactions(lotMap.getOrDefault(inv.getId(), List.of())))
-                .toList();
+        Map<Long, List<LotTransactionDTO>> lots;
+        try (Stream<LotTransactionDTO> stream = lotTransactionRepo.findByHeaderIds(context.getCompanyId(), headerIds)) {
+            lots = stream.collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
+        }
+        List<InvTransactionDTO> rows;
+        try (Stream<InvTransactionDTO> stream = invTransactionRepo.findByHeaderIds(context.getCompanyId(), headerIds)) {
+            rows = stream.toList();
+        }
+        for (InvTransactionDTO row : rows) {
+            applyBaseSnapshot(row, snapshots.get(row.getId()));
+            row.setLotTransactions(lots.getOrDefault(row.getId(), List.of()));
+        }
+        mdCatalog.enrichCatalogRows(context, rows);
+        return rows;
     }
 
     @Transactional(readOnly = true)
     public List<InvTransactionDTO> getListDTOByHeaderSnapshots(RequestContext context, Map<Long, InvHeaderDTO> headers) {
         Map<Long, InvTransaction> snapshots = loadBaseSnapshots(context, headers.keySet());
         Map<Long, List<LotTransactionDTO>> lots;
-        // Đóng cursor đọc lô trước query tiếp theo, kể cả khi chuyển DTO gặp lỗi.
-        try (Stream<LotTransactionDTO> lotRows = lotTransactionRepo.findByHeaderIds(context.getCompanyId(), headers.keySet())) {
-            lots = lotRows.collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
+        try (Stream<LotTransactionDTO> stream = lotTransactionRepo.findByHeaderIds(context.getCompanyId(), headers.keySet())) {
+            lots = stream.collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
         }
-        try (Stream<InvTransactionDTO> rows = invTransactionRepo.findWithUnwrittenHeaders(context.getCompanyId(), headers.keySet(), null)) {
-            return rows.peek(row -> {
-                applyHeaderSnapshot(row, headers.get(row.getInvHeaderId()));
-                applyBaseSnapshot(row, snapshots.get(row.getId()));
-                row.setLotTransactions(lots.getOrDefault(row.getId(), List.of()));
-            }).toList();
+        List<InvTransactionDTO> rows;
+        try (Stream<InvTransactionDTO> stream = invTransactionRepo.findWithUnwrittenHeaders(context.getCompanyId(), headers.keySet())) {
+            rows = stream.toList();
         }
+        for (InvTransactionDTO row : rows) {
+            applyHeaderSnapshot(row, headers.get(row.getInvHeaderId()));
+            applyBaseSnapshot(row, snapshots.get(row.getId()));
+            row.setLotTransactions(lots.getOrDefault(row.getId(), List.of()));
+        }
+        // Gom cả transaction và lot con: mỗi loại danh mục chỉ lookup một batch/chunk.
+        mdCatalog.enrichCatalogRows(context, rows);
+        return rows;
     }
 
     public static void applyHeaderSnapshot(InvTransactionDTO row, InvHeaderDTO header) {
@@ -535,6 +528,7 @@ public class InvTransactionService {
             transaction.setInvAccountingDTOs(
                     accountingByTransaction.getOrDefault(transaction.getId(), List.of()));
         });
+        mdCatalog.enrichCatalogRows(context, transactions);
         return transactions;
     }
 
@@ -561,12 +555,14 @@ public class InvTransactionService {
 
     @Transactional(readOnly = true)
     public Map<Long, List<ItemTransactionResponse>> getByHeaders(RequestContext context, Set<Long> invHeaders) {
-        return invTransactionRepo.getByHeaders(context.getCompanyId(), invHeaders).collect(Collectors.groupingBy(ItemTransactionResponse::getInvHeaderId));
+        List<ItemTransactionResponseDTO> rows = findByInvHeaders(context, invHeaders);
+        return rows.stream().map(row -> (ItemTransactionResponse) row)
+                .collect(Collectors.groupingBy(ItemTransactionResponse::getInvHeaderId));
     }
 
     @Transactional(readOnly = true)
     public List<InvTransaction> findByItemCode(RequestContext context, String itemCode) {
-        return invTransactionRepo.findByCompanyIdAndItemCode(context.getCompanyId(), itemCode);
+        return invTransactionRepo.findByCatalogItemIds(context.getCompanyId(), mdCatalog.itemIdsByCodes(context, Set.of(itemCode)));
     }
 
     @Transactional(readOnly = true)
@@ -578,96 +574,107 @@ public class InvTransactionService {
 
     @Transactional(readOnly = true)
     public Page<InvTransaction> getAll(RequestContext context, String keyword, Integer status, Pageable pageable) {
-        return invTransactionRepo.findByCompanyId(context.getCompanyId(), keyword, status, pageable);
+        Set<Long> itemIds = mdCatalog.itemIdsForSqlLike(context, null, keyword);
+        return itemIds.isEmpty() ? Page.empty(pageable)
+                : invTransactionRepo.findByCompanyId(context.getCompanyId(), itemIds, status, pageable);
     }
 
     @Transactional(readOnly = true)
-    public Page<ItemTransactionResponseDTO> getInvHeaderBySearch(RequestContext context, Long invHeader, BasicSearch search, Pageable pageable) {
-        Page<ItemTransactionResponse> page = invTransactionRepo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader, search.getKeyword(), search.getStatus(), pageable);
-        List<ItemTransactionResponseDTO> dtoList = page.getContent().stream()
-                .map(ItemTransactionResponseDTO::of)
-                .collect(Collectors.toList());
-        enrichItemTransactionResponseDTOs(context, dtoList);
-        return new PageImpl<>(dtoList, pageable, page.getTotalElements());
+    public Page<ItemTransactionResponseDTO> getInvHeaderBySearch(RequestContext context, Long invHeader,
+            BasicSearch search, Pageable pageable) {
+        Map<Long, ItemDTO> items = headerItems(context, invHeader);
+        Set<Long> matchingIds = matchingHeaderItems(items, search);
+        if (matchingIds.isEmpty()) return Page.empty(pageable);
+        Page<ItemTransactionResponse> page = invTransactionRepo.findByCompanyIdAndInvHeader(
+                context.getCompanyId(), invHeader, matchingIds, pageable);
+        List<ItemTransactionResponseDTO> rows = page.stream().map(ItemTransactionResponseDTO::of).toList();
+        enrichItemTransactionRows(context, rows, items);
+        return new PageImpl<>(rows, pageable, page.getTotalElements());
     }
 
     @Transactional(readOnly = true)
     public List<ItemTransactionResponseDTO> getInvHeaderByList(RequestContext context, Long invHeaderId, BasicSearch search) {
-        List<ItemTransactionResponseDTO> list = invTransactionRepo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeaderId, search.getKeyword(), search.getStatus())
-                .map(ItemTransactionResponseDTO::of)
-                .toList();
-        enrichItemTransactionResponseDTOs(context, list);
-        return list;
+        Map<Long, ItemDTO> items = headerItems(context, invHeaderId);
+        Set<Long> matchingIds = matchingHeaderItems(items, search);
+        if (matchingIds.isEmpty()) return List.of();
+        List<ItemTransactionResponseDTO> rows;
+        try (Stream<ItemTransactionResponse> stream = invTransactionRepo.findByCompanyIdAndInvHeader(
+                context.getCompanyId(), invHeaderId, matchingIds)) {
+            rows = stream.map(ItemTransactionResponseDTO::of).toList();
+        }
+        enrichItemTransactionRows(context, rows, items);
+        return rows;
     }
 
-    public void enrichItemTransactionResponseDTOs(RequestContext context, List<ItemTransactionResponseDTO> list) {
-        if (ObjectUtils.isEmpty(list)) {
-            return;
+    public void enrichItemTransactionResponseDTOs(RequestContext context, List<ItemTransactionResponseDTO> rows) {
+        if (rows.isEmpty()) return;
+        Set<Long> itemIds = new HashSet<>();
+        for (ItemTransactionResponseDTO row : rows) {
+            if (row.getItemId() != null) itemIds.add(row.getItemId());
         }
+        enrichItemTransactionRows(context, rows, mdCatalog.itemsWithExchangesByIds(context, itemIds));
+    }
 
-        enrichPutAwayProgress(context, list);
+    private Map<Long, ItemDTO> headerItems(RequestContext context, Long headerId) {
+        return mdCatalog.itemsWithExchangesByIds(context,
+                invTransactionRepo.findItemIdsByHeader(context.getCompanyId(), headerId));
+    }
 
-        Set<String> siteCodes = new HashSet<>();
-        Set<String> warehouseCodes = new HashSet<>();
-        Set<String> locationCodes = new HashSet<>();
+    private Set<Long> matchingHeaderItems(Map<Long, ItemDTO> items, BasicSearch search) {
+        Set<Long> result = new HashSet<>();
+        for (ItemDTO item : items.values()) {
+            String text = Objects.toString(item.getCode(), "") + Objects.toString(item.getName(), "");
+            if ((Integer.valueOf(-1).equals(search.getStatus()) || Objects.equals(item.getStatus(), search.getStatus()))
+                    && ("#".equals(search.getKeyword()) || mdCatalog.sqlContains(text, Objects.toString(search.getKeyword(), "")))) {
+                result.add(item.getId());
+            }
+        }
+        return result;
+    }
 
+    private void enrichItemTransactionRows(RequestContext context, List<ItemTransactionResponseDTO> rows,
+            Map<Long, ItemDTO> items) {
+        if (rows.isEmpty()) return;
+        enrichPutAwayProgress(context, rows);
+        mdCatalog.enrichCatalogRows(context, rows, items);
         List<UnitInfo> units = unitSharedService.getAllUnitInfoByCompany(context.getCompanyId(), "all", 1);
-        Map<String, String> unitMap = units == null
-                ? Map.of()
-                : units.stream()
+        Map<String, String> unitNames = units == null ? Map.of() : units.stream()
                 .filter(unit -> unit.getCode() != null)
-                .collect(Collectors.toMap(
-                        UnitInfo::getCode,
-                        UnitInfo::getName,
-                        (existing, replacement) -> existing
-                ));
-
-        for (ItemTransactionResponseDTO dto : list) {
-            addCodes(siteCodes, dto.getSiteCode(), dto.getToSiteCode());
-            addCodes(warehouseCodes, dto.getWarehouseCode(), dto.getToWarehouseCode());
-            addCodes(locationCodes, dto.getLocationCode(), dto.getToLocationCode());
+                .collect(Collectors.toMap(UnitInfo::getCode, UnitInfo::getName, (first, second) -> first));
+        Map<Long, LinkedHashMap<String, BigDecimal>> ratesByItem = new HashMap<>();
+        Comparator<ItemExchangeDTO> latestFirst = Comparator
+                .comparing(ItemExchangeDTO::getModifiedDate, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(ItemExchangeDTO::getId, Comparator.nullsLast(Comparator.reverseOrder()));
+        for (ItemDTO item : items.values()) {
+            LinkedHashMap<String, BigDecimal> rates = new LinkedHashMap<>();
+            rates.put(item.getUnit(), BigDecimal.ONE);
+            if (item.getExchanges() != null) {
+                item.getExchanges().stream().filter(exchange -> Integer.valueOf(1).equals(exchange.getStatus())
+                        && exchange.getFromUnit() != null && !exchange.getFromUnit().equals(item.getUnit())
+                        && Objects.equals(exchange.getToUnit(), item.getUnit()))
+                        .sorted(Comparator.comparing(ItemExchangeDTO::getFromUnit).thenComparing(latestFirst))
+                        .forEach(exchange -> rates.putIfAbsent(exchange.getFromUnit(),
+                                exchange.getRate() == null ? BigDecimal.ONE : exchange.getRate()));
+            }
+            ratesByItem.put(item.getId(), rates);
         }
-
-        Map<String, SiteDTO> siteMap = siteCodes.isEmpty()
-                ? Map.of() : siteService.findMapByCodes(context, siteCodes);
-
-        Map<String, WarehouseDTO> warehouseMap = warehouseCodes.isEmpty()
-                ? Map.of() : warehouseService.findMapByCodes(context, warehouseCodes);
-
-        Map<String, WarehouseLocationDTO> locationMap = locationCodes.isEmpty()
-                ? Map.of() : warehouseLocationService.findMapByCodes(context, locationCodes);
-        list.forEach(dto -> {
-            if (dto.getUnit() != null) {
-                String unitName = unitMap.get(dto.getUnit());
-                if (unitName != null) {
-                    dto.setUnitName(unitName);
-                }
-            }
-
-            SiteDTO site = getByCode(siteMap, dto.getSiteCode());
-            if (site != null) {
-                dto.setSiteName(site.getName());
-            }
-
-            WarehouseDTO wh = getByCode(warehouseMap, dto.getWarehouseCode());
-            if (wh != null) {
-                dto.setWarehouseName(wh.getName());
-            }
-
-            WarehouseLocationDTO loc = getByCode(locationMap, dto.getLocationCode());
-            if (loc != null) {
-                dto.setLocationName(loc.getName());
-            }
-
-            SiteDTO toSite = getByCode(siteMap, dto.getToSiteCode());
-            if (toSite != null) dto.setToSiteName(toSite.getName());
-
-            WarehouseDTO toWarehouse = getByCode(warehouseMap, dto.getToWarehouseCode());
-            if (toWarehouse != null) dto.setToWarehouseName(toWarehouse.getName());
-
-            WarehouseLocationDTO toLocation = getByCode(locationMap, dto.getToLocationCode());
-            if (toLocation != null) dto.setToLocationName(toLocation.getName());
-        });
+        for (ItemTransactionResponseDTO row : rows) {
+            if (row.getUnit() != null && unitNames.containsKey(row.getUnit())) row.setUnitName(unitNames.get(row.getUnit()));
+            // Native endpoint có snapshot available; projection đọc thông thường giữ contract exchanges null.
+            if (row.getAvailable() == null) continue;
+            LinkedHashMap<String, BigDecimal> rates = ratesByItem.get(row.getItemId());
+            if (rates == null) continue;
+            List<Map<String, Object>> infos = new ArrayList<>();
+            rates.forEach((unit, rate) -> {
+                Map<String, Object> info = new LinkedHashMap<>();
+                info.put("unit", unit);
+                info.put("rate", rate);
+                info.put("available", rate.signum() == 0 ? null : row.getAvailable().divide(rate, 16, RoundingMode.HALF_UP));
+                infos.add(info);
+            });
+            row.setExchanges(Json.encode(rates.keySet()));
+            row.setInfoExchanges(Json.encode(infos));
+        }
     }
 
     public void enrichPoQuantity(
@@ -821,7 +828,8 @@ public class InvTransactionService {
 
             transactions.forEach(tx -> tx.setLotTransactions(lotByTransactionId.getOrDefault(tx.getId(), Collections.emptyList())));
 
-            return transactions;
+            mdCatalog.enrichCatalogRows(context, transactions);
+        return transactions;
         }
     }
 
@@ -844,7 +852,10 @@ public class InvTransactionService {
 
     @Transactional(readOnly = true)
     public Page<InvTransaction> getAllByItemCode(RequestContext context, String itemCode, String keyword, Integer status, Pageable pageable) {
-        return invTransactionRepo.findByCompanyIdAndItemCode(context.getCompanyId(), itemCode, keyword, status, pageable);
+        Set<Long> ids = mdCatalog.itemIdsByCodes(context, Set.of(itemCode));
+        Set<Long> matchingIds = mdCatalog.itemIdsForSqlLike(context, null, keyword);
+        return matchingIds.isEmpty() ? Page.empty(pageable)
+                : invTransactionRepo.findByCatalogItemIds(context.getCompanyId(), ids, matchingIds, status, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -853,7 +864,7 @@ public class InvTransactionService {
         if (invHeader.getId() == null) {
             return Collections.emptyList();
         }
-        return invTransactionRepo.getByInvHeader(context.getCompanyId(), invHeader.getId()).toList();
+        return findByInvHeader(context, invHeader.getId()).stream().map(row -> (ItemTransactionResponse) row).toList();
     }
 
 }

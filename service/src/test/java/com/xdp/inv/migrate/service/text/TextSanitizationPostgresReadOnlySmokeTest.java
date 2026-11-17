@@ -2,10 +2,6 @@ package com.xdp.inv.migrate.service.text;
 
 import com.xdp.inv.migrate.dto.text.TextSanitizationRequest;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.client.CategoryClient;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.slf4j.LoggerFactory;
@@ -37,10 +33,6 @@ class TextSanitizationPostgresReadOnlySmokeTest {
             var jdbcTemplate = new NamedParameterJdbcTemplate(new SingleConnectionDataSource(connection, true));
             var service = new TextSanitizationMigrationService(
                     jdbcTemplate,
-                    mock(ItemClient.class),
-                    mock(SiteClient.class),
-                    mock(WarehouseClient.class),
-                    mock(CategoryClient.class),
                     "scm_inv_service");
 
             Long afterId = null;

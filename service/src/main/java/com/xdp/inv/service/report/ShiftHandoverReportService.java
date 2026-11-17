@@ -1,18 +1,23 @@
 package com.xdp.inv.service.report;
 
-import com.xdp.inv.dto.report.request.ShiftHandoverReportRowRequest;
-import com.xdp.inv.dto.report.request.ShiftHandoverReportRequest;
-import com.xdp.inv.dto.response.LocationResolved;
-import com.xdp.inv.dto.report.response.ShiftHandoverReportResponse;
+import com.xdp.inv.dto.filter.InvHeaderFilter;
 import com.xdp.inv.dto.report.filter.InventoryReportFilter;
-import com.xdp.inv.model.Item;
-import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.Site;
-import com.xdp.inv.repository.*;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.inv.dto.report.request.ShiftHandoverReportRequest;
+import com.xdp.inv.dto.report.request.ShiftHandoverReportRowRequest;
+import com.xdp.inv.dto.report.response.ShiftHandoverReportResponse;
+import com.xdp.inv.dto.response.LocationResolved;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.service.ConfigService;
-import com.xdp.inv.service.WarehouseLocationService;
 import com.xdp.inv.utils.helper.ConfigUtils;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.md.sdk.dto.UnitInfo;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.user.share.UserService;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +28,7 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -36,15 +42,12 @@ import java.util.stream.Stream;
 public class ShiftHandoverReportService {
 
     private final InvHeaderRepo invHeaderRepo;
-    private final WarehouseLocationService warehouseLocationService;
-    private final ItemRepo itemRepo;
-    private final SiteRepo siteRepo;
+    private final MdInventoryCatalog mdCatalog;
     private final UnitSharedService unitSharedService;
-    private final LotMasterRepo lotMasterRepo;
     private final UserService userService;
     private final ConfigService configService;
-    private final WarehouseRepo warehouseRepo;
 
+    /** Giai đoạn 2: luồng cũ đọc danh mục Kho.
     public List<ShiftHandoverReportResponse> generateReport(Long companyId, InventoryReportFilter search, String uid) {
         // 1. Lấy tất cả giao dịch từ các nguồn
         List<ShiftHandoverReportRequest> allTransactions = new ArrayList<>();
@@ -78,15 +81,97 @@ public class ShiftHandoverReportService {
         allTransactions.addAll(transferMerge);
 
         // 2. Xây dựng map thông tin vị trí kho (tương tự wh_resolved)
-        Map<String, LocationResolved> locationMap = warehouseLocationService.buildLocationMap(companyId);
+        Map<String, LocationResolved> locationMap = buildLocationMap(RequestContext.of(companyId, uid));
         // Giao dịch cấp kho không có locationCode vẫn phải xuất hiện; tra tên kho một lần theo tenant.
         Map<String, String> warehouseNames = warehouseRepo.findByCompanyId(companyId).stream()
                 .collect(Collectors.toMap(w -> w.getCode(), w -> w.getName(), (first, ignored) -> first));
 
         // 3. Lấy các danh mục cần thiết
-        Map<String, Item> itemMap = getItemMap(companyId);
+        Map<String, ItemDTO> itemMap = getItemMap(companyId);
         Map<String, String> unitNameMap = getUnitNameMap(companyId);
         Map<String, String> siteNameMap = getSiteNameMap(companyId);
+
+        // 4. Lấy thông tin người tạo chỉ từ những user thực sự xuất hiện
+        Map<String, String> userFullNameMap = getUserFullNameMap(companyId, allTransactions, uid);
+
+        // 5. Tạo danh sách chi tiết (ReportRow)
+        List<ShiftHandoverReportRowRequest> detailRows = new ArrayList<>();
+        for (ShiftHandoverReportRequest txn : allTransactions) {
+            ShiftHandoverReportRowRequest row = buildReportRow(txn, locationMap, itemMap, unitNameMap,
+                    siteNameMap, userFullNameMap, warehouseNames);
+            if (row != null) {
+                detailRows.add(row);
+            }
+        }
+
+        // 6. Lọc theo ngày nếu có
+        if (search.getFromDate() != null && search.getToDate() != null) {
+            detailRows = detailRows.stream()
+                    .filter(r -> r.getTransDate() != null
+                            && !r.getTransDate().isBefore(search.getFromDate())
+                            && !r.getTransDate().isAfter(search.getToDate()))
+                    .collect(Collectors.toList());
+        }
+
+        // 7. Tổng hợp (group by) theo các trường không tổng hợp
+        Map<String, ShiftHandoverReportResponse> summaryMap = new HashMap<>();
+        int scale = configService.getScale(companyId);
+        int exScale = configService.getExScale(companyId);
+        for (ShiftHandoverReportRowRequest row : detailRows) {
+            String key = buildGroupKey(row);
+            ShiftHandoverReportResponse summary = summaryMap.computeIfAbsent(key, k -> createSummaryFromRow(row));
+            summary.setTotalQuantity(ConfigUtils.scale(safeAdd(summary.getTotalQuantity(), row.getQuantity()), exScale));
+            summary.setTotalUnitCost(ConfigUtils.scale(safeAdd(summary.getTotalUnitCost(), row.getUnitCost()), scale));
+            summary.setTotalAmount(ConfigUtils.scale(safeAdd(summary.getTotalAmount(), row.getAmount()), scale));
+        }
+
+        // 8. Sắp xếp theo tổng số lượng giảm dần
+        List<ShiftHandoverReportResponse> result = new ArrayList<>(summaryMap.values());
+        result.sort((a, b) -> b.getTotalQuantity().compareTo(a.getTotalQuantity()));
+        return result;
+    }
+    */
+
+    public List<ShiftHandoverReportResponse> generateReport(Long companyId, InventoryReportFilter search, String uid) {
+        RequestContext context = RequestContext.of(companyId, uid);
+        Set<Long> itemIds = invHeaderRepo.findReportItemIds(InvHeaderFilter.builder().companyId(companyId).build());
+        if (itemIds.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, ItemDTO> items = mdCatalog.itemsByIds(context, itemIds);
+        if (!items.keySet().containsAll(itemIds)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+        }
+        Set<Long> averageItemIds = mdCatalog.averageCostItemIds(items.values());
+        Set<Long> otherItemIds = mdCatalog.otherCostItemIds(items.values());
+        List<Object[]> raw = new ArrayList<>();
+        raw.addAll(invHeaderRepo.Inbound(companyId));
+        raw.addAll(invHeaderRepo.loadOutboundAverage(companyId, averageItemIds));
+        raw.addAll(invHeaderRepo.loadOutboundOther(companyId, otherItemIds));
+        raw.addAll(invHeaderRepo.Adjustment(companyId));
+        raw.addAll(invHeaderRepo.StockTakeAdjustment(companyId));
+        raw.addAll(invHeaderRepo.Transfer(companyId));
+        raw.addAll(invHeaderRepo.LotSplit(companyId));
+        raw.addAll(invHeaderRepo.TransferMerge(companyId));
+        List<Object[]> dimensions = new ArrayList<>(raw.size());
+        for (Object[] row : raw) {
+            dimensions.add(new Object[]{null, row[5], row[6], row[7]});
+        }
+        MdInventoryCatalog.CatalogReferences storage = mdCatalog.references(context, dimensions, true);
+        MdInventoryCatalog.CatalogReferences references = new MdInventoryCatalog.CatalogReferences(
+                items, storage.getSites(), storage.getWarehouses(), storage.getLocations(), true);
+        List<ShiftHandoverReportRequest> allTransactions = convertToDTO(raw, references);
+
+        Map<String, LocationResolved> locationMap = mdCatalog.locationNames(references);
+        Map<String, String> warehouseNames = references.getWarehouses().values().stream()
+                .filter(warehouse -> warehouse.getCode() != null && warehouse.getName() != null)
+                .collect(Collectors.toMap(WarehouseDTO::getCode, WarehouseDTO::getName, (first, ignored) -> first));
+        Map<String, ItemDTO> itemMap = items.values().stream().filter(item -> item.getCode() != null)
+                .collect(Collectors.toMap(ItemDTO::getCode, Function.identity(), (first, ignored) -> first));
+        Map<String, String> unitNameMap = getUnitNameMap(companyId);
+        Map<String, String> siteNameMap = references.getSites().values().stream()
+                .filter(site -> site.getCode() != null && site.getName() != null)
+                .collect(Collectors.toMap(SiteDTO::getCode, SiteDTO::getName, (first, ignored) -> first));
 
         // 4. Lấy thông tin người tạo chỉ từ những user thực sự xuất hiện
         Map<String, String> userFullNameMap = getUserFullNameMap(companyId, allTransactions, uid);
@@ -130,6 +215,7 @@ public class ShiftHandoverReportService {
 
     // ========== CÁC HÀM HỖ TRỢ ==========
 
+    /** Giai đoạn 2: luồng cũ đọc danh mục Kho.
     private List<ShiftHandoverReportRequest> convertToDTO(List<Object[]> rawList) {
         List<ShiftHandoverReportRequest> result = new ArrayList<>();
         for (Object[] row : rawList) {
@@ -157,11 +243,49 @@ public class ShiftHandoverReportService {
         }
         return result;
     }
+    */
 
+    private List<ShiftHandoverReportRequest> convertToDTO(List<Object[]> rawList, MdInventoryCatalog.CatalogReferences references) {
+        List<ShiftHandoverReportRequest> result = new ArrayList<>();
+        for (Object[] row : rawList) {
+            try {
+                ShiftHandoverReportRequest dto = new ShiftHandoverReportRequest();
+                ItemDTO item = row[0] == null ? null : references.getItems().get(toLong(row[0]));
+                SiteDTO site = row[5] == null ? null : references.getSites().get(toLong(row[5]));
+                WarehouseDTO warehouse = row[6] == null ? null : references.getWarehouses().get(toLong(row[6]));
+                WarehouseLocationDTO location = row[7] == null ? null : references.getLocations().get(toLong(row[7]));
+                dto.setItemCode(item == null ? null : item.getCode());
+                dto.setTransactionCode(toString(row[1]));
+                dto.setDocumentNumber(toString(row[2]));
+                dto.setTransDate(toLocalDateTime(row[3]));
+                dto.setLotCode(toString(row[4]));
+                dto.setSiteCode(site == null ? null : site.getCode());
+                dto.setWarehouseCode(warehouse == null ? null : warehouse.getCode());
+                dto.setLocationCode(location == null || warehouse == null || !Objects.equals(location.getWarehouseId(), warehouse.getId())
+                        ? null : location.getCode());
+                dto.setDescription(toString(row[8]));
+                dto.setCreateBy(toString(row[9]));
+                dto.setQuantity(toBigDecimal(row[10]));
+                dto.setUnitCost(toBigDecimal(row[11]));
+                dto.setAmount(toBigDecimal(row[12]));
+                dto.setTransactionType(toString(row[13]));
+                dto.setCanceled(toBoolean(row[14]));
+                result.add(dto);
+            } catch (Exception e) {
+                log.error("Lỗi convert dòng dữ liệu: {}", Arrays.toString(row), e);
+            }
+        }
+        return result;
+    }
+
+    /** Giai đoạn 2: luồng cũ đọc danh mục Kho.
     private Map<String, Item> getItemMap(Long companyId) {
         List<Item> items = itemRepo.findByCompanyId(companyId);
         return items.stream().collect(Collectors.toMap(Item::getCode, item -> item, (a, b) -> a));
     }
+    */
+
+
 
     private Map<String, String> getUnitNameMap(Long companyId) {
         return unitSharedService
@@ -174,10 +298,14 @@ public class ShiftHandoverReportService {
                 ));
     }
 
+    /** Giai đoạn 2: luồng cũ đọc danh mục Kho.
     private Map<String, String> getSiteNameMap(Long companyId) {
         List<Site> sites = siteRepo.findByCompanyId(companyId);
         return sites.stream().collect(Collectors.toMap(Site::getCode, Site::getName, (a, b) -> a));
     }
+    */
+
+
 
     /**
      * Lấy map userId -> họ tên đầy đủ, chỉ từ những user xuất hiện trong danh sách giao dịch.
@@ -221,7 +349,7 @@ public class ShiftHandoverReportService {
 
     private ShiftHandoverReportRowRequest buildReportRow(ShiftHandoverReportRequest txn,
                                                          Map<String, LocationResolved> locationMap,
-                                                         Map<String, Item> itemMap,
+                                                         Map<String, ItemDTO> itemMap,
                                                          Map<String, String> unitNameMap,
                                                          Map<String, String> siteNameMap,
                                                          Map<String, String> userFullNameMap,
@@ -234,7 +362,7 @@ public class ShiftHandoverReportService {
             return null;
         }
 
-        Item itemInfo = itemMap.get(txn.getItemCode());
+        ItemDTO itemInfo = itemMap.get(txn.getItemCode());
         if (itemInfo == null) {
             log.debug("Bỏ qua giao dịch do không tìm thấy item: {}", txn.getItemCode());
             return null;
@@ -385,6 +513,7 @@ public class ShiftHandoverReportService {
         return null;
     }
 
+    /** Giai đoạn 2: luồng cũ đọc danh mục Kho.
     private BigDecimal toBigDecimal(Object obj) {
         if (obj == null) return null;
         if (obj instanceof Number) {
@@ -392,4 +521,56 @@ public class ShiftHandoverReportService {
         }
         return null;
     }
+    */
+
+    private BigDecimal toBigDecimal(Object obj) {
+        if (obj == null) {
+            return null;
+        }
+        if (obj instanceof BigDecimal decimal) {
+            return decimal;
+        }
+        return obj instanceof Number ? new BigDecimal(obj.toString()) : null;
+    }
+
+    /** Giai đoạn 2: luồng cũ đọc danh mục Kho.
+    private Map<String, LocationResolved> buildLocationMap(RequestContext context) {
+        List<WarehouseLocationDTO> all = warehouseLocationSharedService.list(context.getCompanyId(), context.getRequester(), StorageRequests.SearchRequest.all());
+        Map<Long, WarehouseLocationDTO> locationMap = all.stream()
+                .collect(Collectors.toMap(WarehouseLocationDTO::getId, Function.identity()));
+
+        Map<Long, String> warehouseNameMap = mdCatalog.warehousesByIds(context, all.stream().map(WarehouseLocationDTO::getWarehouseId).filter(Objects::nonNull).collect(Collectors.toSet())).values().stream()
+                .collect(Collectors.toMap(WarehouseDTO::getId, WarehouseDTO::getName, (a, b) -> a));
+
+        Map<String, LocationResolved> result = new HashMap<>();
+        for (WarehouseLocationDTO wl : all) {
+            LocationResolved resolved = new LocationResolved();
+            resolved.setLocationCode(wl.getCode());
+            resolved.setWarehouse(warehouseNameMap.get(wl.getWarehouseId()));
+
+            WarehouseLocationDTO current = wl;
+            while (current != null) {
+                if (current.getType() != null) {
+                    switch (current.getType().toLowerCase()) {
+                        case "zone":
+                            resolved.setZone(current.getName());
+                            break;
+                        case "rack":
+                            resolved.setRack(current.getName());
+                            break;
+                        case "cell":
+                        case "bin":
+                            resolved.setCell(current.getName());
+                            break;
+                    }
+                }
+                current = locationMap.get(current.getParentId());
+            }
+            result.put(wl.getCode(), resolved);
+        }
+        return result;
+    }
+    */
+
+
 }

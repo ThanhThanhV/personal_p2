@@ -52,6 +52,7 @@ class InvHeaderPostingServiceTest {
                 .transType("GI-SO").status(1).build();
         GiDoReferenceService.DoIssuePlan plan = new GiDoReferenceService.DoIssuePlan(Map.of(), Map.of(),
                 List.of(RefUsageSoDTO.builder().targetCode("GI-001").build()));
+        when(sales.supportsDoReference(context, header)).thenReturn(true);
         when(sales.validateDoReferenceForPosting(context, header)).thenReturn(plan);
         when(accounting.getInvAccountByHeader(context, 10L)).thenReturn(List.of());
         when(calculations.calculateDetails(context, "GI", 2, header, true)).thenReturn(Map.of());

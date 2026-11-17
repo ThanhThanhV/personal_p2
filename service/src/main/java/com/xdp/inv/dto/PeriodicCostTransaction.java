@@ -1,7 +1,7 @@
 package com.xdp.inv.dto;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.inv.model.LotTransaction;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
@@ -11,28 +11,37 @@ import java.time.Instant;
 @Data
 @NoArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Schema(description = "Giao dịch dùng để tính giá tồn kho theo kỳ")
 public class PeriodicCostTransaction {
 
-    @Schema(description = "ID vật tư / hàng hóa")
+    @Schema(description = "ID dòng giao dịch kho")
     private Long transactionId;
 
+    @Schema(description = "Mã kho lấy từ MD")
     private String warehouseCode;
 
+    @Schema(description = "ID kho trong MD")
     private Long warehouseId;
 
+    @Schema(description = "Mã lô hàng")
     private String lotCode;
 
+    @Schema(description = "ID lô hàng tại Inventory")
     private Long lotId;
 
+    @Schema(description = "Diễn giải giao dịch phục vụ tính giá kỳ")
     private String description;
 
+    @Schema(description = "Mã hàng hóa lấy từ MD")
     private String itemCode;
 
+    @Schema(description = "ID hàng hóa trong MD")
     private Long itemId;
 
     @Schema(description = "Mã nhà máy / chi nhánh")
     private String siteCode;
 
+    @Schema(description = "ID nhà máy hoặc chi nhánh trong MD")
     private Long siteId;
 
     @Schema(description = "Đơn vị tính giao dịch")
@@ -49,6 +58,24 @@ public class PeriodicCostTransaction {
 
     @Schema(description = "Loại giao dịch")
     private String transType;
+
+    /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
+    public PeriodicCostTransaction(
+            Long transactionId, Long warehouseId, String lotCode, Long lotId, String description, Long itemId,
+            Long siteId, String unit, BigDecimal quantity, BigDecimal totalAmount, Instant transDate, String type) {
+        this.transactionId = transactionId;
+        this.warehouseId = warehouseId;
+        this.lotCode = lotCode;
+        this.lotId = lotId;
+        this.description = description;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.unit = unit;
+        this.quantity = quantity;
+        this.amount = totalAmount;
+        this.transDate = transDate;
+        this.transType = type;
+    }
 
     public PeriodicCostTransaction(
             Long transactionId,

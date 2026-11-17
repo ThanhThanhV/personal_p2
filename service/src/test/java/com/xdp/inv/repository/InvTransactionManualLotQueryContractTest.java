@@ -2,18 +2,22 @@ package com.xdp.inv.repository;
 
 import org.junit.jupiter.api.Test;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.stream.Collectors;
+import org.springframework.data.jpa.repository.Query;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class InvTransactionManualLotQueryContractTest {
 
     @Test
-    void headerSearchAndListQueriesReturnManualLotSnapshotAndCatalogCode() throws IOException {
-        String source = Files.readString(Path.of(
-                "src/main/java/com/xdp/inv/repository/InvTransactionRepo.java"));
+    void headerSearchAndListQueriesReturnManualLotSnapshotAndCatalogCode() {
+        String source = Arrays.stream(InvTransactionRepo.class.getDeclaredMethods())
+                .filter(method -> method.getGenericReturnType().getTypeName().contains("ItemTransactionResponse"))
+                .map(method -> method.getAnnotation(Query.class))
+                .filter(query -> query != null)
+                .map(Query::value)
+                .collect(Collectors.joining("\n"));
 
         assertThat(occurrences(source,
                 "COALESCE(trans.use_manual_lot, FALSE) AS useManualLot"))
@@ -28,13 +32,10 @@ class InvTransactionManualLotQueryContractTest {
                 "LEFT JOIN {h-schema}lot_catalog selected_catalog"))
                 .isEqualTo(2);
 
-        assertThat(occurrences(source, "AS itemSerialRequired")).isEqualTo(4);
-        assertThat(occurrences(source, "AS itemSerialSupplierRequired")).isEqualTo(4);
-        assertThat(source).doesNotContain("itemSystemSerial", "system_serial", "systemSerial");
-        assertThat(occurrences(source,
-                "COALESCE(i.serial_required, FALSE) AS itemSerialRequired")).isEqualTo(2);
-        assertThat(occurrences(source,
-                "COALESCE(i.serial_supplier_required, FALSE) AS itemSerialSupplierRequired")).isEqualTo(2);
+        // Chính sách hiện tại lấy từ MD; query chỉ đọc snapshot lô trên giao dịch.
+        assertThat(source).doesNotContain("AS itemSerialRequired", "AS itemSerialSupplierRequired",
+                "AS itemCode", "AS itemName", "itemSystemSerial", "system_serial", "systemSerial");
+        assertThat(source).doesNotContain("JOIN {h-schema}item ", "JOIN Item ", "JOIN Site ", "JOIN Warehouse ");
         // Hai API JPQL cũ theo header cũng phải trả snapshot MANUAL giống /search và /list.
         assertThat(occurrences(source,
                 "COALESCE(trans.useManualLot, false) AS useManualLot")).isEqualTo(2);

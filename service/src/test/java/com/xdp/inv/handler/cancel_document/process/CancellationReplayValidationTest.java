@@ -2,6 +2,10 @@ package com.xdp.inv.handler.cancel_document.process;
 
 import com.xdp.inv.handler.cancel_document.DocumentResult;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import org.springframework.beans.BeanWrapper;
+import org.springframework.beans.BeanWrapperImpl;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
 import com.xdp.scm_inv.sdk.dto.ItemSiteHistoryDTO;
@@ -38,7 +42,8 @@ class CancellationReplayValidationTest {
     private final Connection connection = mock(Connection.class);
     private final NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
     private final Map<String, List<Map<String, Object>>> results = new LinkedHashMap<>();
-    private final InventoryCancellationPlanner planner = new InventoryCancellationPlanner();
+    private final MdInventoryCatalog mdCatalog = mock(MdInventoryCatalog.class);
+    private final InventoryCancellationPlanner planner = new InventoryCancellationPlanner(mdCatalog);
 
     @Test
     void currentWarehouseStockCanBeEnoughWhileCancellationMakesAnEarlierIssueNegative() {
@@ -102,7 +107,7 @@ class CancellationReplayValidationTest {
     }
 
     @Test
-    void warehouseErrorLoadsNamesInBatchWhenTheEntitySnapshotOnlyContainsIds() {
+    void warehouseErrorLoadsNamesFromTheMdBatchWhenTheEntitySnapshotOnlyContainsIds() {
         DocumentResult result = warehouseResult("5", "8");
         ItemWarehouseDTO master = result.getItemWarehouses().getFirst();
         master.setItemCode(null);
@@ -128,7 +133,7 @@ class CancellationReplayValidationTest {
     }
 
     @Test
-    void siteErrorGetsNamesFromTheExistingBatchConfigurationQuery() {
+    void siteErrorGetsNamesFromTheMdBatchBeforeReplayingTheTimeline() {
         DocumentResult result = siteResult("5");
         ItemSiteDTO master = result.getItemSites().getFirst();
         master.setItemCode(null);
@@ -214,6 +219,31 @@ class CancellationReplayValidationTest {
     }
 
     private void run(DocumentResult result) {
+        when(mdCatalog.enrichCatalogRows(org.mockito.ArgumentMatchers.eq(context), org.mockito.ArgumentMatchers.anyCollection()))
+                .thenAnswer(call -> {
+                    List<Map<String, Object>> configs = results.getOrDefault("SELECT s.id, i.pricing_method", List.of());
+                    Map<String, Object> config = configs.isEmpty() ? Map.of() : configs.getFirst();
+                    List<Map<String, Object>> warehouseConfigs = results.getOrDefault("FROM scm_inv_service.item_warehouse w", List.of());
+                    Map<String, Object> warehouseConfig = warehouseConfigs.isEmpty() ? Map.of() : warehouseConfigs.getFirst();
+                    java.util.Collection<?> rows = call.getArgument(1);
+                    for (Object row : rows) {
+                        BeanWrapper bean = new BeanWrapperImpl(row);
+                        bean.setPropertyValue("itemCode", "TPS-TEST");
+                        bean.setPropertyValue("itemName", "Vật tư kiểm thử");
+                        if (bean.isWritableProperty("warehouseCode") && warehouseConfig.containsKey("warehouse_code")) {
+                            bean.setPropertyValue("warehouseCode", warehouseConfig.get("warehouse_code"));
+                        }
+                        if (bean.isWritableProperty("locationCode") && warehouseConfig.containsKey("location_code")) {
+                            bean.setPropertyValue("locationCode", warehouseConfig.get("location_code"));
+                        }
+                        if (bean.isWritableProperty("siteCode") && (config.containsKey("site_code") || bean.getPropertyValue("siteCode") == null)) {
+                            bean.setPropertyValue("siteCode", config.getOrDefault("site_code", "NM-TEST"));
+                        }
+                    }
+                    return Map.of(20L, ItemDTO.builder().id(20L)
+                            .pricingMethod(config.getOrDefault("pricing_method", "FIFO").toString())
+                            .standardCost((BigDecimal) config.get("standard_cost")).build());
+                });
         results.put("FROM scm_inv_service.inv_header h", List.of(
                 Map.of("id", 1L, "effective_date", DATE, "create_date", DATE,
                         "code", "GR-SOURCE", "transaction", "GR", "trans_type", "GR"),

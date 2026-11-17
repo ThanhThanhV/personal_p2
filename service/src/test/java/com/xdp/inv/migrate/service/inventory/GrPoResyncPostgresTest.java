@@ -1,5 +1,9 @@
 package com.xdp.inv.migrate.service.inventory;
 
+import com.xdp.inv.service.stock.StockCatalogTestFixture;
+import com.xdp.inv.service.stock.StockCatalogTestFixture;
+import com.xdp.inv.service.stock.StockCatalogTestFixture;
+
 import com.xdp.inv.migrate.dto.grpo.GrPoResyncRequest;
 import com.xdp.inv.migrate.service.grpo.GrPoMigrationReferenceSupport;
 import com.xdp.inv.migrate.service.grpo.GrPoMigrationService;
@@ -57,7 +61,7 @@ class GrPoResyncPostgresTest {
             InventoryResyncReplayService replay = replay(jdbc, rebuild, jdbc);
             GrPoMigrationService service = new GrPoMigrationService(jdbc, mock(ExecuteErpMdService.class),
                     mock(PoReceivingBalanceService.class), mock(RedisLockService.class), mock(AccountUsageValidator.class),
-                    mock(LogSyncDataService.class), reference, replay, mock(InventoryResyncLockService.class), null);
+                    mock(LogSyncDataService.class), reference, replay, mock(InventoryResyncLockService.class), null, StockCatalogTestFixture.migrationCatalog(jdbc));
             TransactionTemplate transaction = transaction(jdbc);
             Map<String, Object> preview = transaction.execute(status -> service.resync(CONTEXT,
                     GrPoResyncRequest.builder().codes(List.of("GR-1")).build()));
@@ -162,7 +166,10 @@ class GrPoResyncPostgresTest {
         InventoryDocumentPostgresTest.runFixture((sql, jdbc, rebuild) -> {
             InventoryDocumentPostgresTest.resyncSource(sql);
             RedisLockService locks = mock(RedisLockService.class);
-            new InventoryResyncLockService(jdbc, locks).acquire(CONTEXT, Map.of(20L, "ITEM"));
+            String schema = jdbc.queryForObject("SELECT relnamespace::regnamespace::text FROM pg_class"
+                    + " WHERE oid='scm_inv_service.inv_header'::regclass", Map.of(), String.class);
+            new InventoryResyncLockService(jdbc, locks, StockCatalogTestFixture.catalog(jdbc, schema))
+                    .acquire(CONTEXT, Map.of(20L, "ITEM"));
             @SuppressWarnings("unchecked")
             ArgumentCaptor<List<String>> keys = ArgumentCaptor.forClass(List.class);
             verify(locks).acquireItemLocksUntilTransactionCompletion(keys.capture());
@@ -214,10 +221,10 @@ class GrPoResyncPostgresTest {
     private static InventoryResyncReplayService replay(NamedParameterJdbcTemplate jdbc,
                                                        InventoryV2RebuildService rebuild,
                                                        NamedParameterJdbcTemplate writer) {
-        WacMigrationService wac = new WacMigrationService(jdbc);
+        WacMigrationService wac = new WacMigrationService(jdbc, StockCatalogTestFixture.migrationCatalog(jdbc));
         ReflectionTestUtils.setField(wac, "inventoryV2RebuildService", rebuild);
         return new InventoryResyncReplayService(writer, jdbc.getJdbcTemplate().getDataSource(), rebuild, wac,
-                new InventoryV2MergeService(jdbc, rebuild));
+                new InventoryV2MergeService(jdbc, rebuild, null, StockCatalogTestFixture.migrationCatalog(jdbc)), StockCatalogTestFixture.migrationCatalog(writer));
     }
 
     private static TransactionTemplate transaction(NamedParameterJdbcTemplate jdbc) {

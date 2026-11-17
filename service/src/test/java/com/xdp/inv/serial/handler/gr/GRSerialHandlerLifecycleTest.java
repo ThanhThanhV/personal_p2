@@ -2,31 +2,31 @@ package com.xdp.inv.serial.handler.gr;
 
 import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.handler.import_data.dto.ImportSerials;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.SerialTransaction;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.Serial;
 import com.xdp.inv.model.SerialInventory;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.SerialTransactionRepo;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
-import com.xdp.inv.serial.handler.cancel_document.GRSerialCancelDocumentHandler;
-import com.xdp.inv.serial.handler.import_data.SerialImportHandler;
 import com.xdp.inv.serial.domain.SerialAction;
 import com.xdp.inv.serial.domain.SerialOperation;
+import com.xdp.inv.serial.handler.cancel_document.GRSerialCancelDocumentHandler;
+import com.xdp.inv.serial.handler.import_data.SerialImportHandler;
 import com.xdp.inv.serial.orchestration.SerialCommand;
-import com.xdp.inv.serial.support.SerialDocumentReversalSupport;
 import com.xdp.inv.serial.support.SerialCodeGenerationSupport;
+import com.xdp.inv.serial.support.SerialDocumentReversalSupport;
 import com.xdp.inv.serial.support.SerialReservationSupport;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.SerialDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
@@ -37,22 +37,23 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataIntegrityViolationException;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -70,7 +71,7 @@ class GRSerialHandlerLifecycleTest {
     private static final RequestContext CONTEXT = RequestContext.of(COMPANY_ID, "test");
 
     @Mock InvTransactionRepo transactionRepository;
-    @Mock ItemRepo itemRepository;
+    @Mock MdInventoryCatalog mdCatalog;
     @Mock LotTransactionRepo lotTransactionRepository;
     @Mock InvHeaderRepo headerRepository;
     @Mock SerialRepo serialRepository;
@@ -89,7 +90,7 @@ class GRSerialHandlerLifecycleTest {
     @BeforeEach
     void setUp() {
         SerialTransactionSupport transactionSupport = new SerialTransactionSupport(
-                transactionRepository, itemRepository);
+                transactionRepository, mdCatalog);
         SerialReservationSupport reservationSupport = new SerialReservationSupport(
                 serialTransactionRepository, customRepository);
         draftService = new GRSerialHandler(
@@ -98,7 +99,7 @@ class GRSerialHandlerLifecycleTest {
                 codeGenerationSupport, entityManager, supplierSerialSupport);
         approvalService = draftService;
         importService = new SerialImportHandler(
-                transactionSupport, headerRepository, itemRepository,
+                transactionSupport, headerRepository, mdCatalog,
                 serialTransactionRepository, serialRepository,
                 customRepository, reservationSupport, entityManager,
                 mock(com.xdp.inv.serial.support.SupplierSerialSupport.class),
@@ -115,8 +116,8 @@ class GRSerialHandlerLifecycleTest {
     void taoNhapKhoSinhMaSystemNgayVaGhiTheoHaiBatch() {
         when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
                 .thenReturn(Stream.of(transaction(2)));
-        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
-                .thenReturn(List.of(item(true)));
+        when(mdCatalog.itemsByIds(any(), eq(Set.of(ITEM_ID))))
+                .thenReturn(List.of(item(true)).stream().collect(Collectors.toMap(ItemDTO::getId, item -> item)));
         when(codeGenerationSupport.generate(CONTEXT, 2))
                 .thenReturn(List.of("SERIAL-1", "SERIAL-2"));
 
@@ -139,8 +140,8 @@ class GRSerialHandlerLifecycleTest {
         InvTransaction transaction = transaction(2);
         when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
                 .thenReturn(Stream.of(transaction));
-        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
-                .thenReturn(List.of(item(false)));
+        when(mdCatalog.itemsByIds(any(), eq(Set.of(ITEM_ID))))
+                .thenReturn(List.of(item(false)).stream().collect(Collectors.toMap(ItemDTO::getId, item -> item)));
 
         draftService.create(CONTEXT, HEADER_ID);
 
@@ -156,8 +157,8 @@ class GRSerialHandlerLifecycleTest {
         InvTransaction transaction = transaction(1);
         when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
                 .thenReturn(Stream.of(transaction));
-        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
-                .thenReturn(List.of(item(false)));
+        when(mdCatalog.itemsByIds(any(), eq(Set.of(ITEM_ID))))
+                .thenReturn(List.of(item(false)).stream().collect(Collectors.toMap(ItemDTO::getId, item -> item)));
         InvHeaderDTO header = InvHeaderDTO.builder()
                 .id(HEADER_ID).transaction("GR")
                 .serials(List.of(SerialDTO.builder()
@@ -190,8 +191,8 @@ class GRSerialHandlerLifecycleTest {
         when(serialRepository.countGroupByTransactionId(
                 COMPANY_ID, Set.of(TRANSACTION_ID)))
                 .thenReturn(List.<Object[]>of(new Object[]{TRANSACTION_ID, 2L}));
-        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
-                .thenReturn(List.of(item(true)));
+        when(mdCatalog.itemsByIds(any(), eq(Set.of(ITEM_ID))))
+                .thenReturn(List.of(item(true)).stream().collect(Collectors.toMap(ItemDTO::getId, item -> item)));
         when(codeGenerationSupport.generate(CONTEXT, 1))
                 .thenReturn(List.of("SERIAL-3"));
 
@@ -246,8 +247,8 @@ class GRSerialHandlerLifecycleTest {
                 .thenReturn(Stream.of(added));
         when(serialTransactionRepository.findByCompanyIdAndHeaderId(COMPANY_ID, HEADER_ID))
                 .thenReturn(List.of(deletedTransactionId));
-        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
-                .thenReturn(List.of(item(true)));
+        when(mdCatalog.itemsByIds(any(), eq(Set.of(ITEM_ID))))
+                .thenReturn(List.of(item(true)).stream().collect(Collectors.toMap(ItemDTO::getId, item -> item)));
         when(codeGenerationSupport.generate(CONTEXT, 2))
                 .thenReturn(List.of("SERIAL-4", "SERIAL-5"));
 
@@ -274,7 +275,7 @@ class GRSerialHandlerLifecycleTest {
         List<SerialTransaction> oldHistories = List.of(
                 history(601L, TRANSACTION_ID, 501L, "DRAFT"),
                 history(602L, TRANSACTION_ID, 502L, "DRAFT"));
-        Item newItem = Item.builder().id(newItemId).companyId(COMPANY_ID)
+        ItemDTO newItem = ItemDTO.builder().id(newItemId).companyId(COMPANY_ID)
                 .code("PHONE-02").serialRequired(true).serialSupplierRequired(false).build();
         when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
                 .thenReturn(Stream.of(current));
@@ -291,8 +292,8 @@ class GRSerialHandlerLifecycleTest {
                 COMPANY_ID, Set.of(TRANSACTION_ID), "DRAFT")).thenReturn(List.of(
                 Serial.builder().id(501L).sourceType("system").build(),
                 Serial.builder().id(502L).sourceType("system").build()));
-        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(newItemId)))
-                .thenReturn(List.of(newItem));
+        when(mdCatalog.itemsByIds(any(), eq(Set.of(newItemId))))
+                .thenReturn(Map.of(newItem.getId(), newItem));
         when(codeGenerationSupport.generate(CONTEXT, 2))
                 .thenReturn(List.of("SERIAL-6", "SERIAL-7"));
 
@@ -373,8 +374,8 @@ class GRSerialHandlerLifecycleTest {
                 .toList();
         when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
                 .thenReturn(transactions.stream());
-        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
-                .thenReturn(List.of(item(true)));
+        when(mdCatalog.itemsByIds(any(), eq(Set.of(ITEM_ID))))
+                .thenReturn(List.of(item(true)).stream().collect(Collectors.toMap(ItemDTO::getId, item -> item)));
         when(serialRepository.findByCompanyIdAndSourceTransactionIdInAndState(
                 eq(COMPANY_ID), anySet(), eq("DRAFT"))).thenReturn(serials);
         when(serialTransactionRepository.findByCompanyIdAndTransactionIdInAndState(
@@ -420,8 +421,8 @@ class GRSerialHandlerLifecycleTest {
                         .companyId(COMPANY_ID).transaction("GR").build()));
         when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
                 .thenReturn(Stream.of(transaction(1)));
-        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
-                .thenReturn(List.of(item(false)));
+        when(mdCatalog.itemsByIds(any(), eq(Set.of(ITEM_ID))))
+                .thenReturn(List.of(item(false)).stream().collect(Collectors.toMap(ItemDTO::getId, item -> item)));
         when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 COMPANY_ID, HEADER_ID, "DRAFT")).thenReturn(List.of());
         when(serialRepository.findSerialsByHeaderId(COMPANY_ID, HEADER_ID))
@@ -464,8 +465,8 @@ class GRSerialHandlerLifecycleTest {
                         .companyId(COMPANY_ID).transaction("GR").build()));
         when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
                 .thenReturn(Stream.of(transaction(2)));
-        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
-                .thenReturn(List.of(item(false)));
+        when(mdCatalog.itemsByIds(any(), eq(Set.of(ITEM_ID))))
+                .thenReturn(List.of(item(false)).stream().collect(Collectors.toMap(ItemDTO::getId, item -> item)));
         when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 COMPANY_ID, HEADER_ID, "DRAFT")).thenReturn(List.of());
         when(serialRepository.findSerialsByHeaderId(COMPANY_ID, HEADER_ID))
@@ -520,8 +521,8 @@ class GRSerialHandlerLifecycleTest {
                         .companyId(COMPANY_ID).transaction("GR").build()));
         when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
                 .thenReturn(Stream.of(transaction(1)));
-        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
-                .thenReturn(List.of(item(false)));
+        when(mdCatalog.itemsByIds(any(), eq(Set.of(ITEM_ID))))
+                .thenReturn(List.of(item(false)).stream().collect(Collectors.toMap(ItemDTO::getId, item -> item)));
 
         ImportResult result = importService.importData(CONTEXT, importRequest(List.of(
                 SerialDTO.builder().checkId(7001L).itemCode("ITEM-KHONG-CO")
@@ -614,8 +615,8 @@ class GRSerialHandlerLifecycleTest {
                 .sourceType("supplier").state("DRAFT").build();
         when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
                 .thenReturn(Stream.of(transaction(1)));
-        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
-                .thenReturn(List.of(item(false)));
+        when(mdCatalog.itemsByIds(any(), eq(Set.of(ITEM_ID))))
+                .thenReturn(List.of(item(false)).stream().collect(Collectors.toMap(ItemDTO::getId, item -> item)));
         when(serialRepository.findByCompanyIdAndSourceTransactionIdInAndState(
                 COMPANY_ID, Set.of(TRANSACTION_ID), "DRAFT")).thenReturn(List.of(serial));
         when(serialTransactionRepository.findByCompanyIdAndTransactionIdInAndState(
@@ -712,11 +713,11 @@ class GRSerialHandlerLifecycleTest {
         stubImport(serials, quantity, systemSerial, "GR");
     }
 
-    private void stubApproval(Serial serial, Item item) {
+    private void stubApproval(Serial serial, ItemDTO item) {
         when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
                 .thenReturn(Stream.of(transaction(1)));
-        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
-                .thenReturn(List.of(item));
+        when(mdCatalog.itemsByIds(any(), eq(Set.of(ITEM_ID))))
+                .thenReturn(Map.of(item.getId(), item));
         when(serialRepository.findByCompanyIdAndSourceTransactionIdInAndState(
                 COMPANY_ID, Set.of(TRANSACTION_ID), "DRAFT")).thenReturn(List.of(serial));
         when(serialTransactionRepository.findByCompanyIdAndTransactionIdInAndState(
@@ -735,8 +736,8 @@ class GRSerialHandlerLifecycleTest {
                         .companyId(COMPANY_ID).transaction(transaction).build()));
         when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
                 .thenReturn(Stream.of(transaction(quantity)));
-        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
-                .thenReturn(List.of(item(systemSerial)));
+        when(mdCatalog.itemsByIds(any(), eq(Set.of(ITEM_ID))))
+                .thenReturn(List.of(item(systemSerial)).stream().collect(Collectors.toMap(ItemDTO::getId, item -> item)));
         List<SerialTransaction> histories = IntStream.range(0, quantity)
                 .mapToObj(index -> history(
                         601L + index, TRANSACTION_ID, serials.get(index).getId(), "DRAFT"))
@@ -765,8 +766,8 @@ class GRSerialHandlerLifecycleTest {
                 .quantity(BigDecimal.valueOf(quantity)).build();
     }
 
-    private Item item(boolean systemSerial) {
-        return Item.builder().id(ITEM_ID).companyId(COMPANY_ID).code("PHONE-01")
+    private ItemDTO item(boolean systemSerial) {
+        return ItemDTO.builder().id(ITEM_ID).companyId(COMPANY_ID).code("PHONE-01")
                 .serialRequired(true).serialSupplierRequired(!systemSerial)
                 .build();
     }

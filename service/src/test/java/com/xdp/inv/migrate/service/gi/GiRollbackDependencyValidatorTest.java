@@ -1,8 +1,10 @@
 package com.xdp.inv.migrate.service.gi;
 
-import com.xdp.inv.migrate.service.gi.GiRollbackDependencyValidator;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.lib.dto.RequestContext;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 import java.math.BigDecimal;
@@ -23,11 +25,17 @@ class GiRollbackDependencyValidatorTest {
         when(jdbc.queryForList(anyString(), anyMap())).thenReturn(Collections.emptyList());
 
         GiRollbackDependencyValidator.ValidationSummary result =
-                new GiRollbackDependencyValidator(jdbc).validate(10L, 100L, "GI-001");
+                validator(jdbc).validate(RequestContext.of(10L, "tester"), 100L, "GI-001");
 
         assertThat(result.downstreamHistoryCounts().values()).containsOnly(0);
         assertThat(result.downstreamLotReferences()).isZero();
         assertThat(result.downstreamAllocations()).isZero();
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc, atLeastOnce()).queryForList(sql.capture(), anyMap());
+        for (String query : sql.getAllValues()) {
+            assertThat(query).doesNotContain("JOIN scm_inv_service.item ", "JOIN scm_inv_service.site ",
+                    "JOIN scm_inv_service.warehouse ", "JOIN scm_inv_service.warehouse_location ");
+        }
     }
 
     @Test
@@ -40,8 +48,8 @@ class GiRollbackDependencyValidatorTest {
                         "inv_header_id", 205L, "header_code", "DOC-REF-GI",
                         "header_transaction", "GI", "header_status", 5)));
 
-        assertThatThrownBy(() -> new GiRollbackDependencyValidator(jdbc)
-                .validate(10L, 100L, "GI-001"))
+        assertThatThrownBy(() -> validator(jdbc)
+                .validate(RequestContext.of(10L, "tester"), 100L, "GI-001"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("ref_code/ref_header_code")
                 .hasMessageContaining("DOC-REF-GI");
@@ -55,8 +63,8 @@ class GiRollbackDependencyValidatorTest {
                 && sql.contains("total_dependencies")), anyMap()))
                 .thenReturn(List.of(historyDependency("ADJ", "ADJ-IN", "WH-01", "ZONE-A")));
 
-        assertThatThrownBy(() -> new GiRollbackDependencyValidator(jdbc)
-                .validate(10L, 100L, "GI-001"))
+        assertThatThrownBy(() -> validator(jdbc)
+                .validate(RequestContext.of(10L, "tester"), 100L, "GI-001"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Không thể rollback/điều chỉnh phiếu GI GI-001")
                 .hasMessageContaining("ADJ/ADJ-IN")
@@ -79,8 +87,8 @@ class GiRollbackDependencyValidatorTest {
                         Map.entry("warehouse_code", "WH-A"), Map.entry("location_code", "ZONE-A"),
                         Map.entry("total_dependencies", 1L))));
 
-        assertThatThrownBy(() -> new GiRollbackDependencyValidator(jdbc)
-                .validate(10L, 100L, "GI-001"))
+        assertThatThrownBy(() -> validator(jdbc)
+                .validate(RequestContext.of(10L, "tester"), 100L, "GI-001"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("lô đã được phiếu phía sau chọn hoặc sử dụng")
                 .hasMessageContaining("TF-002")
@@ -95,8 +103,8 @@ class GiRollbackDependencyValidatorTest {
                 && sql.contains("total_dependencies")), anyMap()))
                 .thenReturn(List.of(historyDependency("GR", null, "WH-01", "ZONE-A")));
 
-        assertThatThrownBy(() -> new GiRollbackDependencyValidator(jdbc)
-                .validate(10L, 100L, "GI-001"))
+        assertThatThrownBy(() -> validator(jdbc)
+                .validate(RequestContext.of(10L, "tester"), 100L, "GI-001"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("GR/-")
                 .hasMessageContaining("lot_history");
@@ -106,7 +114,7 @@ class GiRollbackDependencyValidatorTest {
     void dependencyTimelineUsesImmutableCreateDateAndIdInsteadOfModifiedDate() {
         NamedParameterJdbcTemplate jdbc = emptyJdbc();
 
-        new GiRollbackDependencyValidator(jdbc).validate(10L, 100L, "GI-001");
+        validator(jdbc).validate(RequestContext.of(10L, "tester"), 100L, "GI-001");
 
         verify(jdbc, atLeastOnce()).queryForList(argThat(sql -> sql != null
                 && sql.contains("FROM scm_inv_service.item_warehouse_history h")
@@ -129,8 +137,8 @@ class GiRollbackDependencyValidatorTest {
                         Map.entry("warehouse_code", "WH-A"), Map.entry("location_code", "ZONE-A"),
                         Map.entry("total_dependencies", 1L))));
 
-        assertThatThrownBy(() -> new GiRollbackDependencyValidator(jdbc)
-                .validate(10L, 100L, "GI-001"))
+        assertThatThrownBy(() -> validator(jdbc)
+                .validate(RequestContext.of(10L, "tester"), 100L, "GI-001"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("đang được phiếu phía sau giữ chỗ")
                 .hasMessageContaining("GI-HOLD");
@@ -150,11 +158,17 @@ class GiRollbackDependencyValidatorTest {
                         "latest_history_id", 401L,
                         "total_dependencies", 1L)));
 
-        assertThatThrownBy(() -> new GiRollbackDependencyValidator(jdbc)
-                .validate(10L, 100L, "GI-001"))
+        assertThatThrownBy(() -> validator(jdbc)
+                .validate(RequestContext.of(10L, "tester"), 100L, "GI-001"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("master lot_master không khớp history mới nhất")
                 .hasMessageContaining("Không được ghi đè dữ liệu");
+    }
+
+    private GiRollbackDependencyValidator validator(NamedParameterJdbcTemplate jdbc) {
+        MdInventoryCatalog catalog = mock(MdInventoryCatalog.class);
+        when(catalog.enrichCatalogMaps(any(), anyList())).thenAnswer(call -> call.getArgument(1));
+        return new GiRollbackDependencyValidator(jdbc, catalog);
     }
 
     private NamedParameterJdbcTemplate emptyJdbc() {

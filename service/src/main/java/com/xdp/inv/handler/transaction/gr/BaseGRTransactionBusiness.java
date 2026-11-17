@@ -1,5 +1,7 @@
 package com.xdp.inv.handler.transaction.gr;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
@@ -15,8 +17,6 @@ import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.extern.slf4j.Slf4j;
@@ -123,7 +123,7 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         record.setStandardCost(itemDTO.getStandardCost());
 
         ApplicationConstants.ValidationCode packagingError =
-                packagingResolverService().resolve(context, header.getTransaction(), record);
+                packagingResolverService().resolve(header.getTransaction(), record, refResponse.getPackagingSnapshot());
         if (packagingError != null) {
             handleInfoMessages(showError, infoMessages, checkId, "itemPackagingId", packagingError);
             return;

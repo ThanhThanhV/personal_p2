@@ -3,6 +3,7 @@ package com.xdp.inv.migrate.service.inventory;
 import com.xdp.inv.migrate.dto.wac.WacRecalculateRequest;
 import com.xdp.inv.migrate.service.wac.WacMigrationService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -30,6 +31,7 @@ public class InventoryResyncReplayService {
     private final InventoryV2RebuildService rebuild;
     private final WacMigrationService wac;
     private final InventoryV2MergeService merge;
+    private final MdInventoryCatalog mdCatalog;
 
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> replay(RequestContext context, List<Long> itemIds,
@@ -86,7 +88,7 @@ public class InventoryResyncReplayService {
             stageSourceChanges.run();
             phase = "item_site / item_warehouse / lot_master và history";
             Map<String, Object> replay = wac.rebuildApprovedItems(context, itemIds);
-            reserveNewLotCodes(params);
+            reserveNewLotCodes(context, params);
             Map<String, Object> plan = merge.mergeApprovedItems(context, itemIds, true, rollback);
             if (!Boolean.TRUE.equals(plan.get("readyToMerge"))) {
                 Map<String, Object> validation = new LinkedHashMap<>();
@@ -173,6 +175,7 @@ public class InventoryResyncReplayService {
         return reason + " (SQLSTATE=" + state + ")";
     }
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     private void reserveNewLotCodes(Map<String, Object> params) {
         Long newLots = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM scm_inv_service.migrate_lot_master m
@@ -236,6 +239,78 @@ public class InventoryResyncReplayService {
                       WHERE catalog.company_id=m.company_id AND UPPER(catalog.code)=UPPER(m.code)))
                 ORDER BY m.id LIMIT 1000
                 """, params);
+        if (!collisions.isEmpty()) {
+            throw new InventoryWorkspaceValidationException(Map.of("companyId", params.get("companyId"),
+                    "readyToMerge", false, "totalErrors", collisions.size(), "issues", List.of(Map.of(
+                    "table", "lot_master", "rule", "Mã lô AUTO bị trùng hoặc đã hết dải số 8 chữ số",
+                    "totalRows", collisions.size(), "details", collisions))));
+        }
+    }
+    */
+    private void reserveNewLotCodes(RequestContext context, Map<String, Object> sourceParams) {
+        Map<String, Object> params = new LinkedHashMap<>(sourceParams);
+        Long newLots = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM scm_inv_service.migrate_lot_master m
+                WHERE m.company_id=:companyId AND m.type='AUTO' AND NOT EXISTS (
+                  SELECT 1 FROM scm_inv_service.lot_master old WHERE old.id=m.id)
+                """, params, Long.class);
+        if (newLots == null || newLots == 0) {
+            return;
+        }
+        params.put("mdItems", InventoryUnitConversionSql.loadCatalog(jdbc, mdCatalog, context, false));
+        // Chỉ phục hồi AUTO master mới cần khóa bảng: runtime không có unique constraint cho mã lô MANUAL dùng chung.
+        // Khóa master/catalog trước đọc MAX để chặn race với writer khác; không chờ vô hạn.
+        String previousTimeout = jdbc.queryForObject("SELECT current_setting('lock_timeout')", params, String.class);
+        jdbc.queryForObject("SELECT set_config('lock_timeout','5s',true)", params, String.class);
+        jdbc.update("LOCK TABLE scm_inv_service.lot_master,scm_inv_service.lot_catalog"
+                + " IN SHARE ROW EXCLUSIVE MODE", params);
+        jdbc.queryForObject("SELECT set_config('lock_timeout',:timeout,true)", Map.of("timeout", previousTimeout),
+                String.class);
+        jdbc.update(InventoryUnitConversionSql.withCatalog("""
+                WITH candidates AS (
+                  -- Giữ nguyên tiền tố ngày transDate của mã vừa dựng khi cấp lại số do cạnh tranh.
+                  SELECT m.id,m.item_id,m.code,REGEXP_REPLACE(m.code,'[0-9]{8}$','') prefix
+                  FROM scm_inv_service.migrate_lot_master m
+                  WHERE m.company_id=:companyId AND m.type='AUTO' AND NOT EXISTS (
+                    SELECT 1 FROM scm_inv_service.lot_master old WHERE old.id=m.id)
+                ), conflicts AS (
+                  SELECT c.* FROM candidates c WHERE EXISTS (
+                    SELECT 1 FROM scm_inv_service.lot_master old
+                    WHERE old.company_id=:companyId AND UPPER(old.code)=UPPER(c.code) AND old.id<>c.id)
+                    OR EXISTS (SELECT 1 FROM scm_inv_service.migrate_lot_master other
+                      WHERE other.company_id=:companyId AND UPPER(other.code)=UPPER(c.code) AND other.id<>c.id)
+                    OR EXISTS (SELECT 1 FROM scm_inv_service.lot_catalog catalog
+                      WHERE catalog.company_id=:companyId AND UPPER(catalog.code)=UPPER(c.code))
+                ), codes AS (
+                  SELECT code FROM scm_inv_service.lot_master WHERE company_id=:companyId
+                  UNION SELECT code FROM scm_inv_service.migrate_lot_master WHERE company_id=:companyId
+                  UNION SELECT code FROM scm_inv_service.lot_catalog WHERE company_id=:companyId
+                ), maxima AS (
+                  SELECT UPPER(c.prefix) prefix,MAX(CASE WHEN SUBSTRING(old.code FROM LENGTH(c.prefix)+1) ~ '^[0-9]{1,8}$'
+                    THEN CAST(SUBSTRING(old.code FROM LENGTH(c.prefix)+1) AS bigint) ELSE 0 END) last_number
+                  FROM conflicts c LEFT JOIN codes old ON UPPER(LEFT(old.code,LENGTH(c.prefix)))=UPPER(c.prefix)
+                  GROUP BY UPPER(c.prefix)
+                ), replacements AS (
+                  SELECT c.id,c.prefix,COALESCE(m.last_number,0)+ROW_NUMBER()
+                    OVER(PARTITION BY UPPER(c.prefix) ORDER BY c.id) next_number
+                  FROM conflicts c JOIN maxima m ON m.prefix=UPPER(c.prefix)
+                )
+                UPDATE scm_inv_service.migrate_lot_master target
+                SET code=r.prefix||LPAD(r.next_number::text,8,'0') FROM replacements r
+                WHERE target.company_id=:companyId AND target.id=r.id AND r.next_number<=99999999
+                """), params);
+        List<Map<String, Object>> collisions = mdCatalog.enrichCatalogMaps(context, jdbc.queryForList("""
+                SELECT m.id,m.code,m.item_id FROM scm_inv_service.migrate_lot_master m
+                WHERE m.company_id=:companyId AND m.type='AUTO' AND NOT EXISTS (
+                  SELECT 1 FROM scm_inv_service.lot_master own WHERE own.id=m.id)
+                  AND (EXISTS (SELECT 1 FROM scm_inv_service.lot_master old
+                    WHERE old.company_id=m.company_id AND UPPER(old.code)=UPPER(m.code) AND old.id<>m.id)
+                    OR EXISTS (SELECT 1 FROM scm_inv_service.migrate_lot_master other
+                      WHERE other.company_id=m.company_id AND UPPER(other.code)=UPPER(m.code) AND other.id<>m.id)
+                    OR EXISTS (SELECT 1 FROM scm_inv_service.lot_catalog catalog
+                      WHERE catalog.company_id=m.company_id AND UPPER(catalog.code)=UPPER(m.code)))
+                ORDER BY m.id LIMIT 1000
+                """, params));
         if (!collisions.isEmpty()) {
             throw new InventoryWorkspaceValidationException(Map.of("companyId", params.get("companyId"),
                     "readyToMerge", false, "totalErrors", collisions.size(), "issues", List.of(Map.of(

@@ -1,12 +1,15 @@
 package com.xdp.inv.service.workflow.inv_header;
 
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
 import com.xdp.inv.service.stock.InventoryDocumentValidator;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LotCatalog;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.ItemRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.inv.repository.custom.ManualLotReceiptCustomRepo;
 import com.xdp.inv.repository.custom.ManualLotReceiptCustomRepo.ReceiptCatalog;
@@ -22,7 +25,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
@@ -57,14 +59,14 @@ class InvHeaderSubmissionManualLotTest {
         InvHeaderDocumentReader documents = mock(InvHeaderDocumentReader.class);
         when(documents.findById(context, 100L)).thenReturn(header);
         InvTransactionRepo transactions = mock(InvTransactionRepo.class);
-        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L), null))
+        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L)))
                 .thenAnswer(call -> Stream.of(line(11L, 10L), line(12L, 20L)));
-        ItemRepo items = mock(ItemRepo.class);
-        when(items.findItemDTOByIds(137L, Set.of(10L, 20L))).thenAnswer(call -> Stream.of(
+        MdInventoryCatalog items = mock(MdInventoryCatalog.class);
+        when(items.validationItemsByIds(context, Set.of(10L, 20L))).thenAnswer(call -> (Stream.of(
                 ItemDTO.builder().id(10L).code("ITEM-A").status(1).useManualLot(true)
                         .expiryManaged(false).expiryPolicyVersion(1L).build(),
                 ItemDTO.builder().id(20L).code("ITEM-B").status(1).useManualLot(true)
-                        .expiryManaged(false).expiryPolicyVersion(1L).build()));
+                        .expiryManaged(false).expiryPolicyVersion(1L).build())).collect(Collectors.toMap(ItemDTO::getId, Function.identity())));
         ManualLotReceiptCustomRepo catalogRepo = mock(ManualLotReceiptCustomRepo.class);
         LotCatalog catalog = LotCatalog.builder().id(50L).companyId(137L).code("LOT-SHARED").status(1)
                 .validFrom(time.minusSeconds(86400)).validTo(time.plusSeconds(86400)).build();

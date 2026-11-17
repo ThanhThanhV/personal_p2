@@ -1,5 +1,8 @@
 package com.xdp.inv.handler.sync_calculation.gr;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.LotCatalog;
@@ -8,7 +11,6 @@ import com.xdp.inv.repository.custom.ManualLotReceiptCustomRepo;
 import com.xdp.inv.repository.custom.ManualLotReceiptCustomRepo.ReceiptCatalog;
 import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.service.ConfigService;
-import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.ItemSiteService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.ManualLotReceiptResolver;
@@ -20,7 +22,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -151,8 +152,8 @@ class GRLegacyExpirySnapshotTest {
         }
 
         private void configure(ItemDTO item) {
-            itemService = mock(ItemService.class);
-            when(itemService.findMapByIds(any(), anySet())).thenReturn(Map.of(10L, item));
+            mdCatalog = mock(MdInventoryCatalog.class);
+            when(mdCatalog.itemsWithExchangesByIds(any(), anySet())).thenReturn(Map.of(10L, item));
             configService = mock(ConfigService.class);
             itemWarehouseService = mock(ItemWarehouseService.class);
             when(itemWarehouseService.getItemWarehouseDTOByIdsMap(any(), anySet(), anySet(), anySet(), anySet()))

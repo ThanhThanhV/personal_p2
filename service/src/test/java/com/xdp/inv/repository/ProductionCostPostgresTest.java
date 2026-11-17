@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.dto.ProductionCostData.Change;
@@ -167,7 +168,7 @@ class ProductionCostPostgresTest {
         ReflectionTestUtils.setField(repository, "schema", schema);
         validators = Validation.buildDefaultValidatorFactory();
         ProductionCostService target = new ProductionCostService(repository, mock(RedisLockService.class),
-                validators.getValidator());
+                validators.getValidator(), mock(MdInventoryCatalog.class));
         ProxyFactory proxy = new ProxyFactory(target);
         DataSourceTransactionManager transactionManager = new DataSourceTransactionManager(source);
         transactions = new TransactionTemplate(transactionManager);

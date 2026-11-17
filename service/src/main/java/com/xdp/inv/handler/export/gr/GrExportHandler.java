@@ -1,6 +1,6 @@
 package com.xdp.inv.handler.export.gr;
 
-import com.xdp.inv.dto.response.WarehouseResponse;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.handler.export.AbstractExportHandler;
 import com.xdp.inv.handler.export.ExportResponse;
 import com.xdp.inv.model.InvHeader;
@@ -77,8 +77,8 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
     @Override
     protected List<InvHeaderDTO> getHeaders(RequestContext context, Set<Long> ids) {
         // Lay du lieu Giao dich
-        Map<Long, List<InvTransactionDTO>> transactionByHeaderId = invTransactionRepo
-                .findByHeaderIds(context.getCompanyId(), ids)
+        Map<Long, List<InvTransactionDTO>> transactionByHeaderId = mdCatalog.readCatalogRows(context, invTransactionRepo
+                .findByHeaderIds(context.getCompanyId(), ids)).stream()
                 .collect(Collectors.groupingBy(InvTransactionDTO::getInvHeaderId));
 
         return invHeaderRepo.getByIds(context.getCompanyId(), ids)
@@ -134,7 +134,7 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         if (ObjectUtils.isNotEmpty(transactions)) {
             InvTransactionDTO firstTrans = transactions.get(0);
             if (ObjectUtils.isNotEmpty(firstTrans.getLocationCode())) {
-                WarehouseResponse warehouseResponse = safeGet(response.getWarehousePathMap(), firstTrans.getLocationCode(), () -> null);
+                WarehouseLocationDTO warehouseResponse = safeGet(response.getWarehousePathMap(), firstTrans.getLocationCode(), () -> null);
                 if (warehouseResponse != null && ObjectUtils.isNotEmpty(warehouseResponse.getPathName())) {
                     data.put("siteAddress", warehouseResponse.getPathName());
                     data.put("location", warehouseResponse.getPathName());
@@ -171,7 +171,7 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         String locationCode = transaction.getLocationCode();
         data.put("locationCode", locationCode);
 
-        WarehouseResponse warehouseResponse = safeGet(
+        WarehouseLocationDTO warehouseResponse = safeGet(
                 response.getWarehousePathMap(),
                 locationCode,
                 () -> null

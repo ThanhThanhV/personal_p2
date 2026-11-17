@@ -1,13 +1,13 @@
 package com.xdp.inv.wms.operation.model;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.WarehouseLocation;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.Test;
 
@@ -80,11 +80,11 @@ class WmsTaskLineDescriptionTest {
                 .build();
         ItemDTO item = ItemDTO.builder().id(50L).build();
         LotMaster lot = LotMaster.builder().id(60L).code("LOT-001").build();
-        WarehouseLocation from = WarehouseLocation.builder()
+        WarehouseLocationDTO from = WarehouseLocationDTO.builder()
                 .id(70L)
                 .code("A-01")
                 .build();
-        WarehouseLocation to = WarehouseLocation.builder()
+        WarehouseLocationDTO to = WarehouseLocationDTO.builder()
                 .id(80L)
                 .code("STAGING-01")
                 .build();

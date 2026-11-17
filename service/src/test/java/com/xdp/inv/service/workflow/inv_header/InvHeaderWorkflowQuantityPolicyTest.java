@@ -1,5 +1,9 @@
 package com.xdp.inv.service.workflow.inv_header;
 
+import org.mockito.Mockito;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
@@ -9,15 +13,13 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.GrPoRefService;
 import com.xdp.inv.service.InvTransactionService;
-import com.xdp.inv.service.ItemExchangeService;
-import com.xdp.inv.service.ItemService;
+import com.xdp.inv.integration.MdItemExchangeService;
+
 import com.xdp.inv.service.header.InvHeaderDocumentReader;
 import com.xdp.inv.service.stock.InventoryDocumentValidator;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,13 +43,12 @@ class InvHeaderWorkflowQuantityPolicyTest {
     private final InvTransactionRepo transactionRepo = mock(InvTransactionRepo.class);
     private final LotTransactionRepo lotRepo = mock(LotTransactionRepo.class);
     private final InvAccountingRepo accounting = mock(InvAccountingRepo.class);
-    private final ItemService items = mock(ItemService.class);
+    private final MdInventoryCatalog items = mock(MdInventoryCatalog.class);
     private final InvHeaderDocumentReader documents = mock(InvHeaderDocumentReader.class);
     private final GrPoRefService grPo = mock(GrPoRefService.class);
-    private final ItemExchangeService exchanges = spy(new ItemExchangeService(
-            null, null, null, null, null, null, new ScmProperties()));
+    private final MdItemExchangeService mdItemExchangeService = spy(new MdItemExchangeService(Mockito.mock(MdInventoryCatalog.class), new ScmProperties()));
     private final InvHeaderSubmissionValidator policies = new InvHeaderSubmissionValidator(
-            lotRepo, transactionRepo, null, null, documents, null, provider(exchanges),
+            lotRepo, transactionRepo, null, null, documents, null, provider(mdItemExchangeService),
             provider(transactions), provider(accounting), provider(items), null);
 
     @ParameterizedTest
@@ -58,7 +59,7 @@ class InvHeaderWorkflowQuantityPolicyTest {
         InvHeader header = InvHeader.builder().id(100L).transaction(transaction).transType(transaction)
                 .type(type).build();
         ItemDTO item = item(true);
-        doReturn(Map.of(10L, item)).when(exchanges).getItemMapWithExchanges(context, Set.of(10L));
+        doReturn(Map.of(10L, item)).when(mdItemExchangeService).loadMdItemsWithExchanges(context, Set.of(10L));
         if (transaction.startsWith("ADJ")) {
             when(lotRepo.findByCompanyIdAndInvHeaderId(137L, 100L))
                     .thenAnswer(call -> Stream.of(lot(row, "source", 30L, 50L)));
@@ -80,7 +81,7 @@ class InvHeaderWorkflowQuantityPolicyTest {
         item.getExchanges().getFirst().setWholeQuantityOnly(false);
         policies.validateTransaction(context, header);
 
-        verify(exchanges, times(2)).getItemMapWithExchanges(context, Set.of(10L));
+        verify(mdItemExchangeService, times(2)).loadMdItemsWithExchanges(context, Set.of(10L));
         verify(items).validateActiveItems(context, Set.of(10L));
         assertThat(row.getBaseQuantity()).isEqualByComparingTo("0.585");
     }
@@ -95,7 +96,7 @@ class InvHeaderWorkflowQuantityPolicyTest {
         row.setBaseQuantity(new BigDecimal("123.456"));
         ItemDTO item = item(true);
         when(transactions.findByHeaderId(context, 100L)).thenReturn(List.of(row));
-        doReturn(Map.of(10L, item)).when(exchanges).getItemMapWithExchanges(context, Set.of(10L));
+        doReturn(Map.of(10L, item)).when(mdItemExchangeService).loadMdItemsWithExchanges(context, Set.of(10L));
         InvHeaderDTO header = InvHeaderDTO.builder().id(100L).status(ApplicationConstants.STATUS_PENDING)
                 .transaction(transaction).transType(transType).type("DIRECT").build();
         when(documents.getById(context, 100L)).thenReturn(header);
@@ -107,7 +108,7 @@ class InvHeaderWorkflowQuantityPolicyTest {
         item.getExchanges().getFirst().setWholeQuantityOnly(false);
         assertThat(completion.validate(context, ApplicationConstants.STATUS_APPROVED, 100L)).isSameAs(header);
 
-        verify(exchanges, times(2)).getItemMapWithExchanges(context, Set.of(10L));
+        verify(mdItemExchangeService, times(2)).loadMdItemsWithExchanges(context, Set.of(10L));
         assertThat(row.getBaseQuantity()).isEqualByComparingTo("123.456");
         assertThat(row.getQuantity()).isEqualByComparingTo("0.585");
     }
@@ -120,7 +121,7 @@ class InvHeaderWorkflowQuantityPolicyTest {
         when(lotRepo.findByCompanyIdAndInvHeaderId(137L, 100L))
                 .thenAnswer(call -> Stream.of(lot(row, "source", 30L, 50L)));
         ItemDTO item = item(true);
-        doReturn(Map.of(10L, item)).when(exchanges).getItemMapWithExchanges(context, Set.of(10L));
+        doReturn(Map.of(10L, item)).when(mdItemExchangeService).loadMdItemsWithExchanges(context, Set.of(10L));
         InvHeaderDTO header = InvHeaderDTO.builder().id(100L).transaction(transaction).build();
         assertWholeQuantityFailure(() -> policies.validateQuantitiesForApproval(context, header));
         item.getExchanges().getFirst().setWholeQuantityOnly(false);
@@ -135,14 +136,14 @@ class InvHeaderWorkflowQuantityPolicyTest {
         InvHeaderCompletionValidator completion = new InvHeaderCompletionValidator(documents, grPo, null,
                 provider(null), provider(null), provider(null), policies, mock(InventoryDocumentValidator.class));
         completion.validate(context, targetStatus, 100L);
-        verifyNoInteractions(transactions, exchanges, lotRepo);
+        verifyNoInteractions(transactions, mdItemExchangeService, lotRepo);
     }
 
     @Test
     void documentReversalDoesNotApplyNewQuantityPolicyToHistoricalMovement() {
         policies.validateQuantitiesForApproval(context, InvHeaderDTO.builder().id(100L).transaction("GI")
                 .refType(ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue()).build());
-        verifyNoInteractions(transactions, exchanges, lotRepo);
+        verifyNoInteractions(transactions, mdItemExchangeService, lotRepo);
     }
 
     @Test
@@ -155,7 +156,7 @@ class InvHeaderWorkflowQuantityPolicyTest {
                 .rate(new BigDecimal("999")).wholeQuantityOnly(false).status(1).build();
         item.setExchanges(List.of(item.getExchanges().getFirst(), box));
         when(transactions.findByHeaderId(context, 100L)).thenReturn(List.of(row));
-        doReturn(Map.of(10L, item)).when(exchanges).getItemMapWithExchanges(context, Set.of(10L));
+        doReturn(Map.of(10L, item)).when(mdItemExchangeService).loadMdItemsWithExchanges(context, Set.of(10L));
         InvHeaderDTO header = InvHeaderDTO.builder().id(100L).transaction("GR").build();
 
         policies.validateQuantitiesForApproval(context, header);
@@ -169,7 +170,7 @@ class InvHeaderWorkflowQuantityPolicyTest {
     void wholeQuantitiesWithTrailingZeroesRemainValid(String transaction) {
         InvTransaction row = row("5.000");
         when(transactions.findByHeaderId(context, 100L)).thenReturn(List.of(row));
-        doReturn(Map.of(10L, item(true))).when(exchanges).getItemMapWithExchanges(context, Set.of(10L));
+        doReturn(Map.of(10L, item(true))).when(mdItemExchangeService).loadMdItemsWithExchanges(context, Set.of(10L));
         policies.validateQuantitiesForApproval(context, InvHeaderDTO.builder().id(100L)
                 .transaction(transaction).build());
         assertThat(row.getQuantity()).isEqualByComparingTo("5.000");
@@ -184,11 +185,11 @@ class InvHeaderWorkflowQuantityPolicyTest {
         ItemDTO otherItem = item(false);
         otherItem.setId(11L);
         when(transactions.findByHeaderId(context, 100L)).thenReturn(List.of(first, second));
-        doReturn(Map.of(10L, item(false), 11L, otherItem)).when(exchanges)
-                .getItemMapWithExchanges(context, Set.of(10L, 11L));
+        doReturn(Map.of(10L, item(false), 11L, otherItem)).when(mdItemExchangeService)
+                .loadMdItemsWithExchanges(context, Set.of(10L, 11L));
         policies.validateQuantitiesForApproval(context, InvHeaderDTO.builder().id(100L).transaction("GR").build());
-        verify(exchanges).getItemMapWithExchanges(context, Set.of(10L, 11L));
-        verifyNoMoreInteractions(exchanges);
+        verify(mdItemExchangeService).loadMdItemsWithExchanges(context, Set.of(10L, 11L));
+        verifyNoMoreInteractions(mdItemExchangeService);
     }
 
     private static InvTransaction row(String quantity) {

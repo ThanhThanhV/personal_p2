@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Usage:
  * <pre>
  * @Service
- * public class ItemClient extends AnnotationCacheService<Long, ItemDTO> {
+ * public class ExampleItemCache extends AnnotationCacheService<Long, ItemDTO> {
  *
  *     @Override
  *     protected Class<ItemDTO> getDtoClass() {

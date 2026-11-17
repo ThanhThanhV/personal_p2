@@ -1,7 +1,7 @@
 package com.xdp.inv.serial.support;
 
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.Item;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialSourceType;
 
 import java.util.LinkedHashMap;
@@ -26,7 +26,7 @@ public record SerialPolicySnapshot(
     public static final String DATA_KEY = "serialPolicy";
     public static final int CURRENT_VERSION = 1;
 
-    public static SerialPolicySnapshot fromItem(Item item, boolean frozen) {
+    public static SerialPolicySnapshot fromItem(ItemDTO item, boolean frozen) {
         boolean required = SerialItemPolicy.requiresSerial(item);
         String sourceType = required && SerialItemPolicy.usesSupplierSerial(item)
                 ? SerialSourceType.SUPPLIER.getValue()

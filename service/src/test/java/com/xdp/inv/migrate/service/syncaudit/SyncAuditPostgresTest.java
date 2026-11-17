@@ -245,7 +245,7 @@ class SyncAuditPostgresTest {
         log(1, 137, "GR-1", "GR", "ERROR", "2026-10-01", null, "Thiếu tồn");
         String migration;
         try (InputStream stream = getClass().getResourceAsStream(
-                "/db/migration/V20261031_01__sync_audit_latest_log_index.sql")) {
+                "/db/migration/V20261031_02__sync_audit_latest_log_index.sql")) {
             assertThat(stream).isNotNull();
             migration = new String(stream.readAllBytes(), StandardCharsets.UTF_8).replace("scm_inv_service", schema);
         }

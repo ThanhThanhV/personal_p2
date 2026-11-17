@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.projection.InvReceiptDetailProjection;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.request.ActualReceiptQuantityRequest;
 import com.xdp.inv.dto.response.ActualReceiptQuantityResponse;
 import com.xdp.inv.dto.request.InvReceiptForInvoiceSearch;
@@ -41,6 +42,7 @@ public class InvReceiptReferenceService {
     final InvHeaderRepo invHeaderRepo;
     final InvTransactionRepo invTransactionRepo;
     final RefUsageRepo refUsageRepo;
+    final MdInventoryCatalog mdCatalog;
 
 
     private static final BigDecimal EPSILON = new BigDecimal("0.0001");
@@ -153,6 +155,8 @@ public class InvReceiptReferenceService {
             result.add(dto);
         }
 
+        mdCatalog.enrichCatalogRows(context, result.stream()
+                .flatMap(header -> header.getTransactions().stream()).toList());
         return result;
     }
 
@@ -273,6 +277,8 @@ public class InvReceiptReferenceService {
             result.add(dto);
         }
 
+        mdCatalog.enrichCatalogRows(context, result.stream()
+                .flatMap(header -> header.getTransactions().stream()).toList());
         return result;
     }
 

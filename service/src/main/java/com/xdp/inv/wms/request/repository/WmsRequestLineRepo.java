@@ -50,6 +50,7 @@ public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
 
     List<WmsRequestLine> findByCompanyIdAndHeaderId(Long cid, Long headerId);
 
+    /** Giai đoạn 2: projection JOIN danh mục cũ, giữ để đối chiếu.
     @Query("""
             SELECT DISTINCT line.id AS id,
                    line.headerId AS headerId,
@@ -106,6 +107,40 @@ public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
             LEFT JOIN WarehouseLocation targetLocation
                    ON targetLocation.id = line.toLocationId
                   AND targetLocation.companyId = :companyId
+            WHERE line.companyId = :companyId
+              AND line.headerId IN :requestHeaderIds
+            ORDER BY line.id
+            """)
+    List<WmsRequestLineRefProjection> findReferenceLinesByHeaderIds(
+            @Param("companyId") Long companyId,
+            @Param("requestHeaderIds") Collection<Long> requestHeaderIds
+    );
+     */
+    @Query("""
+            SELECT DISTINCT line.id AS id,
+                   line.headerId AS headerId,
+                   line.headerCode AS headerCode,
+                   line.prdOrdId AS prdOrdId,
+                   line.prdOrdCode AS prdOrdCode,
+                   line.itemId AS itemId,
+                   line.reqQuantity AS reqQuantity,
+                   line.executedQuantity AS executedQuantity,
+                   line.cancelledQuantity AS cancelledQuantity,
+                   line.unit AS unit,
+                   line.unitPrice AS unitPrice,
+                   line.amount AS amount,
+                   line.siteId AS siteId,
+                   line.warehouseId AS warehouseId,
+                   line.locationId AS locationId,
+                   line.lotId AS lotId,
+                   lot.code AS lotCode,
+                   line.toSiteId AS toSiteId,
+                   line.toWarehouseId AS toWarehouseId,
+                   line.toLocationId AS toLocationId
+            FROM WmsRequestLine line
+            LEFT JOIN LotMaster lot
+                   ON lot.id = line.lotId
+                  AND lot.companyId = :companyId
             WHERE line.companyId = :companyId
               AND line.headerId IN :requestHeaderIds
             ORDER BY line.id

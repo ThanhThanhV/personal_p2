@@ -1,5 +1,8 @@
 package com.xdp.inv.handler.import_data.transfer;
 
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.AbstractImportHandler;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
@@ -39,12 +42,13 @@ public class TransferV2ImportHandler extends AbstractImportHandler {
             RequestContext context, List<InvHeaderDTO> headers, ImportErrors errors
     ) {
         Map<Long, List<InfoMessageDTO>> messages = new LinkedHashMap<>();
-        headers.stream()
+        List<InvTransactionDTO> rows = headers.stream()
                 .map(InvHeaderDTO::getTransactions)
                 .filter(Objects::nonNull)
                 .flatMap(List::stream)
                 .filter(Objects::nonNull)
-                .forEach(row -> lotSourceResolver.resolve(context, row, true, messages));
+                .toList();
+        lotSourceResolver.resolveBatch(context, rows, true, messages);
         errors.addTransactionErrors(messages);
     }
 
@@ -97,8 +101,8 @@ public class TransferV2ImportHandler extends AbstractImportHandler {
         Set<Long> locationIds = lines.stream().map(InvTransactionDTO::getToLocationId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
         Map<String, WarehouseLocationDTO> locations = new HashMap<>(response.getWarehouseLocationDTOMap());
-        locations.putAll(warehouseLocationService.findMapByCodes(context, locationCodes));
-        warehouseLocationService.findMapByIds(context, locationIds).values().forEach(location ->
+        locations.putAll(mdCatalog.locationsByCodes(context, locationCodes));
+        mdCatalog.locationsByIds(context, locationIds).values().forEach(location ->
                 locations.put(location.getCode(), location));
         response.setWarehouseLocationDTOMap(locations);
 
@@ -111,8 +115,8 @@ public class TransferV2ImportHandler extends AbstractImportHandler {
             if (location.getWarehouseId() != null) warehouseIds.add(location.getWarehouseId());
         });
         Map<String, WarehouseDTO> warehouses = new HashMap<>(response.getWarehouseDTOMap());
-        warehouses.putAll(warehouseService.findMapByCodes(context, warehouseCodes));
-        warehouseService.findMapByIds(context, warehouseIds).values().forEach(warehouse ->
+        warehouses.putAll(mdCatalog.warehousesByCodes(context, warehouseCodes));
+        mdCatalog.warehousesByIds(context, warehouseIds).values().forEach(warehouse ->
                 warehouses.put(warehouse.getCode(), warehouse));
         response.setWarehouseDTOMap(warehouses);
 
@@ -125,8 +129,8 @@ public class TransferV2ImportHandler extends AbstractImportHandler {
             if (warehouse.getSiteId() != null) siteIds.add(warehouse.getSiteId());
         });
         Map<String, SiteDTO> sites = new HashMap<>(response.getSiteDTOMap());
-        sites.putAll(siteService.findMapByCodes(context, siteCodes));
-        siteService.findMapByIds(context, siteIds).values().forEach(site ->
+        sites.putAll(mdCatalog.sitesByCodes(context, siteCodes));
+        mdCatalog.sitesByIds(context, siteIds).values().forEach(site ->
                 sites.put(site.getCode(), site));
         response.setSiteDTOMap(sites);
     }

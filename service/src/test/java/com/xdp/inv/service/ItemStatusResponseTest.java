@@ -4,7 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.ItemRepo;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.response.ItemStockUnitsResponse;
 import com.xdp.scm_inv.sdk.dto.response.ItemSuggestResponse;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
@@ -39,7 +40,7 @@ class ItemStatusResponseTest {
         when(suggestion.getStatus()).thenReturn(status);
 
         for (ItemDTO dto : List.of(item.toItemDto(), item.fromExchangeDTO(List.of()),
-                ItemDTO.toDTO(suggestion), new ItemDTO(10L, "ITEM-10", "Item", "GROUP", status))) {
+                ItemStockUnitsResponse.from(suggestion), new ItemDTO(10L, "ITEM-10", "Item", "GROUP", status))) {
             assertJsonStatus(dto, status);
         }
     }

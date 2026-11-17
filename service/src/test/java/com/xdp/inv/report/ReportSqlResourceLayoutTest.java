@@ -107,6 +107,25 @@ class ReportSqlResourceLayoutTest {
                 .doesNotContain("THEN (COALESCE(cp.quantity, 0) + COALESCE(q.quantity, 0))\n                    * COALESCE(i.standard_cost, 0)");
     }
 
+    @Test
+    void runningV2SqlUsesMdInputsAndNeverReadsRetiredCatalogTables() throws Exception {
+        List<String> resources = List.of(
+                InventoryBalanceReportCustomRepo.SQL_RESOURCE,
+                ItemHistoryReportCustomRepository.SQL_RESOURCE,
+                WarehouseMonthlyReportRepository.SQL_RESOURCE,
+                GoodsReceiptReportRepository.SQL_RESOURCE,
+                GoodsIssueReportRepository.SQL_RESOURCE,
+                InventoryAlertReportRepository.SQL_RESOURCE,
+                "report/closing_inventory/sql/closing_inventory_report.sql",
+                "report/support/purchase_transaction/sql/purchase_movements.sql",
+                "report/shift_handover/sql/shift_handover_report.sql");
+        for (String path : resources) {
+            assertThat(readSql(path)).as("Running SQL %s", path)
+                    .doesNotContainPattern("(?i)\\{schema}\\.(item|item_exchange|site|warehouse|warehouse_location|category)\\b");
+        }
+        assertThat(readSql("report/shift_handover/sql/shift_handover_locations.sql")).isBlank();
+    }
+
     private void assertSql(String path, String... requiredTokens) throws Exception {
         String sql = readSql(path);
         assertThat(sql).isNotBlank();
@@ -116,6 +135,7 @@ class ReportSqlResourceLayoutTest {
     private String readSql(String path) throws Exception {
         ClassPathResource resource = new ClassPathResource(path);
         assertThat(resource.exists()).as("SQL resource %s", path).isTrue();
-        return resource.getContentAsString(StandardCharsets.UTF_8);
+        // SQL cũ được rào để đối chiếu; assertion phải kiểm tra câu SQL đang chạy.
+        return resource.getContentAsString(StandardCharsets.UTF_8).replaceAll("(?s)/\\*.*?\\*/", "");
     }
 }

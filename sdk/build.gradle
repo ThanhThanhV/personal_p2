@@ -1,9 +1,9 @@
-version '4.0.31'
+version '4.0.33'
 apply plugin: 'maven-publish'
 
 dependencies {
     // Lib Core
-    implementation "com.xdp:md-sdk"
+    api "com.xdp:md-sdk"
     implementation "com.xdp:notice-share"
     implementation "com.xdp:ns-cache"
     implementation "com.xdp:ns-kafka"

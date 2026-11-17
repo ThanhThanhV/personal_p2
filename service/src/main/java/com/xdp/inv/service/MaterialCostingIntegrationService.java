@@ -1,5 +1,10 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import java.util.Set;
+import java.util.Objects;
+import java.util.Map;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.dto.config.PricingConfigData;
 import com.xdp.inv.model.PricingPeriodBalance;
 import com.xdp.inv.model.PricingRun;
@@ -7,6 +12,7 @@ import com.xdp.inv.repository.PricingPeriodBalanceRepo;
 import com.xdp.inv.repository.PricingRunErrorRepo;
 import com.xdp.inv.repository.PricingRunRepo;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.MaterialCostingStatusDTO;
 import com.xdp.scm_inv.sdk.dto.search.ActualUnitCostSearch;
 import com.xdp.scm_inv.sdk.dto.search.MaterialCostingStatusSearch;
@@ -20,7 +26,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -40,6 +45,7 @@ public class MaterialCostingIntegrationService {
     private final PricingConfigService pricingConfigService;
     private final PricingRunRepo pricingRunRepo;
     private final PricingRunErrorRepo pricingRunErrorRepo;
+    private final MdInventoryCatalog mdCatalog;
     private final PricingPeriodBalanceRepo pricingPeriodBalanceRepo;
 
     @Transactional(readOnly = true)
@@ -64,8 +70,14 @@ public class MaterialCostingIntegrationService {
         } else if (RUN_STATE_SUCCESS.equals(run.get().getState())) {
             missing = List.of();
         } else {
-            missing = pricingRunErrorRepo.findDistinctItemCodesByPricingRunIdAndCompanyId(
+            List<Long> itemIds = pricingRunErrorRepo.findDistinctItemIdsByPricingRunIdAndCompanyId(
                     run.get().getId(), context.getCompanyId());
+            Map<Long, ItemDTO> items = mdCatalog.itemsByIds(context, Set.copyOf(itemIds));
+            if (!items.keySet().containsAll(itemIds)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found_id);
+            }
+            missing = items.values().stream()
+                    .map(ItemDTO::getCode).filter(Objects::nonNull).distinct().toList();
         }
 
         return MaterialCostingStatusDTO.builder()

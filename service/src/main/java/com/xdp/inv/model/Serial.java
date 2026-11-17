@@ -5,6 +5,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialSourceType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import jakarta.persistence.*;
@@ -81,7 +82,7 @@ public class Serial extends PersistableEntity<Long> {
     /** Tao master system da gan ngay vao mot transaction tang ton. */
     public static Serial of(RequestContext context,
                                InvTransaction transaction,
-                               Item item,
+                               ItemDTO item,
                                String serialCode,
                                String supplierSerialCode,
                                String state){
@@ -107,7 +108,7 @@ public class Serial extends PersistableEntity<Long> {
      */
     public static Serial supplier(
             RequestContext context,
-            Item item,
+            ItemDTO item,
             String serialCode,
             String supplierSerialCode
     ) {

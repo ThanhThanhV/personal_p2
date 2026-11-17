@@ -1,16 +1,16 @@
 package com.xdp.inv.handler.import_data;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
-import com.xdp.inv.service.ItemExchangeService;
+import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.erp.CheckPeriodDTO;
 import com.xdp.scm_inv.sdk.dto.erp.PeriodDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
@@ -132,8 +132,8 @@ class ImportItemStorageDuplicateTest {
 
         TestImport(TransactionType type) {
             this.type = type;
-            itemExchangeService = mock(ItemExchangeService.class);
-            when(itemExchangeService.convertQuantity(anyLong(), anyString(), anyString(), any(), any()))
+            mdItemExchangeService = mock(MdItemExchangeService.class);
+            when(mdItemExchangeService.convertQuantity(anyLong(), anyString(), anyString(), any(), any(ItemDTO.class)))
                     .thenReturn(BigDecimal.ONE);
         }
 

@@ -17,7 +17,7 @@ public class ItemWarehouseAvailabilitySummary {
     @Schema(description = "Mã nhà máy")
     private String siteCode;
 
-    @Schema(description = "Tên nhà máy hiện tại tại Inventory")
+    @Schema(description = "Tên nhà máy hiện tại tại MD")
     private String siteName;
 
     @Schema(description = "ID hàng hóa khi nhóm theo hàng hóa")

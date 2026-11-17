@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.dto.ProductionCostData.Accounting;
 import com.xdp.inv.dto.ProductionCostData.AccountingChange;
 import com.xdp.inv.dto.ProductionCostData.AccountingPlan;
@@ -60,6 +62,7 @@ public class ProductionCostService {
     private final ProductionCostRepository repository;
     private final RedisLockService locks;
     private final Validator validator;
+    private final MdInventoryCatalog mdCatalog;
 
     /**
      * Redis giữ đến commit/rollback; sau khóa đọc lại header/dòng bằng JDBC FOR UPDATE theo ID tăng dần.
@@ -91,6 +94,15 @@ public class ProductionCostService {
         List<Line> lines = repository.lockLines(auditContext, headerIds);
         if (lines.size() > ProductionCostRepository.MAX_LOADED_LINES) {
             throw new BusinessException(ProductionCostValidation.LIMIT_EXCEEDED);
+        }
+        Set<Long> itemIds = lines.stream().map(Line::itemId).filter(Objects::nonNull).collect(Collectors.toSet());
+        if (!itemIds.isEmpty()) {
+            Map<Long, ItemDTO> items = mdCatalog.itemsByIds(auditContext, itemIds);
+            lines = lines.stream().map(line -> {
+                if (line.itemId() == null) return line;
+                ItemDTO item = items.get(line.itemId());
+                return line.withItem(item == null ? null : item.getCode(), item == null ? null : item.getName());
+            }).toList();
         }
 
         Map<Long, Header> headerById = headers.stream()

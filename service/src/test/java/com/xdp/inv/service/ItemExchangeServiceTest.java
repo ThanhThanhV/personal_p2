@@ -1,5 +1,9 @@
 package com.xdp.inv.service;
 
+import java.util.ArrayList;
+import java.util.Set;
+import org.mockito.Mockito;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.projection.ItemLockIdentity;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.model.Item;
@@ -10,9 +14,8 @@ import com.xdp.inv.repository.ItemExchangeRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistoryAction;
 import com.xdp.md.sdk.shared.UnitSharedService;
@@ -38,18 +41,17 @@ class ItemExchangeServiceTest {
 
     private final ItemExchangeRepo exchangeRepo = mock(ItemExchangeRepo.class);
     private final ItemExchangeHistoryRepo historyRepo = mock(ItemExchangeHistoryRepo.class);
-    private final ItemClient itemClient = mock(ItemClient.class);
     private final ItemRepo itemRepo = mock(ItemRepo.class);
     private final UnitSharedService unitSharedService = mock(UnitSharedService.class);
     private final RedisLockService redisLockService = mock(RedisLockService.class);
     private ItemExchangeService service = new ItemExchangeService(
-            exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService, redisLockService, conversionProperties(false, 7L));
+            exchangeRepo, historyRepo, itemRepo, unitSharedService, redisLockService, conversionProperties(false, 7L), Mockito.mock(MdInventoryCatalog.class));
 
     @BeforeEach
     void setUpUnits() {
         when(exchangeRepo.findItemIdByCompanyIdAndId(7L, 100L)).thenReturn(java.util.Optional.of(10L));
         when(exchangeRepo.findItemLockIdentities(anyLong(), anySet())).thenAnswer(invocation -> {
-            java.util.Set<Long> ids = invocation.getArgument(1);
+            Set<Long> ids = invocation.getArgument(1);
             return ids.stream().sorted().map(id -> {
                 ItemLockIdentity identity = mock(ItemLockIdentity.class);
                 when(identity.getId()).thenReturn(id);
@@ -86,7 +88,7 @@ class ItemExchangeServiceTest {
         });
         assertThat(identity.getFromUnit()).isEqualTo("EA");
         verify(exchangeRepo, never()).saveAll(anyCollection());
-        verifyNoInteractions(redisLockService, historyRepo, itemClient);
+        verifyNoInteractions(redisLockService, historyRepo);
     }
 
     @Test
@@ -133,7 +135,7 @@ class ItemExchangeServiceTest {
     @Test
     void batchMetadataKeepsActiveGetterContractAndReadsExchangesWithoutCacheOrPerItemQueries() {
         RequestContext context = RequestContext.of(7L, "tester");
-        java.util.Set<Long> ids = java.util.Set.of(10L, 20L, 30L);
+        Set<Long> ids = Set.of(10L, 20L, 30L);
         ItemDTO first = ItemDTO.builder().id(10L).code("ITEM-10").unit("EA").status(1).build();
         ItemDTO active = ItemDTO.builder().id(20L).code("ITEM-20").unit("EA").status(1).build();
         ItemExchangeDTO conversion = exchange("BOX", "EA", "10", "1");
@@ -151,7 +153,6 @@ class ItemExchangeServiceTest {
         verify(itemRepo).getItemDTOByIds(7L, ids);
         verify(exchangeRepo).getItemExchangeDTOByIds(7L, ids);
         verifyNoMoreInteractions(itemRepo, exchangeRepo);
-        verifyNoInteractions(itemClient);
     }
 
     @ParameterizedTest
@@ -164,19 +165,19 @@ class ItemExchangeServiceTest {
         ItemExchange base = persisted(693687281600768L, "TA", "TA", "1", true);
         ItemExchange thung = persisted(693687281600769L, "THUNG", "TA", "10", false);
         ItemExchange omitted = persisted(103L, "BOX", "TA", "20", locked);
-        List<ItemExchange> database = new java.util.ArrayList<>(List.of(base, thung, omitted));
+        List<ItemExchange> database = new ArrayList<>(List.of(base, thung, omitted));
         database.forEach(row -> {
             row.setCompanyId(137L);
             row.setItemId(itemId);
         });
         when(unitSharedService.getUnitByCompany(137L)).thenReturn(java.util.Map.of(
                 "TA", mock(UnitInfo.class), "THUNG", mock(UnitInfo.class), "BOX", mock(UnitInfo.class)));
-        when(exchangeRepo.findConfigurationBatch(137L, java.util.Set.of(itemId))).thenReturn(database);
+        when(exchangeRepo.findConfigurationBatch(137L, Set.of(itemId))).thenReturn(database);
         doAnswer(call -> {
-            java.util.Set<Long> ids = call.getArgument(2);
+            Set<Long> ids = call.getArgument(2);
             database.removeIf(row -> ids.contains(row.getId()));
             return null;
-        }).when(exchangeRepo).removeConfigurationByIds(eq(137L), eq(java.util.Set.of(itemId)), anySet());
+        }).when(exchangeRepo).removeConfigurationByIds(eq(137L), eq(Set.of(itemId)), anySet());
 
         List<ItemExchange> result = service.replaceForItem(context, item, List.of(
                 ItemExchangeRequest.of(base, item.getCode()), ItemExchangeRequest.of(thung, item.getCode())),
@@ -184,8 +185,8 @@ class ItemExchangeServiceTest {
 
         assertThat(database).containsExactly(base, thung);
         assertThat(result).containsExactly(base, thung);
-        verify(exchangeRepo).findConfigurationBatch(137L, java.util.Set.of(itemId));
-        verify(exchangeRepo).removeConfigurationByIds(137L, java.util.Set.of(itemId), java.util.Set.of(103L));
+        verify(exchangeRepo).findConfigurationBatch(137L, Set.of(itemId));
+        verify(exchangeRepo).removeConfigurationByIds(137L, Set.of(itemId), Set.of(103L));
         verify(exchangeRepo, never()).saveAll(anyCollection());
         verify(historyRepo).saveAll(argThat(histories -> {
             List<ItemExchangeHistory> rows = java.util.stream.StreamSupport.stream(histories.spliterator(), false).toList();
@@ -202,7 +203,6 @@ class ItemExchangeServiceTest {
         verify(exchangeRepo, never()).removeConfigurationByIds(anyLong(), anySet(), anySet());
         verify(exchangeRepo, never()).saveAll(anyCollection());
         verifyNoInteractions(historyRepo);
-        verifyNoInteractions(itemClient);
     }
 
     @Test
@@ -221,7 +221,7 @@ class ItemExchangeServiceTest {
 
         verify(historyRepo).findAllByCompanyIdAndItemExchangeIdOrderByCreateDateDescIdDesc(7L, 100L);
         verifyNoMoreInteractions(historyRepo);
-        verifyNoInteractions(exchangeRepo, itemRepo, itemClient);
+        verifyNoInteractions(exchangeRepo, itemRepo);
     }
 
     @ParameterizedTest
@@ -231,13 +231,13 @@ class ItemExchangeServiceTest {
         Item item = Item.builder().id(10L).companyId(7L).code("ITEM10").unit("EA").build();
         ItemExchange oldBase = persisted(101L, "EA", "EA", "1", true);
         ItemExchange conversion = persisted(102L, "BOX", "EA", "10", previousConversionLocked);
-        List<ItemExchange> rows = new java.util.ArrayList<>(List.of(oldBase, conversion));
+        List<ItemExchange> rows = new ArrayList<>(List.of(oldBase, conversion));
         doAnswer(call -> {
-            java.util.Set<Long> ids = call.getArgument(2);
+            Set<Long> ids = call.getArgument(2);
             rows.removeIf(row -> ids.contains(row.getId()));
             return null;
-        }).when(exchangeRepo).removeConfigurationByIds(eq(7L), eq(java.util.Set.of(10L)), anySet());
-        when(exchangeRepo.findConfigurationBatch(7L, java.util.Set.of(10L))).thenAnswer(invocation -> new java.util.ArrayList<>(rows));
+        }).when(exchangeRepo).removeConfigurationByIds(eq(7L), eq(Set.of(10L)), anySet());
+        when(exchangeRepo.findConfigurationBatch(7L, Set.of(10L))).thenAnswer(invocation -> new ArrayList<>(rows));
         when(exchangeRepo.saveAll(anyCollection())).thenAnswer(invocation -> {
             java.util.Collection<ItemExchange> saved = invocation.getArgument(0);
             for (ItemExchange row : saved) {
@@ -255,7 +255,7 @@ class ItemExchangeServiceTest {
         service.replaceAfterBaseUnitChange(context, item, "EA", planned, ItemExchangeHistorySource.UI_API);
 
         assertThat(rows).doesNotContain(oldBase, conversion);
-        verify(exchangeRepo).removeConfigurationByIds(7L, java.util.Set.of(10L), java.util.Set.of(101L, 102L));
+        verify(exchangeRepo).removeConfigurationByIds(7L, Set.of(10L), Set.of(101L, 102L));
         assertThat(rows.stream().filter(row -> row.getStatus() == 1)).singleElement()
                 .satisfies(base -> {
                     assertThat(base.getFromUnit()).isEqualTo("KG");
@@ -274,7 +274,7 @@ class ItemExchangeServiceTest {
         ItemExchange oldRule = persisted(102L, "BOX", "EA", "10", true);
         ItemExchange inactive = persisted(103L, "PACK", "BOX", "5", false);
         inactive.setStatus(0);
-        when(exchangeRepo.findConfigurationBatch(7L, java.util.Set.of(10L)))
+        when(exchangeRepo.findConfigurationBatch(7L, Set.of(10L)))
                 .thenReturn(List.of(base, oldRule, inactive));
 
         List<ItemExchange> result = service.replaceForItem(RequestContext.of(7L, "tester"), item,
@@ -282,7 +282,7 @@ class ItemExchangeServiceTest {
 
         assertThat(result).containsExactly(base);
         assertThat(base.getWholeQuantityOnly()).isTrue();
-        verify(exchangeRepo).removeConfigurationByIds(7L, java.util.Set.of(10L), java.util.Set.of(102L, 103L));
+        verify(exchangeRepo).removeConfigurationByIds(7L, Set.of(10L), Set.of(102L, 103L));
         verify(exchangeRepo, never()).saveAll(anyCollection());
         verify(historyRepo).saveAll(argThat(histories ->
                 java.util.stream.StreamSupport.stream(histories.spliterator(), false)
@@ -297,7 +297,7 @@ class ItemExchangeServiceTest {
         ItemExchange base = persisted(101L, "EA", "EA", "1", true);
         ItemExchange box = persisted(102L, "BOX", "EA", "10", false);
         ItemExchange pack = persisted(103L, "PACK", "BOX", "5", false);
-        when(exchangeRepo.findConfigurationBatch(7L, java.util.Set.of(10L))).thenReturn(List.of(base, box, pack));
+        when(exchangeRepo.findConfigurationBatch(7L, Set.of(10L))).thenReturn(List.of(base, box, pack));
         when(exchangeRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
         ItemExchangeRequest changedBox = ItemExchangeRequest.of(box, item.getCode());
         changedBox.setRate(new BigDecimal("12"));
@@ -316,7 +316,7 @@ class ItemExchangeServiceTest {
             assertThat(row.getToUnit()).isEqualTo("EA");
             assertThat(row.getId()).isNotEqualTo(pack.getId());
         });
-        verify(exchangeRepo).removeConfigurationByIds(7L, java.util.Set.of(10L), java.util.Set.of(103L));
+        verify(exchangeRepo).removeConfigurationByIds(7L, Set.of(10L), Set.of(103L));
         verify(exchangeRepo).saveAll(argThat(rows ->
                 java.util.stream.StreamSupport.stream(rows.spliterator(), false).count() == 2));
         verify(historyRepo).saveAll(argThat(rows ->
@@ -329,7 +329,7 @@ class ItemExchangeServiceTest {
         ItemExchange base = persisted(101L, "EA", "EA", "1", true);
         ItemExchange bridge = persisted(102L, "BOX", "EA", "10", true);
         ItemExchange pack = persisted(103L, "PACK", "BOX", "5", false);
-        when(exchangeRepo.findConfigurationBatch(7L, java.util.Set.of(10L))).thenReturn(List.of(base, bridge, pack));
+        when(exchangeRepo.findConfigurationBatch(7L, Set.of(10L))).thenReturn(List.of(base, bridge, pack));
 
         assertThatThrownBy(() -> service.replaceForItem(RequestContext.of(7L, "tester"), item,
                 List.of(ItemExchangeRequest.of(pack, item.getCode())), ItemExchangeHistorySource.UI_API))
@@ -346,7 +346,7 @@ class ItemExchangeServiceTest {
         Item item = Item.builder().id(10L).companyId(7L).code("ITEM10").unit("EA").build();
         ItemExchange base = persisted(101L, "EA", "EA", "1", true);
         ItemExchange box = persisted(102L, "BOX", "EA", "10", false);
-        when(exchangeRepo.findConfigurationBatch(7L, java.util.Set.of(10L))).thenReturn(List.of(base, box));
+        when(exchangeRepo.findConfigurationBatch(7L, Set.of(10L))).thenReturn(List.of(base, box));
 
         assertThat(service.replaceForItem(RequestContext.of(7L, "tester"), item,
                 List.of(ItemExchangeRequest.of(base, item.getCode()), ItemExchangeRequest.of(box, item.getCode())),
@@ -365,7 +365,7 @@ class ItemExchangeServiceTest {
         ItemExchange firstBase = persisted(101L, "EA", "EA", "1", true);
         ItemExchange secondBase = persisted(201L, "EA", "EA", "1", true);
         secondBase.setItemId(20L);
-        when(exchangeRepo.findConfigurationBatch(7L, java.util.Set.of(10L, 20L)))
+        when(exchangeRepo.findConfigurationBatch(7L, Set.of(10L, 20L)))
                 .thenReturn(List.of(firstBase, secondBase));
         when(exchangeRepo.saveAll(anyCollection())).thenAnswer(invocation -> List.copyOf(invocation.getArgument(0)));
 
@@ -373,7 +373,7 @@ class ItemExchangeServiceTest {
                 List.of(first, second), java.util.Map.of(10L, "EA", 20L, "EA"),
                 java.util.Map.of(10L, List.of(), 20L, List.of()), ItemExchangeHistorySource.ITEM_IMPORT);
 
-        verify(exchangeRepo).removeConfigurationByIds(7L, java.util.Set.of(10L, 20L), java.util.Set.of(101L, 201L));
+        verify(exchangeRepo).removeConfigurationByIds(7L, Set.of(10L, 20L), Set.of(101L, 201L));
         assertThat(result.get(10L)).singleElement().satisfies(row -> {
             assertThat(row.getFromUnit()).isEqualTo("KG");
             assertThat(row.getToUnit()).isEqualTo("KG");
@@ -384,7 +384,7 @@ class ItemExchangeServiceTest {
             assertThat(row.getToUnit()).isEqualTo("BOX");
             assertThat(row.getLock()).isTrue();
         });
-        verify(exchangeRepo).findConfigurationBatch(7L, java.util.Set.of(10L, 20L));
+        verify(exchangeRepo).findConfigurationBatch(7L, Set.of(10L, 20L));
         verify(exchangeRepo).saveAll(argThat(rows -> java.util.stream.StreamSupport.stream(rows.spliterator(), false).count() == 2));
         verify(exchangeRepo, never()).save(any());
         verify(historyRepo).saveAll(argThat(rows -> {
@@ -398,10 +398,10 @@ class ItemExchangeServiceTest {
         }));
         verify(historyRepo, never()).save(any());
         var order = inOrder(redisLockService, exchangeRepo, historyRepo);
-        order.verify(exchangeRepo).findItemLockIdentities(7L, java.util.Set.of(10L, 20L));
+        order.verify(exchangeRepo).findItemLockIdentities(7L, Set.of(10L, 20L));
         order.verify(redisLockService).acquireItemLocksUntilTransactionCompletion(anyList());
-        order.verify(exchangeRepo).findConfigurationBatch(7L, java.util.Set.of(10L, 20L));
-        order.verify(exchangeRepo).removeConfigurationByIds(7L, java.util.Set.of(10L, 20L), java.util.Set.of(101L, 201L));
+        order.verify(exchangeRepo).findConfigurationBatch(7L, Set.of(10L, 20L));
+        order.verify(exchangeRepo).removeConfigurationByIds(7L, Set.of(10L, 20L), Set.of(101L, 201L));
         order.verify(exchangeRepo).saveAll(anyCollection());
         order.verify(historyRepo).saveAll(anyCollection());
         verifyNoMoreInteractions(exchangeRepo, historyRepo, redisLockService);
@@ -450,7 +450,7 @@ class ItemExchangeServiceTest {
         ItemExchange oldBase = ItemExchange.builder().id(101L).companyId(137L).itemId(item.getId())
                 .fromUnit("ML").toUnit("ML").rate(BigDecimal.ONE).wholeQuantityOnly(false)
                 .lock(true).status(1).build();
-        when(exchangeRepo.findConfigurationBatch(137L, java.util.Set.of(item.getId())))
+        when(exchangeRepo.findConfigurationBatch(137L, Set.of(item.getId())))
                 .thenReturn(List.of(oldBase));
         when(exchangeRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
 
@@ -464,7 +464,7 @@ class ItemExchangeServiceTest {
         List<ItemExchange> saved = service.replaceAfterBaseUnitChange(
                 context, item, "ML", planned, ItemExchangeHistorySource.UI_API);
 
-        verify(exchangeRepo).removeConfigurationByIds(137L, java.util.Set.of(item.getId()), java.util.Set.of(oldBase.getId()));
+        verify(exchangeRepo).removeConfigurationByIds(137L, Set.of(item.getId()), Set.of(oldBase.getId()));
         assertThat(saved).anySatisfy(rule -> {
             assertThat(rule.getFromUnit()).isEqualTo("BINH");
             assertThat(rule.getToUnit()).isEqualTo("BINH");
@@ -473,7 +473,6 @@ class ItemExchangeServiceTest {
             assertThat(rule.getStatus()).isEqualTo(1);
         });
         verify(historyRepo).saveAll(anyCollection());
-        verifyNoInteractions(itemClient);
     }
 
     @ParameterizedTest
@@ -596,7 +595,7 @@ class ItemExchangeServiceTest {
     }
 
     @Test
-    void rollbackDoesNotEvictItemExchangeCache() {
+    void updateDoesNotRegisterAnInventoryCacheCallback() {
         TransactionSynchronizationManager.initSynchronization();
         try {
             RequestContext context = RequestContext.of(7L, "api-user");
@@ -618,13 +617,11 @@ class ItemExchangeServiceTest {
                     persisted(99L, "EA", "EA", "1", true), existing));
 
             service.update(context, 100L, request);
-
-            verify(itemClient, never()).removeCache(any(), anySet());
+            assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
             TransactionSynchronizationManager.getSynchronizations().forEach(sync -> {
                 sync.beforeCompletion();
                 sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
             });
-            verify(itemClient, never()).removeCache(any(), anySet());
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }
@@ -797,7 +794,6 @@ class ItemExchangeServiceTest {
                 .satisfies(error -> assertThat(((BusinessException) error).getCode())
                         .isEqualTo("6528"));
         verifyNoInteractions(historyRepo);
-        verify(itemClient, never()).removeCache(any(), anySet());
     }
 
     @Test
@@ -838,7 +834,6 @@ class ItemExchangeServiceTest {
                 .satisfies(error -> assertThat(((BusinessException) error).getCode())
                         .isEqualTo("6528"));
         verifyNoInteractions(historyRepo);
-        verify(itemClient, never()).removeCache(any(), anySet());
     }
 
     @Test
@@ -878,7 +873,7 @@ class ItemExchangeServiceTest {
                 .id(100L).companyId(7L).itemId(10L)
                 .fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE)
                 .wholeQuantityOnly(true).lock(true).status(1).build();
-        when(exchangeRepo.findConfigurationBatch(7L, java.util.Set.of(10L)))
+        when(exchangeRepo.findConfigurationBatch(7L, Set.of(10L)))
                 .thenReturn(List.of(base));
 
         service.ensureBaseExchanges(
@@ -894,7 +889,7 @@ class ItemExchangeServiceTest {
         Item item = Item.builder()
                 .id(10L).companyId(7L).code("PHONE").unit("EA")
                 .serialRequired(true).build();
-        when(exchangeRepo.findConfigurationBatch(7L, java.util.Set.of(10L)))
+        when(exchangeRepo.findConfigurationBatch(7L, Set.of(10L)))
                 .thenReturn(List.of());
         when(exchangeRepo.saveAll(anyCollection()))
                 .thenAnswer(invocation -> List.copyOf(invocation.getArgument(0)));
@@ -916,21 +911,21 @@ class ItemExchangeServiceTest {
 
     @Test
     void bidirectionalReleaseFlagEnablesReverseForAllConversionEntrypoints() {
-        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService, redisLockService, conversionProperties(true, 7L));
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemRepo, unitSharedService, redisLockService, conversionProperties(true, 7L), Mockito.mock(MdInventoryCatalog.class));
         ItemDTO dto = item(false, exchange("BOX", "EA", "10", "1"), exchange("EA", "EA", "1", "0.001"));
         assertThat(service.convertQuantity(10L, "EA", "BOX", BigDecimal.TEN, dto)).isEqualByComparingTo("1");
         assertThat(service.convertQuantities(dto, BigDecimal.TEN).get("BOX")).isEqualByComparingTo("1");
         RequestContext context = RequestContext.of(7L, "tester");
-        when(itemRepo.getItemDTOByCodes(7L, java.util.Set.of("ITEM-10")))
+        when(itemRepo.getItemDTOByCodes(7L, Set.of("ITEM-10")))
                 .thenAnswer(call -> java.util.stream.Stream.of(dto));
-        when(exchangeRepo.getItemExchangeDTOByIds(7L, java.util.Set.of(10L)))
+        when(exchangeRepo.getItemExchangeDTOByIds(7L, Set.of(10L)))
                 .thenAnswer(call -> dto.getExchanges().stream());
         assertThat(service.convertToAllUnits(context, "ITEM-10", BigDecimal.TEN, "EA").get("BOX"))
                 .isEqualByComparingTo("1");
     }
     @Test
     void conflictingReverseWriteFailsBeforeHistoryOrCacheEviction() {
-        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService, redisLockService, conversionProperties(true, 7L));
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemRepo, unitSharedService, redisLockService, conversionProperties(true, 7L), Mockito.mock(MdInventoryCatalog.class));
         RequestContext context = RequestContext.of(7L, "tester");
         ItemExchange forward = ItemExchange.builder().id(100L).companyId(7L).itemId(10L)
                 .fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN).wholeQuantityOnly(true).status(1).build();
@@ -943,21 +938,20 @@ class ItemExchangeServiceTest {
                 .rate(new BigDecimal("0.2")).wholeQuantityOnly(true).build();
         assertThatThrownBy(() -> service.create(context, request)).isInstanceOf(BusinessException.class);
         verifyNoInteractions(historyRepo);
-        verify(itemClient, never()).removeCache(any(), anySet());
         org.mockito.InOrder order = inOrder(exchangeRepo, redisLockService);
         order.verify(exchangeRepo).findByUnique(7L, 10L, "EA", "BOX");
         order.verify(exchangeRepo).save(any(ItemExchange.class));
     }
     @Test
     void bidirectionalBatchAcquiresRedisOnceAndValidatesPreloadedRowsIncludingNewBase() {
-        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService, redisLockService, conversionProperties(true, 7L));
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemRepo, unitSharedService, redisLockService, conversionProperties(true, 7L), Mockito.mock(MdInventoryCatalog.class));
         RequestContext context = RequestContext.of(7L, "tester");
         Item first = Item.builder().id(10L).companyId(7L).code("FIRST").unit("EA").serialRequired(false).build();
         Item second = Item.builder().id(20L).companyId(7L).code("SECOND").unit("EA").serialRequired(true).build();
         ItemExchange base = ItemExchange.builder().id(100L).companyId(7L).itemId(10L)
                 .fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE).wholeQuantityOnly(true)
                 .lock(true).status(1).build();
-        java.util.Set<Long> ids = java.util.Set.of(10L, 20L);
+        Set<Long> ids = Set.of(10L, 20L);
         when(exchangeRepo.findConfigurationBatch(7L, ids)).thenReturn(List.of(base));
         when(exchangeRepo.saveAll(anyCollection())).thenAnswer(invocation -> List.copyOf(invocation.getArgument(0)));
         service.ensureBaseExchanges(context, List.of(second, first, first), ItemExchangeHistorySource.ITEM_IMPORT);
@@ -969,13 +963,12 @@ class ItemExchangeServiceTest {
         order.verify(exchangeRepo).findConfigurationBatch(7L, ids);
         order.verify(exchangeRepo).saveAll(argThat(rows -> java.util.stream.StreamSupport.stream(rows.spliterator(), false).count() == 1));
         verify(exchangeRepo, never()).findByCompanyIdAndItemId(anyLong(), anyLong());
-        verifyNoInteractions(itemClient);
         verify(historyRepo).saveAll(argThat(rows -> java.util.stream.StreamSupport.stream(rows.spliterator(), false).count() == 1));
     }
 
     @Test
     void unchangedBidirectionalBatchStillRejectsConflictsWithoutPerItemReads() {
-        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService, redisLockService, conversionProperties(true, 7L));
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemRepo, unitSharedService, redisLockService, conversionProperties(true, 7L), Mockito.mock(MdInventoryCatalog.class));
         RequestContext context = RequestContext.of(7L, "tester");
         Item item = Item.builder().id(10L).companyId(7L).unit("EA").serialRequired(false).build();
         ItemExchange base = ItemExchange.builder().id(100L).companyId(7L).itemId(10L)
@@ -985,7 +978,7 @@ class ItemExchangeServiceTest {
                 .fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN).wholeQuantityOnly(true).status(1).build();
         ItemExchange reverse = ItemExchange.builder().id(102L).companyId(7L).itemId(10L)
                 .fromUnit("EA").toUnit("BOX").rate(new BigDecimal("0.2")).wholeQuantityOnly(true).status(1).build();
-        when(exchangeRepo.findConfigurationBatch(7L, java.util.Set.of(10L)))
+        when(exchangeRepo.findConfigurationBatch(7L, Set.of(10L)))
                 .thenReturn(List.of(base, forward, reverse));
         assertThatThrownBy(() -> service.ensureBaseExchanges(context, List.of(item), ItemExchangeHistorySource.ITEM_IMPORT))
                 .isInstanceOf(BusinessException.class);
@@ -996,10 +989,10 @@ class ItemExchangeServiceTest {
 
     @Test
     void batchFailsClosedIfAnyParentItemIsMissingBeforeExchangeWrites() {
-        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService, redisLockService, conversionProperties(true, 7L));
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemRepo, unitSharedService, redisLockService, conversionProperties(true, 7L), Mockito.mock(MdInventoryCatalog.class));
         RequestContext context = RequestContext.of(7L, "tester");
         Item item = Item.builder().id(10L).companyId(7L).unit("EA").build();
-        when(exchangeRepo.findItemLockIdentities(7L, java.util.Set.of(10L))).thenReturn(List.of());
+        when(exchangeRepo.findItemLockIdentities(7L, Set.of(10L))).thenReturn(List.of());
         assertThatThrownBy(() -> service.ensureBaseExchanges(context, List.of(item), ItemExchangeHistorySource.ITEM_IMPORT))
                 .isInstanceOf(BusinessException.class);
         verify(exchangeRepo, never()).findConfigurationBatch(anyLong(), anySet());
@@ -1020,7 +1013,7 @@ class ItemExchangeServiceTest {
         service.changeStatus(context, 100L, 0);
         org.mockito.InOrder order = inOrder(exchangeRepo, redisLockService);
         order.verify(exchangeRepo).findItemIdByCompanyIdAndId(7L, 100L);
-        order.verify(exchangeRepo).findItemLockIdentities(7L, java.util.Set.of(10L));
+        order.verify(exchangeRepo).findItemLockIdentities(7L, Set.of(10L));
         order.verify(redisLockService).acquireItemLocksUntilTransactionCompletion(List.of(
                 "lock:item:company:7:code:ITEM10", "lock:item:company:7:id:10"));
         order.verify(exchangeRepo).findByCompanyIdAndId(7L, 100L);
@@ -1037,9 +1030,9 @@ class ItemExchangeServiceTest {
         verifyNoInteractions(historyRepo);
     }
     private void stubItemById(Long itemId, ItemDTO dto) {
-        when(itemRepo.getItemDTOByIds(7L, java.util.Set.of(itemId)))
+        when(itemRepo.getItemDTOByIds(7L, Set.of(itemId)))
                 .thenAnswer(call -> java.util.stream.Stream.of(dto));
-        when(exchangeRepo.getItemExchangeDTOByIds(7L, java.util.Set.of(itemId)))
+        when(exchangeRepo.getItemExchangeDTOByIds(7L, Set.of(itemId)))
                 .thenAnswer(call -> dto.getExchanges() == null
                         ? java.util.stream.Stream.empty() : dto.getExchanges().stream());
     }
@@ -1084,8 +1077,8 @@ class ItemExchangeServiceTest {
         verifyNoInteractions(historyRepo);
     }
     @Test void bidirectionalConversionIsRestrictedToConfiguredCompanies() {
-        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService,
-                redisLockService, conversionProperties(true, 7L));
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemRepo, unitSharedService,
+                redisLockService, conversionProperties(true, 7L), Mockito.mock(MdInventoryCatalog.class));
         ItemDTO dto = item(false, exchange("BOX", "EA", "10", "1"), exchange("EA", "EA", "1", "1"));
         assertThat(service.isBidirectionalEnabled(7L)).isTrue();
         assertThat(service.isBidirectionalEnabled(8L)).isFalse();
@@ -1098,16 +1091,16 @@ class ItemExchangeServiceTest {
         assertThatThrownBy(() -> service.convertQuantity(10L, "EA", "BOX", BigDecimal.TEN, dto))
                 .isInstanceOf(BusinessException.class);
         assertThat(service.convertQuantities(dto, BigDecimal.TEN)).doesNotContainKey("BOX");
-        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService,
-                redisLockService, conversionProperties(true));
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemRepo, unitSharedService,
+                redisLockService, conversionProperties(true), Mockito.mock(MdInventoryCatalog.class));
         assertThat(service.isBidirectionalEnabled(7L)).isFalse();
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void changingBaseInBidirectionalModeDoesNotPersistAnInexactReciprocal(boolean serial) {
-        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService,
-                redisLockService, conversionProperties(true, 7L));
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemRepo, unitSharedService,
+                redisLockService, conversionProperties(true, 7L), Mockito.mock(MdInventoryCatalog.class));
         Item original = Item.builder().id(10L).companyId(7L).code("ITEM10")
                 .unit("EA").serialRequired(serial).build();
         List<ItemExchangeRequest> requested = List.of(
@@ -1120,7 +1113,7 @@ class ItemExchangeServiceTest {
         RequestContext context = RequestContext.of(7L, "tester");
 
         List<ItemExchangeRequest> prepared = service.prepareBaseUnitChangeFromPreloadedUnits(
-                context, original, "BOX", serial, requested, java.util.Set.of("EA", "BOX", "PACK"));
+                context, original, "BOX", serial, requested, Set.of("EA", "BOX", "PACK"));
 
         assertThat(prepared).hasSize(4);
         assertThat(prepared).noneMatch(rule -> "EA".equals(rule.getFromUnit()) && "BOX".equals(rule.getToUnit()));
@@ -1131,7 +1124,7 @@ class ItemExchangeServiceTest {
                 .isEqualByComparingTo(BigDecimal.ONE);
         assertThat(original.getUnit()).isEqualTo("EA");
         assertThat(requested.getFirst().getLock()).isTrue();
-        verifyNoInteractions(exchangeRepo, historyRepo, itemRepo, itemClient, redisLockService);
+        verifyNoInteractions(exchangeRepo, historyRepo, itemRepo, redisLockService);
     }
 
     private static com.xdp.inv.config.ScmProperties conversionProperties(boolean enabled, Long... companies) {
@@ -1143,17 +1136,17 @@ class ItemExchangeServiceTest {
 
     @Test
     void changingBaseOutsideBidirectionalCompanyAllowlistKeepsDirectedValidation() {
-        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService,
-                redisLockService, conversionProperties(true, 7L));
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemRepo, unitSharedService,
+                redisLockService, conversionProperties(true, 7L), Mockito.mock(MdInventoryCatalog.class));
         Item original = Item.builder().id(10L).companyId(8L).code("ITEM10").unit("EA").build();
         List<ItemExchangeRequest> rules = List.of(
                 ItemExchangeRequest.builder().fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE).build(),
                 ItemExchangeRequest.builder().fromUnit("BOX").toUnit("EA").rate(new BigDecimal("3")).build());
 
         assertThatThrownBy(() -> service.prepareBaseUnitChangeFromPreloadedUnits(
-                RequestContext.of(8L, "tester"), original, "BOX", false, rules, java.util.Set.of("EA", "BOX")))
+                RequestContext.of(8L, "tester"), original, "BOX", false, rules, Set.of("EA", "BOX")))
                 .isInstanceOfSatisfying(BusinessException.class, error -> assertThat(error.getCode()).isEqualTo("6523"));
-        verifyNoInteractions(exchangeRepo, historyRepo, itemRepo, itemClient, redisLockService);
+        verifyNoInteractions(exchangeRepo, historyRepo, itemRepo, redisLockService);
     }
     private static Propagation transactionPropagation(String method, Class<?>... parameterTypes)
             throws NoSuchMethodException {

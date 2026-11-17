@@ -1,7 +1,8 @@
 package com.xdp.inv.warehouse_location;
 
-import com.xdp.inv.controller.WarehouseLocationController;
 import com.xdp.inv.service.WarehouseLocationService;
+
+import com.xdp.inv.controller.WarehouseLocationController;
 import com.xdp.inv.warehouse_location.dto.*;
 import com.xdp.inv.warehouse_location.service.WarehouseLocationOptionsService;
 import com.xdp.inv.warehouse_location.repository.WarehouseLocationOptionsRepository;

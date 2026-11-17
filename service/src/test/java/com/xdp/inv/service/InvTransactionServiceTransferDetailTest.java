@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
@@ -41,6 +42,8 @@ class InvTransactionServiceTransferDetailTest {
         ReflectionTestUtils.setField(service, "lotTransactionRepo", lotTransactionRepo);
         ReflectionTestUtils.setField(service, "invAccountingService", accountingService);
 
+        MdInventoryCatalog catalog = mock(MdInventoryCatalog.class);
+        ReflectionTestUtils.setField(service, "mdCatalog", catalog);
         RequestContext context = RequestContext.of(1L, "tester");
         InvTransactionDTO transaction = InvTransactionDTO.builder()
                 .id(10L).invHeaderId(20L)

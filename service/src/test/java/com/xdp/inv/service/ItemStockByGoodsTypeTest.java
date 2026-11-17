@@ -4,7 +4,8 @@ import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.model.Item;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.CategoryDTO;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+import com.xdp.md.sdk.dto.CategoryInfoDTO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -36,10 +37,12 @@ class ItemStockByGoodsTypeTest {
             "tools_equipment,true", "asset,false", "service,false", "ITEM,true", "unknown,false",
             "NULL,false", "'',false"}, nullValues = "NULL")
     void createImportAndSyncDeriveStockFromCategory(String type, boolean stock) {
-        CategoryDTO category = new CategoryDTO();
+        CategoryDetailsDTO category = new CategoryDetailsDTO();
         category.setId(10L);
-        category.setItemType(type);
-        when(categories.getByIds(context, Set.of(10L))).thenReturn(List.of(category));
+        CategoryInfoDTO info = new CategoryInfoDTO();
+        info.setItemType(type);
+        category.setInfo(info);
+        when(categories.loadMdCategoriesByIds(context, Set.of(10L))).thenReturn(List.of(category));
 
         ItemRequest create = request(!stock);
         ReflectionTestUtils.invokeMethod(service, "validateCategories", context, create);

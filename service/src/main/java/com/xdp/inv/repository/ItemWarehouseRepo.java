@@ -1,10 +1,12 @@
 package com.xdp.inv.repository;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import com.xdp.inv.dto.response.TransferWarehouseBalanceResponse;
 import com.xdp.inv.dto.response.TransferSourceCandidateResponse;
 import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
 import com.xdp.inv.model.ItemWarehouse;
+import com.xdp.inv.model.LotMaster;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import org.springframework.data.domain.Page;
@@ -21,6 +23,83 @@ import java.util.stream.Stream;
 
 @Repository
 public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
+
+    // Nguồn tồn cố định theo endpoint; mã/tên và tập hàng ứng viên được giải quyết tại MD.
+    String SUGGESTION_STOCK = """
+            SELECT iw.item_id, iw.site_id, iw.warehouse_id, iw.location_id,
+                   iw.on_hand, iw.allocated, iw.available
+            FROM {h-schema}item_warehouse iw
+            WHERE :physical = FALSE AND iw.company_id = :companyId
+              AND iw.warehouse_id IN (:warehouseIds)
+              AND (-1 IN (:siteIds) OR iw.site_id IN (:siteIds))
+              AND (-1 IN (:locationIds) OR iw.location_id IN (:locationIds))
+            UNION ALL
+            SELECT iw.item_id, iw.site_id, iw.warehouse_id, iw.location_id,
+                   iw.on_hand, iw.allocated, iw.available
+            FROM {h-schema}item_location iw
+            WHERE :physical = TRUE AND iw.company_id = :companyId
+              AND iw.warehouse_id IN (:warehouseIds)
+              AND (-1 IN (:siteIds) OR iw.site_id IN (:siteIds))
+              AND (-1 IN (:locationIds) OR iw.location_id IN (:locationIds))
+            """;
+
+    @Query(value = """
+            WITH stock AS (
+            """ + SUGGESTION_STOCK + """
+            )
+            SELECT stock.item_id
+            FROM stock
+            JOIN unnest(CAST(:itemIds AS bigint[])) WITH ORDINALITY chosen(id, ordinal)
+              ON chosen.id = stock.item_id
+            GROUP BY stock.item_id
+            HAVING SUM(COALESCE(stock.available, 0)) > 0
+            ORDER BY MIN(chosen.ordinal)
+            """, countQuery = """
+            WITH stock AS (
+            """ + SUGGESTION_STOCK + """
+            )
+            SELECT COUNT(*) FROM (
+                SELECT stock.item_id
+                FROM stock
+                JOIN unnest(CAST(:itemIds AS bigint[])) chosen(id) ON chosen.id = stock.item_id
+                GROUP BY stock.item_id
+                HAVING SUM(COALESCE(stock.available, 0)) > 0
+            ) candidates
+            """, nativeQuery = true)
+    Page<Long> findSuggestionItemIds(
+            @Param("companyId") Long companyId,
+            @Param("itemIds") String itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("locationIds") Set<Long> locationIds,
+            @Param("physical") boolean physical,
+            Pageable pageable
+    );
+
+    @Query(value = """
+            WITH stock AS (
+            """ + SUGGESTION_STOCK + """
+            )
+            SELECT stock.item_id AS "itemId", stock.site_id AS "siteId",
+                   stock.warehouse_id AS "warehouseId", stock.location_id AS "locationId",
+                   SUM(COALESCE(stock.on_hand, 0)) AS "onHand",
+                   SUM(COALESCE(stock.allocated, 0)) AS allocated,
+                   SUM(COALESCE(stock.available, 0)) AS available
+            FROM stock
+            WHERE stock.item_id IN (:itemIds)
+            GROUP BY stock.item_id, stock.site_id, stock.warehouse_id, stock.location_id
+            ORDER BY stock.item_id, stock.site_id, stock.warehouse_id, stock.location_id
+            LIMIT 20001
+            """, nativeQuery = true)
+    List<ItemWarehouseResponse> findSuggestionBuckets(
+            @Param("companyId") Long companyId,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("locationIds") Set<Long> locationIds,
+            @Param("physical") boolean physical
+    );
+
     @Query("""
             SELECT DISTINCT iw
             FROM ItemWarehouse iw
@@ -61,6 +140,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("headerId") Long headerId
     );
 
+    /** Giai đoạn 2: bản cũ đọc quyền/danh mục Kho, giữ để đối chiếu.
     @Query(value = """
             SELECT DISTINCT
                 source.item_id AS "itemId",
@@ -155,6 +235,21 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("status") Integer status,
             Pageable pageable
     );
+     */
+    @Query("""
+            SELECT lot FROM LotMaster lot
+            WHERE lot.companyId=:companyId AND lot.status=:status AND lot.available>0
+              AND :uid IS NOT NULL
+              AND (:itemId IS NULL OR lot.itemId=:itemId)
+              AND (:siteId IS NULL OR lot.siteId=:siteId)
+              AND (:warehouseId IS NULL OR lot.warehouseId=:warehouseId)
+              AND (:locationId IS NULL OR lot.locationId=:locationId)
+            ORDER BY lot.itemId,lot.warehouseId,lot.locationId,lot.id
+            """)
+    List<LotMaster> findTransferSourceCandidates(@Param("companyId") Long companyId,
+            @Param("uid") String uid, @Param("itemId") Long itemId, @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId, @Param("locationId") Long locationId,
+            @Param("status") Integer status, Pageable pageable);
 
     @Query("""
             SELECT
@@ -190,6 +285,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
      * ứng viên; service ghép lại đúng tuple item/site/warehouse/location để
      * tránh Cartesian input và hỗ trợ site quản lý theo kho có dữ liệu vị trí cũ.
      */
+    /** Giai đoạn 2: bản cũ đọc quyền/danh mục Kho, giữ để đối chiếu.
     @Query("""
             SELECT iw
             FROM ItemWarehouse iw
@@ -213,11 +309,31 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("warehouseIds") Set<Long> warehouseIds,
             @Param("status") Integer status
     );
+     */
+    @Query("""
+            SELECT iw
+            FROM ItemWarehouse iw
+            WHERE iw.companyId = :companyId
+              AND iw.itemId IN :itemIds
+              AND iw.siteId IN :siteIds
+              AND iw.warehouseId IN :warehouseIds
+              AND iw.status = :status
+            """)
+    List<ItemWarehouse> findTransferBalancesBulk(
+            @Param("companyId") Long companyId,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("status") Integer status
+    );
 
+    /** Giai đoạn 2: hàm cũ dùng danh mục Kho, giữ để đối chiếu.
     @Query("SELECT iw FROM ItemWarehouse iw JOIN Item i ON i.id = iw.itemId JOIN Warehouse w ON w.id = iw.warehouseId JOIN Site s ON s.id = iw.siteId WHERE iw.companyId = :cid AND i.code IN :itemCodes AND w.code IN :warehouseCodes AND s.code IN :siteCodes")
     Stream<ItemWarehouse> findByCompanyIdAndItemCodeInAndWarehouseCodeInAndSiteCodeIn(
             @Param("cid") Long cid, @Param("itemCodes") Set<String> itemCodes,
             @Param("warehouseCodes") Set<String> warehouseCodes, @Param("siteCodes") Set<String> siteCodes);
+     */
+
 
     Stream<ItemWarehouse> findByCompanyIdAndItemIdInAndWarehouseIdInAndSiteIdIn(
             Long cid, Set<Long> itemIds, Set<Long> warehouseIds, Set<Long> siteIds
@@ -229,6 +345,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
     Stream<ItemWarehouse> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
+    /** Giai đoạn 2: hàm cũ JOIN danh mục, giữ để đối chiếu.
     @Query(
             value = """
                     WITH cfg AS (
@@ -242,7 +359,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                                 LIMIT 1
                             ), 'COMPANY') AS pricing_type
                     )
-                    SELECT 
+                    SELECT
                         iw.id               AS id,
                         iw.item_id          AS itemId,
                         iw.site_id          AS siteId,
@@ -261,7 +378,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         i.code              AS itemCode,
                         i.name              AS itemName,
                         i.pricing_method    AS pricingMethod,
-                    
+
                         iw.unit             AS unit,
                         iw.on_hand          AS onHand,
                         iw.available        AS available,
@@ -271,11 +388,11 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         iw.allocated_transfer AS allocatedTransfer,
                         iw.quantity_po      AS quantityPo,
                         iw.quantity_pp      AS quantityPp,
-                    
+
                         isite.last_cost     AS lastCost,
                         isite.average_cost  AS averageCost,
                         COALESCE(isite.average_cost, 0) * COALESCE(iw.available, 0) AS totalAmount
-                    
+
                     FROM {h-schema}item_warehouse iw
                     JOIN {h-schema}item i ON i.id = iw.item_id
                     JOIN {h-schema}site s ON s.id = iw.site_id
@@ -293,7 +410,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     WHERE iw.company_id = :cid
                         AND (
                             LOWER(CONCAT(
-                                COALESCE(w.code, ''), 
+                                COALESCE(w.code, ''),
                                 COALESCE(w.name, ''),
                                 COALESCE(s.code, ''),
                                 COALESCE(s.name, ''),
@@ -304,7 +421,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         )
                         AND (
                             LOWER(CONCAT(
-                                COALESCE(i.code, ''), 
+                                COALESCE(i.code, ''),
                                 COALESCE(i.name, '')
                             ))
                             LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#'
@@ -325,7 +442,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     WHERE iw.company_id = :cid
                         AND (
                             LOWER(CONCAT(
-                                COALESCE(w.code, ''), 
+                                COALESCE(w.code, ''),
                                 COALESCE(w.name, ''),
                                 COALESCE(s.code, ''),
                                 COALESCE(s.name, ''),
@@ -336,7 +453,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         )
                         AND (
                             LOWER(CONCAT(
-                                COALESCE(i.code, ''), 
+                                COALESCE(i.code, ''),
                                 COALESCE(i.name, '')
                             ))
                             LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#'
@@ -360,7 +477,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("units") Set<String> units,
             Pageable pageable
     );
+     */
 
+
+    /** Giai đoạn 2: hàm cũ JOIN danh mục, giữ để đối chiếu.
     @Query(
             value = """
                     WITH cfg AS (
@@ -374,7 +494,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                                 LIMIT 1
                             ), 'COMPANY') AS pricing_type
                     )
-                    SELECT 
+                    SELECT
                         iw.id               AS id,
                         iw.item_id          AS itemId,
                         iw.site_id          AS siteId,
@@ -393,7 +513,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         i.code              AS itemCode,
                         i.name              AS itemName,
                         i.pricing_method    AS pricingMethod,
-                    
+
                         iw.unit             AS unit,
                         iw.on_hand          AS onHand,
                         iw.available        AS available,
@@ -403,11 +523,11 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         iw.allocated_transfer AS allocatedTransfer,
                         iw.quantity_po      AS quantityPo,
                         iw.quantity_pp      AS quantityPp,
-                    
+
                         isite.last_cost     AS lastCost,
                         isite.average_cost  AS averageCost,
                         COALESCE(isite.average_cost, 0) * COALESCE(iw.available, 0) AS totalAmount
-                    
+
                     FROM {h-schema}item_warehouse iw
                     JOIN {h-schema}item i ON i.id = iw.item_id
                     JOIN {h-schema}site s ON s.id = iw.site_id
@@ -425,7 +545,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     WHERE iw.company_id = :cid
                         AND (
                             LOWER(CONCAT(
-                                COALESCE(w.code, ''), 
+                                COALESCE(w.code, ''),
                                 COALESCE(w.name, ''),
                                 COALESCE(s.code, ''),
                                 COALESCE(s.name, ''),
@@ -436,7 +556,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         )
                         AND (
                             LOWER(CONCAT(
-                                COALESCE(i.code, ''), 
+                                COALESCE(i.code, ''),
                                 COALESCE(i.name, '')
                             ))
                             LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#'
@@ -463,7 +583,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("itemCodes") Set<String> itemCodes,
             @Param("units") Set<String> units
     );
+     */
 
+
+    /** Giai đoạn 2: hàm cũ JOIN danh mục, giữ để đối chiếu.
     @Query(
             value = """
                     WITH cfg AS (
@@ -477,7 +600,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                                 LIMIT 1
                             ), 'COMPANY') AS pricing_type
                     )
-                    SELECT 
+                    SELECT
                         iw.id               AS id,
                         iw.item_id          AS itemId,
                         iw.site_id          AS siteId,
@@ -496,7 +619,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         i.code              AS itemCode,
                         i.name              AS itemName,
                         i.pricing_method    AS pricingMethod,
-                    
+
                         iw.unit             AS unit,
                         iw.on_hand          AS onHand,
                         iw.available        AS available,
@@ -506,11 +629,11 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         iw.allocated_transfer AS allocatedTransfer,
                         iw.quantity_po      AS quantityPo,
                         iw.quantity_pp      AS quantityPp,
-                    
+
                         isite.last_cost     AS lastCost,
                         isite.average_cost  AS averageCost,
                         COALESCE(isite.average_cost, 0) * COALESCE(iw.available, 0) AS totalAmount
-                    
+
                     FROM {h-schema}item_warehouse iw
                     JOIN {h-schema}item i ON i.id = iw.item_id
                     JOIN {h-schema}site s ON s.id = iw.site_id
@@ -534,7 +657,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("cid") Long cid,
             @Param("ids") Set<Long> ids
     );
+     */
 
+
+    /** Giai đoạn 2: hàm cũ dùng danh mục Kho, giữ để đối chiếu.
     @Query("SELECT iw FROM ItemWarehouse iw JOIN Item i ON i.id = iw.itemId JOIN Warehouse w ON w.id = iw.warehouseId JOIN Site s ON s.id = iw.siteId WHERE iw.companyId = :companyId AND s.code = :siteCode AND " +
             "w.code = :warehouseCode AND i.code = :itemCode AND iw.unit = :unit")
     Optional<ItemWarehouse> findByCompanyIdAndSiteCodeAndWarehouseCodeAndItemCodeAndUnit(@Param("companyId") Long companyId,
@@ -542,10 +668,13 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                                                                                          @Param("warehouseCode") String warehouseCode,
                                                                                          @Param("itemCode") String itemCode,
                                                                                          @Param("unit") String unit);
+     */
+
 
     Optional<ItemWarehouse> findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
             Long companyId, Long siteId, Long warehouseId, Long itemId, String unit);
 
+    /** Giai đoạn 2: hàm cũ dùng danh mục Kho, giữ để đối chiếu.
     @Query(
             value = """
                     SELECT
@@ -584,7 +713,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("warehouseCode") String warehouseCode,
             @Param("itemCode") String itemCode
     );
+     */
 
+
+    /** Giai đoạn 2: hàm cũ dùng danh mục Kho, giữ để đối chiếu.
     @Query(
             value = """
                     SELECT
@@ -628,7 +760,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("locationCode") String locationCode,
             @Param("itemCode") String itemCode
     );
+     */
 
+
+    /** Giai đoạn 2: hàm cũ JOIN danh mục, giữ để đối chiếu.
     @Query(value = """
             SELECT
                 base.item_id          AS itemId,
@@ -637,13 +772,13 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                 i.code              AS itemCode,
                 i.name              AS itemName,
                 i.unit,
-            
+
                 s.code              AS siteCode,
                 s.name              AS siteName,
-            
+
                 w.code              AS warehouseCode,
                 w.name              AS warehouseName,
-            
+
                 base.available,
                 base.allocated,
                 base.allocated_gi   AS allocatedGi,
@@ -652,7 +787,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                 base.quantity_po    AS quantityPo,
                 base.quantity_pp    AS quantityPp,
                 base.on_hand        AS onHand,
-            
+
                 jsonb_agg(
                     jsonb_build_object(
                         'unit', u.unit_key,
@@ -665,7 +800,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     wh.item_id,
                     wh.site_id,
                     wh.warehouse_id,
-            
+
                     SUM(wh.available)      AS available,
                     SUM(wh.allocated)      AS allocated,
                     SUM(wh.allocated_gi)   AS allocated_gi,
@@ -673,7 +808,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     SUM(wh.quantity_po)    AS quantity_po,
                     SUM(wh.quantity_pp)    AS quantity_pp,
                     SUM(wh.on_hand)        AS on_hand
-            
+
                 FROM {h-schema}item_warehouse wh
                 WHERE
                     wh.company_id = :cid
@@ -686,27 +821,27 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         SELECT 1 FROM {h-schema}warehouse fw
                         WHERE fw.id = wh.warehouse_id AND fw.code IN (:warehouseCodes)
                     ))
-            
+
                 GROUP BY
                     wh.item_id,
                     wh.site_id,
                     wh.warehouse_id
-            
+
             ) base
-            
+
             JOIN {h-schema}item i
                 ON i.id = base.item_id
                 AND i.company_id = :cid
                 AND i.status = 1
-            
+
             LEFT JOIN {h-schema}site s
                 ON s.id = base.site_id
-            
+
             LEFT JOIN {h-schema}warehouse w
                 ON w.id = base.warehouse_id
-            
+
             LEFT JOIN LATERAL (
-            
+
                 SELECT DISTINCT ON (unit_key)
                     unit_key,
                     unit_value,
@@ -718,9 +853,9 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         base.available AS unit_value,
                         1 AS rate,
                         1 AS priority
-            
+
                     UNION ALL
-            
+
                     -- exchange
                     SELECT
                         e.from_unit AS unit_key,
@@ -733,11 +868,11 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         AND e.company_id = i.company_id
                 ) x
                 ORDER BY unit_key, priority
-            
+
             ) u ON TRUE
-            
+
             WHERE ('#' IN (:itemCodes) OR i.code IN (:itemCodes))
-            
+
             GROUP BY
                 base.item_id, base.site_id, base.warehouse_id,
                 i.code, i.name, i.unit,
@@ -750,7 +885,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                 base.quantity_po,
                 base.quantity_pp,
                 base.on_hand
-            
+
             ORDER BY i.code DESC;
             """, nativeQuery = true)
     Stream<ItemWarehouseResponse> getItemWarehouseBy(
@@ -759,7 +894,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("warehouseCodes") Set<String> warehouseCodes,
             @Param("itemCodes") Set<String> itemCodes
     );
+     */
 
+
+    /** Giai đoạn 2: hàm cũ dùng danh mục Kho, giữ để đối chiếu.
     @Query("""
             SELECT iwh
             FROM ItemWarehouse iwh
@@ -778,7 +916,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("warehouseCodes") Set<String> warehouseCodes,
             @Param("itemCodes") Set<String> itemCodes
     );
+     */
 
+
+    /** Giai đoạn 2: hàm cũ JOIN danh mục, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO(
                     iwh.id, iwh.warehouseId, iwh.locationId, iwh.siteId, iwh.itemId,
@@ -806,7 +947,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("warehouseCodes") Set<String> warehouseCodes,
             @Param("itemCodes") Set<String> itemCodes
     );
+     */
 
+
+    /** Giai đoạn 2: hàm cũ JOIN danh mục, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO(
                     iwh.id, iwh.warehouseId, iwh.locationId, iwh.siteId, iwh.itemId, wh.code, wh.name,
@@ -832,7 +976,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("itemCode") String itemCode,
             @Param("status") Integer status
     );
+     */
 
+
+    /** Giai đoạn 2: hàm cũ JOIN danh mục, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO(
                     iwh.id, iwh.warehouseId, iwh.locationId, iwh.siteId, iwh.itemId, wh.code, wh.name,
@@ -857,7 +1004,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("companyId") Long companyId,
             @Param("itemIds") Set<Long> itemIds
     );
+     */
 
+
+    /** Giai đoạn 2: hàm cũ dùng danh mục Kho, giữ để đối chiếu.
     @Query("""
             SELECT iwh
             FROM ItemWarehouse iwh
@@ -870,7 +1020,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("companyId") Long companyId,
             @Param("warehouseCodes") Set<String> warehouseCodes
     );
+     */
 
+
+    /** Giai đoạn 2: hàm cũ JOIN danh mục, giữ để đối chiếu.
     @Query(value = """
             SELECT
                 iw.id               AS id,
@@ -926,7 +1079,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("goodsGroupIds") Set<Long> goodsGroupIds,
             @Param("goodsTypeIds") Set<Long> goodsTypeIds
     );
+     */
 
+
+    /** Giai đoạn 2: hàm cũ dùng danh mục Kho, giữ để đối chiếu.
     @Query("""
             SELECT COUNT(iw) > 0
             FROM ItemWarehouse iw
@@ -940,5 +1096,99 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("companyId") Long companyId,
             @Param("locationCode") String locationCode
     );
+     */
 
+
+
+    interface RawStockView extends ItemWarehouseResponse {
+        Long getCompanyId();
+        Long getVersion();
+        Integer getStatus();
+        Instant getCreateDate();
+        Instant getModifiedDate();
+        String getCreateBy();
+        String getUpdateBy();
+        String getLocationType();
+    }
+
+    @Query(value = """
+            WITH cfg AS (
+                SELECT COALESCE((SELECT config::jsonb ->> 'type'
+                    FROM {h-schema}config WHERE company_id=:cid AND type='item_site' AND status=1 LIMIT 1),
+                    'COMPANY') AS pricing_type
+            )
+            SELECT iw.id AS id, iw.company_id AS companyId, iw.version AS version, iw.status AS status,
+                   iw.create_date AS createDate, iw.modified_date AS modifiedDate,
+                   iw.create_by AS createBy, iw.update_by AS updateBy,
+                   iw.item_id AS itemId, iw.site_id AS siteId, iw.warehouse_id AS warehouseId,
+                   iw.location_id AS locationId, iw.location_type AS locationType,
+                   iw.unit AS unit, iw.available AS available, iw.on_hand AS onHand,
+                   iw.allocated AS allocated, iw.allocated_so AS allocatedSo, iw.allocated_gi AS allocatedGi,
+                   iw.allocated_transfer AS allocatedTransfer, iw.quantity_po AS quantityPo, iw.quantity_pp AS quantityPp,
+                   price.last_cost AS lastCost, price.average_cost AS averageCost, price.unit_cost AS unitCost,
+                   COALESCE(price.average_cost, 0) * COALESCE(iw.available, 0) AS totalAmount
+            FROM {h-schema}item_warehouse iw
+            CROSS JOIN cfg
+            LEFT JOIN {h-schema}item_site price ON price.company_id=iw.company_id AND price.item_id=iw.item_id
+                AND price.site_id=CASE WHEN cfg.pricing_type='COMPANY' THEN 0 ELSE iw.site_id END
+            WHERE iw.company_id=:cid AND (:status=-1 OR iw.status=:status)
+              AND (-1 IN (:ids) OR iw.id IN (:ids))
+              AND (-1 IN (:itemIds) OR iw.item_id IN (:itemIds))
+              AND (-1 IN (:siteIds) OR iw.site_id IN (:siteIds))
+              AND (-1 IN (:warehouseIds) OR iw.warehouse_id IN (:warehouseIds))
+              AND (-1 IN (:locationIds) OR iw.location_id IN (:locationIds))
+              AND ('#' IN (:units) OR iw.unit IN (:units))
+            ORDER BY iw.id
+            """, nativeQuery = true)
+    Stream<RawStockView> streamRawStock(
+            @Param("cid") Long cid, @Param("ids") Set<Long> ids, @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds, @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("locationIds") Set<Long> locationIds, @Param("units") Set<String> units,
+            @Param("status") Integer status);
+
+    @Query("""
+            SELECT stock
+            FROM ItemWarehouse stock
+            WHERE stock.companyId = :cid
+              AND (:status = -1 OR stock.status = :status)
+              AND (-1L IN :siteIds OR stock.siteId IN :siteIds)
+              AND (-1L IN :warehouseIds OR stock.warehouseId IN :warehouseIds)
+              AND (-1L IN :itemIds OR stock.itemId IN :itemIds)
+            """)
+    Stream<ItemWarehouse> streamEntitiesByCatalogIds(
+            @Param("cid") Long cid,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("status") Integer status
+    );
+
+    @Query("""
+            SELECT COUNT(stock) > 0
+            FROM ItemWarehouse stock
+            WHERE stock.companyId = :cid
+              AND stock.locationId = :locationId
+              AND stock.status = 1
+              AND (stock.onHand > 0 OR stock.allocated > 0)
+            """)
+    boolean existsActiveInventoryByLocationId(@Param("cid") Long cid, @Param("locationId") Long locationId);
+
+    @Query(value = """
+            SELECT stock.item_id AS id,
+                   stock.item_id AS itemId,
+                   stock.warehouse_id AS warehouseId,
+                   stock.site_id AS siteId,
+                   stock.location_id AS locationId,
+                   SUM(stock.available) AS available
+            FROM {h-schema}item_warehouse stock
+            WHERE stock.company_id = :cid
+              AND stock.item_id = :itemId
+              AND stock.location_id = :locationId
+            GROUP BY stock.item_id, stock.site_id, stock.warehouse_id, stock.location_id
+            """, nativeQuery = true)
+    Optional<ItemWarehouseResponse> findAggregateByItemAndLocationId(
+            @Param("cid") Long cid,
+            @Param("itemId") Long itemId,
+            @Param("locationId") Long locationId
+    );
 }

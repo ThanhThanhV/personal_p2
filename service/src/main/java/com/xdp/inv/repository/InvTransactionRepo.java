@@ -10,7 +10,8 @@ import com.xdp.inv.dto.projection.InvReceiptDetailProjection;
 import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.wms.operation.dto.projection.PutAwaySourceLineProjection;
+import com.xdp.inv.service.stock.HistoricalStockSql;
+import com.xdp.inv.wms.operation.dto.WmsPutAwaySourceLineDTO;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.QuantitySummaryResponse;
@@ -37,6 +38,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
      * Đối soát ảnh cuối của cả batch chứng từ sau flush: trùng hàng/kho/vị trí và thiếu tồn cấp giá.
      * SELECT chỉ đọc, dùng transaction caller, không tính lại giá hoặc ghi tồn; giới hạn theo header đầu vào.
      */
+    /**
     @Query(value = """
             WITH requested AS (
               -- Metadata chỉ chứa các phiếu đang lưu/import/gửi duyệt; check_stock do trạng thái/loại phiếu quyết định.
@@ -122,6 +124,109 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     Optional<InventoryDocumentViolation> findInventoryDocumentViolation(
             @Param("companyId") Long companyId, @Param("company") boolean company,
             @Param("documents") String documents);
+    */
+
+    @Query(value = """
+            SELECT t.item_id
+            FROM {h-schema}inv_transaction t
+            WHERE t.company_id = :companyId
+              AND t.inv_header_id IN (:headerIds)
+              AND t.status <> 0
+              AND t.item_id IS NOT NULL
+            UNION
+            SELECT l.item_id
+            FROM {h-schema}lot_transaction l
+            WHERE l.company_id = :companyId
+              AND l.inv_header_id IN (:headerIds)
+              AND l.status <> 0
+              AND l.item_id IS NOT NULL
+            """, nativeQuery = true)
+    Set<Long> findInventoryDocumentItemIds(@Param("companyId") Long companyId, @Param("headerIds") Set<Long> headerIds);
+
+    @Query(value = HistoricalStockSql.CATALOG_INPUT + """
+            requested AS (
+              -- Metadata chỉ chứa các phiếu đang lưu/import/gửi duyệt; check_stock do trạng thái/loại phiếu quyết định.
+              SELECT * FROM jsonb_to_recordset(CAST(:documents AS jsonb)) AS r(
+                id bigint,code text,transaction text,check_stock boolean)
+            ), lines AS (
+              -- Dùng dòng hàng chính, không đếm các lô phân bổ của cùng một dòng thành hàng trùng.
+              -- Legacy chỉ có lot_transaction mới dùng nhánh sau; điều chuyển chỉ lấy chiều SOURCE.
+              SELECT r.*,t.item_id,t.site_id,t.warehouse_id,NULLIF(t.location_id,0) location_id,
+                     t.quantity,t.unit,t.base_quantity,t.base_unit
+              FROM requested r JOIN {h-schema}inv_transaction t
+                ON t.company_id=:companyId AND t.inv_header_id=r.id AND t.status<>0
+              UNION ALL
+              SELECT r.*,l.item_id,l.site_id,l.warehouse_id,NULLIF(l.location_id,0),l.quantity,l.unit,
+                     NULL::numeric,NULL::text
+              FROM requested r JOIN {h-schema}lot_transaction l
+                ON l.company_id=:companyId AND l.inv_header_id=r.id AND l.status<>0
+              WHERE NOT EXISTS (SELECT 1 FROM {h-schema}inv_transaction t
+                WHERE t.company_id=:companyId AND t.inv_header_id=r.id AND t.status<>0)
+                AND (r.transaction NOT IN ('TRANSFER','INV-TRN','TRN') OR UPPER(l.ref_type)='SOURCE')
+            ), duplicates AS (
+              -- Cấp kho (location NULL/0) là một nhóm riêng, khác các dòng có vị trí cụ thể.
+              SELECT id,MIN(code) code,item_id,site_id,warehouse_id,location_id
+              FROM lines GROUP BY id,item_id,site_id,warehouse_id,location_id HAVING COUNT(*)>1
+            ), exchanges AS (
+              -- Đọc quy đổi một lần cho toàn batch; chỉ cần cho các dòng thực sự phải kiểm tồn hiện tại.
+              SELECT DISTINCT ON (e.item_id,LOWER(e.from_unit),LOWER(e.to_unit))
+                     e.item_id,LOWER(e.from_unit) from_unit,LOWER(e.to_unit) to_unit,e.rate
+              FROM md_exchanges e
+              WHERE e.status=1 AND e.rate>0
+                AND e.item_id IN (SELECT item_id FROM lines WHERE check_stock)
+              ORDER BY e.item_id,LOWER(e.from_unit),LOWER(e.to_unit),e.modified_date DESC NULLS LAST,e.id DESC
+            ), demand AS (
+              -- Quy nhu cầu về đơn vị gốc: COMPANY cộng ở site=0, SITE giữ đúng nhà máy của dòng.
+              SELECT l.code,l.item_id,CASE WHEN :company THEN 0 ELSE l.site_id END site_id,
+                     i.unit,i.code item_code,i.name item_name,
+                     -- Snapshot đầy đủ nhưng sai lượng phải chặn, không tính nhu cầu thành 0
+                     -- hoặc fallback sang lượng khác để hợp thức hóa phiếu. ADJ chỉ sửa giá vẫn cho 0/0.
+                     CASE WHEN l.quantity IS NULL OR l.quantity<0 THEN NULL
+                          WHEN LOWER(l.base_unit)=LOWER(i.unit) AND l.base_quantity IS NOT NULL THEN
+                            CASE WHEN (l.quantity>0 AND l.base_quantity>0)
+                                      OR (l.quantity=0 AND l.base_quantity=0) THEN l.base_quantity END
+                          WHEN LOWER(l.unit)=LOWER(i.unit) THEN l.quantity
+                          WHEN direct.rate>0 THEN l.quantity*direct.rate
+                          WHEN reverse.rate>0 THEN l.quantity/reverse.rate END quantity
+              -- LEFT JOIN để không làm mất nhu cầu khi master hàng thiếu hoặc nằm ở công ty khác.
+              -- Khi đó quantity không quy đổi được, được gom thành lỗi nguồn thay vì âm thầm bỏ qua dòng.
+              FROM lines l LEFT JOIN md_items i ON i.id=l.item_id
+              LEFT JOIN exchanges direct ON direct.item_id=l.item_id
+                AND direct.from_unit=LOWER(l.unit) AND direct.to_unit=LOWER(i.unit)
+              LEFT JOIN exchanges reverse ON reverse.item_id=l.item_id
+                AND reverse.from_unit=LOWER(i.unit) AND reverse.to_unit=LOWER(l.unit)
+              WHERE l.check_stock AND COALESCE(i.stock,true)
+            ), totals AS (
+              -- Cộng cả những dòng khác kho/vị trí và khác phiếu trong batch nhưng cùng tồn cấp giá.
+              SELECT item_id,site_id,MIN(unit) unit,MIN(item_code) item_code,MIN(item_name) item_name,
+                     STRING_AGG(DISTINCT code,', ' ORDER BY code) code,SUM(quantity) required,
+                     BOOL_OR(quantity IS NULL OR quantity<0) invalid
+              FROM demand GROUP BY item_id,site_id
+            ), failures AS (
+              -- Trả nguyên nhân để validator đổi sang thông báo i18n; chỉ đọc available, không trừ tồn tại đây.
+              SELECT 'DUPLICATE' reason,d.code,d.item_id,d.site_id,d.warehouse_id,d.location_id,
+                     i.code item_code,i.name item_name,i.unit,NULL::numeric required,NULL::numeric available
+              FROM duplicates d LEFT JOIN md_items i ON i.id=d.item_id
+              UNION ALL
+              SELECT CASE WHEN t.invalid OR (s.id IS NOT NULL AND (s.available IS NULL
+                              OR LOWER(s.unit) IS DISTINCT FROM LOWER(t.unit))) THEN 'SOURCE' ELSE 'STOCK' END,
+                     t.code,t.item_id,t.site_id,NULL::bigint,NULL::bigint,t.item_code,t.item_name,t.unit,
+                     t.required,COALESCE(s.available,0)
+              FROM totals t LEFT JOIN {h-schema}item_site s
+                ON s.company_id=:companyId AND s.item_id=t.item_id AND s.site_id=t.site_id
+              WHERE t.invalid OR s.available IS NULL OR LOWER(s.unit) IS DISTINCT FROM LOWER(t.unit)
+                OR t.required>s.available
+            )
+            SELECT f.reason,f.code,f.item_code AS "itemCode",f.item_name AS "itemName",f.unit,f.required,f.available,
+                   f.site_id AS "siteId", f.warehouse_id AS "warehouseId", f.location_id AS "locationId"
+            FROM failures f
+            ORDER BY CASE f.reason WHEN 'DUPLICATE' THEN 0 WHEN 'SOURCE' THEN 1 ELSE 2 END,
+                     f.code,f.item_code,f.site_id,f.warehouse_id,f.location_id LIMIT 1
+            """, nativeQuery = true)
+    Optional<InventoryDocumentViolation> findInventoryDocumentViolation(
+            @Param("companyId") Long companyId, @Param("company") boolean company,
+            @Param("documents") String documents,
+            @Param("catalog") String catalog);
 
     /** Chỉ đọc chi tiết, không JOIN header: lưu phiếu mới có thể chưa INSERT header trong cùng transaction. */
     @Query("""
@@ -261,6 +366,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                               @Param("status") Integer status, @Param("modifiedDate") Instant modifiedDate,
                               @Param("requester") String requester);
 
+    /** Giai đoạn 2: query danh mục cũ; hàm không còn caller chỉ giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.PrdMatIssueLineDTO(
                 transaction.id, header.id, header.code, header.transType, header.status,
@@ -292,6 +398,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("toDate") Instant toDate,
             @Param("itemId") Long itemId
     );
+     */
+
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.PrdMatCommitmentDTO(
@@ -364,6 +472,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("excludeHeaderId") Long excludeHeaderId
     );
 
+    /** Giai đoạn 2: query danh mục cũ; hàm không còn caller chỉ giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.PrdProdReceiptLineDTO(
                 transaction.id, header.id, header.code, header.transType, header.status,
@@ -396,6 +505,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("toDate") Instant toDate,
             @Param("itemId") Long itemId
     );
+     */
+
 
     @Query("""
             SELECT transaction.refId AS refId,
@@ -424,8 +535,12 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     List<InvTransaction> findByCompanyIdAndRefCodeIn(Long companyId, Set<String> refCodes);
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("SELECT trans FROM InvTransaction trans JOIN Item item ON item.id = trans.itemId WHERE trans.companyId = :cid AND item.code = :itemCode")
     List<InvTransaction> findByCompanyIdAndItemCode(@Param("cid") Long cid, @Param("itemCode") String itemCode);
+     */
+    @Query("SELECT trans FROM InvTransaction trans WHERE trans.companyId = :cid AND trans.itemId IN :itemIds")
+    List<InvTransaction> findByCatalogItemIds(@Param("cid") Long cid, @Param("itemIds") Set<Long> itemIds);
 
     List<InvTransaction> findByCompanyIdAndState(Long cid, String state);
 
@@ -435,6 +550,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     Stream<InvTransaction> findByCompanyIdAndInvHeaderId(Long cid, Long invHeaderId);
 
+    /**
     @Query("""
             SELECT transaction.id AS id,
                    header.id AS headerId,
@@ -469,7 +585,35 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("companyId") Long companyId,
             @Param("headerIds") Set<Long> headerIds
     );
+    */
 
+    @Query("""
+            SELECT NEW com.xdp.inv.wms.operation.dto.WmsPutAwaySourceLineDTO(
+                transaction.id,
+                header.id,
+                header.code,
+                transaction.itemId,
+                transaction.siteId,
+                transaction.warehouseId,
+                transaction.locationId,
+                lot.id,
+                lot.code,
+                transaction.quantity,
+                transaction.unit
+            )
+            FROM InvTransaction transaction
+            JOIN InvHeader header ON header.id = transaction.invHeaderId AND header.companyId = transaction.companyId
+            LEFT JOIN LotMaster lot ON lot.id = transaction.lotId AND lot.companyId = transaction.companyId
+            WHERE transaction.companyId = :companyId
+              AND transaction.invHeaderId IN :headerIds
+            ORDER BY transaction.createDate DESC
+            """)
+    Stream<WmsPutAwaySourceLineDTO> findPutAwaySourceLinesByHeaderIds(
+            @Param("companyId") Long companyId,
+            @Param("headerIds") Set<Long> headerIds
+    );
+
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("SELECT trans FROM InvTransaction trans JOIN Item item ON item.id = trans.itemId" +
             "    WHERE trans.companyId = :companyId " +
             "       AND (item.code LIKE CONCAT('%', :keyword, '%') OR :keyword = '#') " +
@@ -480,10 +624,22 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("keyword") String keyword,
             @Param("status") Integer status,
             Pageable pageable);
+     */
+    @Query("SELECT trans FROM InvTransaction trans" +
+            "    WHERE trans.companyId = :companyId " +
+            "       AND (-1L IN :matchingItemIds OR trans.itemId IN :matchingItemIds) " +
+            "       AND (-1 = :status OR trans.status = :status) " +
+            "    ORDER BY trans.createDate DESC ")
+    Page<InvTransaction> findByCompanyId(
+            @Param("companyId") Long companyId,
+            @Param("matchingItemIds") Set<Long> matchingItemIds,
+            @Param("status") Integer status,
+            Pageable pageable);
 
     @Query("SELECT i FROM InvTransaction i WHERE i.companyId = :companyId and i.code in :codes")
     Stream<InvTransaction> getByCodes(@Param("companyId") Long companyId, @Param("codes") Set<String> codes);
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("""
                 SELECT
                     trans.id AS id,
@@ -535,7 +691,49 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("companyId") Long companyId,
             @Param("invHeaderId") Long invHeaderId
     );
+     */
+    @Query("""
+                SELECT
+                    trans.id AS id,
+                    trans.manufacturedAt AS manufacturedAt, trans.expiredAt AS expiredAt,
+                    trans.refId AS refId,
+                    trans.refCode AS refCode,
+                    trans.invHeaderId AS invHeaderId,
+                    trans.itemId AS itemId,
+                   trans.pricingMethod AS itemPricingMethod,
+                    trans.siteId AS siteId,
+                    trans.warehouseId AS warehouseId,
+                    trans.locationId AS locationId,
+                   trans.lotId AS lotId,
+                   lot.code AS lotCode,
+                   COALESCE(trans.useManualLot, false) AS useManualLot,
+                   trans.selectedLotCatalogId AS selectedLotCatalogId,
+                   selectedCatalog.code AS selectedLotCatalogCode,
+                    trans.locationPath AS locationPath,
+                    trans.locationType AS locationType,
+                    trans.quantity AS quantity,
+                    trans.totalAmount AS totalAmount,
+                    trans.unitCost AS unitCost,
+                    trans.unit AS unit,
+                    trans.itemPackagingId AS itemPackagingId,
+                    trans.packagingCode AS packagingCode,
+                    trans.packagingBarcode AS packagingBarcode,
+                    trans.packagingSelectionSource AS packagingSelectionSource,
+                    trans.description AS description
+                FROM InvTransaction trans
+                    LEFT JOIN LotMaster lot ON lot.id = trans.lotId
+                    LEFT JOIN LotCatalog selectedCatalog ON selectedCatalog.id = trans.selectedLotCatalogId
+                        AND selectedCatalog.companyId = trans.companyId
+                WHERE trans.companyId = :companyId
+                  AND trans.invHeaderId = :invHeaderId
+                ORDER BY trans.createDate DESC
+                """)
+    Stream<ItemTransactionResponse> getByInvHeader(
+            @Param("companyId") Long companyId,
+            @Param("invHeaderId") Long invHeaderId
+    );
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("""
                 SELECT
                     trans.id AS id,
@@ -591,7 +789,53 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("companyId") Long companyId,
             @Param("headerIds") Set<Long> headerIds
     );
+     */
+    @Query("""
+                SELECT
+                    trans.id AS id,
+                    trans.manufacturedAt AS manufacturedAt, trans.expiredAt AS expiredAt,
+                    trans.refId AS refId,
+                    trans.refCode AS refCode,
+                    trans.refHeaderCode AS refHeaderCode,
+                    trans.invHeaderId AS invHeaderId,
+                    trans.itemId AS itemId,
+                    trans.pricingMethod AS itemPricingMethod,
+                    trans.siteId AS siteId,
+                    trans.warehouseId AS warehouseId,
+                    trans.locationId AS locationId,
+                    trans.lotId AS lotId,
+                    lot.code AS lotCode,
+                    COALESCE(trans.useManualLot, false) AS useManualLot,
+                    trans.selectedLotCatalogId AS selectedLotCatalogId,
+                    selectedCatalog.code AS selectedLotCatalogCode,
+                    trans.locationPath AS locationPath,
+                    trans.quantity AS quantity,
+                    trans.totalAmount AS totalAmount,
+                    trans.unitCost AS unitCost,
+                    trans.unit AS unit,
+                    trans.itemPackagingId AS itemPackagingId,
+                    trans.packagingCode AS packagingCode,
+                    trans.packagingBarcode AS packagingBarcode,
+                    trans.packagingSelectionSource AS packagingSelectionSource,
+                    trans.coaId AS coaId,
+                    trans.sobId AS sobId,
+                    trans.debit AS debit,
+                    trans.credit AS credit,
+                    trans.description AS description
+                FROM InvTransaction trans
+                LEFT JOIN LotMaster lot ON lot.id = trans.lotId
+                LEFT JOIN LotCatalog selectedCatalog ON selectedCatalog.id = trans.selectedLotCatalogId
+                    AND selectedCatalog.companyId = trans.companyId
+                WHERE trans.companyId = :companyId
+                  AND trans.invHeaderId IN :headerIds
+                ORDER BY trans.createDate DESC
+                """)
+    Stream<ItemTransactionResponse> getByHeaders(
+            @Param("companyId") Long companyId,
+            @Param("headerIds") Set<Long> headerIds
+    );
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query(
             value = """
                         SELECT
@@ -680,7 +924,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                             ON location.company_id = trans.company_id
                            AND location.id = trans.location_id
 
-                        /*
+                        //
                          * Lấy đúng dòng tồn kho.
                          *
                          * Tồn cấp kho:
@@ -694,7 +938,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                          * Tồn theo vị trí:
                          * - trans.location_id <> trans.warehouse_id
                          * - iw.location_id = trans.location_id
-                         */
+                         //
                         LEFT JOIN LATERAL (
                             SELECT
                                 iw.id,
@@ -756,7 +1000,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                             ON selected_catalog.company_id = trans.company_id
                            AND selected_catalog.id = trans.selected_lot_catalog_id
 
-                        /*
+                        //
                          * Lấy danh sách đơn vị quy đổi và tồn khả dụng
                          * theo từng đơn vị.
                          *
@@ -768,7 +1012,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                          * Ví dụ:
                          * 1 THUNG = 24 CAI
                          * available THUNG = available CAI / 24
-                         */
+                         //
                         LEFT JOIN LATERAL (
                             SELECT
                                 jsonb_agg(
@@ -788,9 +1032,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                                 ) AS info_exchanges
 
                             FROM (
-                                /*
+                                //
                                  * Đơn vị cơ sở.
-                                 */
+                                 //
                                 SELECT
                                     i.unit::varchar AS unit,
                                     1::numeric AS rate,
@@ -798,9 +1042,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
                                 UNION ALL
 
-                                /*
+                                //
                                  * Các đơn vị quy đổi trực tiếp về đơn vị cơ sở.
-                                 */
+                                 //
                                 SELECT
                                     exchange_data.unit,
                                     exchange_data.rate,
@@ -894,7 +1138,158 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("status") Integer status,
             Pageable pageable
     );
+     */
+    @Query(
+            value = """
+                        SELECT
+                            trans.id AS id,
+                            trans.manufactured_at AS manufacturedAt, trans.expired_at AS expiredAt,
+                            trans.ref_id AS refId,
+                            trans.ref_code AS refCode,
+                            trans.ref_header_code AS refHeaderCode,
+                            trans.inv_header_id AS invHeaderId,
+                            trans.item_id AS itemId,
+                            trans.base_unit AS baseUnit,
+                            trans.pricing_method AS itemPricingMethod,
+                            trans.site_id AS siteId,
+                            trans.warehouse_id AS warehouseId,
+                            trans.location_id AS locationId,
+                            trans.location_path AS locationPath,
+                            trans.location_type AS locationType,
+                            trans.lot_id AS lotId,
+                            lm.code AS lotCode,
+                            COALESCE(trans.use_manual_lot, FALSE) AS useManualLot,
+                            trans.selected_lot_catalog_id AS selectedLotCatalogId,
+                            selected_catalog.code AS selectedLotCatalogCode,
+                            trans.coa_id AS coaId,
+                            trans.sob_id AS sobId,
+                            trans.debit AS debit,
+                            trans.credit AS credit,
+                            trans.quantity AS quantity,
+                            trans.total_amount AS totalAmount,
+                            trans.cost_variance_amount AS costVarianceAmount,
+                            trans.adjust_diff_amount AS adjustDiffAmount,
+                            trans.unit_cost AS unitCost,
+                            trans.unit AS unit,
+                            trans.item_packaging_id AS itemPackagingId,
+                            trans.packaging_code AS packagingCode,
+                            trans.packaging_barcode AS packagingBarcode,
+                            trans.packaging_selection_source AS packagingSelectionSource,
+                            trans.description AS description,
+                            trans.create_by AS createBy,
+                            trans.create_date AS createDate,
+                            trans.modified_date AS modifiedDate,
+                            trans.update_by AS updateBy,
+                            COALESCE(iwh.available, 0) AS available,
+                            jsonb_build_object(
+                                'id', lm.id,
+                                'quantity', lm.quantity,
+                                'available', COALESCE(lm.available, 0),
+                                'unitCost', lm.unit_cost
+                            )::text AS lotInfo
+                        FROM {h-schema}inv_transaction trans
+                        /*
+                         * Lấy đúng dòng tồn kho.
+                         *
+                         * Tồn cấp kho:
+                         * - trans.location_id IS NULL
+                         * - hoặc trans.location_id = trans.warehouse_id
+                         *
+                         * Dòng item_warehouse cấp kho:
+                         * - iw.location_id IS NULL
+                         * - hoặc iw.location_id = iw.warehouse_id
+                         *
+                         * Tồn theo vị trí:
+                         * - trans.location_id <> trans.warehouse_id
+                         * - iw.location_id = trans.location_id
+                         */
+                        LEFT JOIN LATERAL (
+                            SELECT
+                                iw.id,
+                                iw.available,
+                                iw.location_id
+                            FROM {h-schema}item_warehouse iw
+                            WHERE iw.company_id = trans.company_id
+                              AND iw.item_id = trans.item_id
+                              AND iw.site_id = trans.site_id
+                              AND iw.warehouse_id = trans.warehouse_id
+                              AND iw.status = 1
+                              AND (
+                                    (
+                                        (
+                                            trans.location_id IS NULL
+                                            OR trans.location_id = trans.warehouse_id
+                                        )
+                                        AND
+                                        (
+                                            iw.location_id IS NULL
+                                            OR iw.location_id = iw.warehouse_id
+                                        )
+                                    )
+                                    OR
+                                    (
+                                        trans.location_id IS NOT NULL
+                                        AND trans.location_id <> trans.warehouse_id
+                                        AND iw.location_id = trans.location_id
+                                    )
+                              )
+                            ORDER BY
+                                CASE
+                                    WHEN iw.location_id IS NOT DISTINCT FROM trans.location_id
+                                        THEN 0
+                                    WHEN iw.location_id = trans.warehouse_id
+                                        THEN 1
+                                    WHEN iw.location_id IS NULL
+                                        THEN 2
+                                    ELSE 3
+                                END,
+                                iw.modified_date DESC NULLS LAST,
+                                iw.id DESC
+                            LIMIT 1
+                        ) iwh ON TRUE
+                        LEFT JOIN {h-schema}lot_master lm
+                            ON lm.company_id = trans.company_id
+                           AND lm.id = trans.lot_id
+                        LEFT JOIN {h-schema}lot_catalog selected_catalog
+                            ON selected_catalog.company_id = trans.company_id
+                           AND selected_catalog.id = trans.selected_lot_catalog_id
+                        /*
+                         * Lấy danh sách đơn vị quy đổi và tồn khả dụng
+                         * theo từng đơn vị.
+                         *
+                         * Quy ước:
+                         * from_unit = đơn vị quy đổi
+                         * to_unit   = đơn vị cơ sở
+                         * rate      = số đơn vị cơ sở trong 1 from_unit
+                         *
+                         * Ví dụ:
+                         * 1 THUNG = 24 CAI
+                         * available THUNG = available CAI / 24
+                         */
+                        WHERE trans.company_id = :cid
+                          AND trans.inv_header_id = :invHeaderId
+                          AND trans.item_id IN (:matchingItemIds)
+                        ORDER BY trans.create_date DESC
+                        """,
 
+            countQuery = """
+                    SELECT COUNT(*)
+                    FROM {h-schema}inv_transaction trans
+                    WHERE trans.company_id = :cid
+                      AND trans.inv_header_id = :invHeaderId
+                      AND trans.item_id IN (:matchingItemIds)
+                    """,
+
+            nativeQuery = true
+    )
+    Page<ItemTransactionResponse> findByCompanyIdAndInvHeader(
+            @Param("cid") Long cid,
+            @Param("invHeaderId") Long invHeaderId,
+            @Param("matchingItemIds") Set<Long> matchingItemIds,
+            Pageable pageable
+    );
+
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query(
             value = """
                         SELECT
@@ -983,7 +1378,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                             ON location.company_id = trans.company_id
                            AND location.id = trans.location_id
 
-                        /*
+                        //
                          * Lấy đúng dòng tồn kho.
                          *
                          * Tồn cấp kho:
@@ -997,7 +1392,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                          * Tồn theo vị trí:
                          * - trans.location_id <> trans.warehouse_id
                          * - iw.location_id = trans.location_id
-                         */
+                         //
                         LEFT JOIN LATERAL (
                             SELECT
                                 iw.id,
@@ -1059,7 +1454,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                             ON selected_catalog.company_id = trans.company_id
                            AND selected_catalog.id = trans.selected_lot_catalog_id
 
-                        /*
+                        //
                          * Lấy danh sách đơn vị quy đổi và tồn khả dụng
                          * theo từng đơn vị.
                          *
@@ -1071,7 +1466,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                          * Ví dụ:
                          * 1 THUNG = 24 CAI
                          * available THUNG = available CAI / 24
-                         */
+                         //
                         LEFT JOIN LATERAL (
                             SELECT
                                 jsonb_agg(
@@ -1091,9 +1486,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                                 ) AS info_exchanges
 
                             FROM (
-                                /*
+                                //
                                  * Đơn vị cơ sở.
-                                 */
+                                 //
                                 SELECT
                                     i.unit::varchar AS unit,
                                     1::numeric AS rate,
@@ -1101,9 +1496,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
                                 UNION ALL
 
-                                /*
+                                //
                                  * Các đơn vị quy đổi trực tiếp về đơn vị cơ sở.
-                                 */
+                                 //
                                 SELECT
                                     exchange_data.unit,
                                     exchange_data.rate,
@@ -1163,6 +1558,146 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("keyword") String keyword,
             @Param("status") Integer status
     );
+     */
+    @Query(
+            value = """
+                        SELECT
+                            trans.id AS id,
+                            trans.manufactured_at AS manufacturedAt, trans.expired_at AS expiredAt,
+                            trans.ref_id AS refId,
+                            trans.ref_code AS refCode,
+                            trans.ref_header_code AS refHeaderCode,
+                            trans.inv_header_id AS invHeaderId,
+                            trans.item_id AS itemId,
+                            trans.base_unit AS baseUnit,
+                            trans.pricing_method AS itemPricingMethod,
+                            trans.site_id AS siteId,
+                            trans.warehouse_id AS warehouseId,
+                            trans.location_id AS locationId,
+                            trans.location_path AS locationPath,
+                            trans.location_type AS locationType,
+                            trans.lot_id AS lotId,
+                            lm.code AS lotCode,
+                            COALESCE(trans.use_manual_lot, FALSE) AS useManualLot,
+                            trans.selected_lot_catalog_id AS selectedLotCatalogId,
+                            selected_catalog.code AS selectedLotCatalogCode,
+                            trans.coa_id AS coaId,
+                            trans.sob_id AS sobId,
+                            trans.debit AS debit,
+                            trans.credit AS credit,
+                            trans.quantity AS quantity,
+                            trans.total_amount AS totalAmount,
+                            trans.cost_variance_amount AS costVarianceAmount,
+                            trans.adjust_diff_amount AS adjustDiffAmount,
+                            trans.unit_cost AS unitCost,
+                            trans.unit AS unit,
+                            trans.item_packaging_id AS itemPackagingId,
+                            trans.packaging_code AS packagingCode,
+                            trans.packaging_barcode AS packagingBarcode,
+                            trans.packaging_selection_source AS packagingSelectionSource,
+                            trans.description AS description,
+                            trans.create_by AS createBy,
+                            trans.create_date AS createDate,
+                            trans.modified_date AS modifiedDate,
+                            trans.update_by AS updateBy,
+                            COALESCE(iwh.available, 0) AS available,
+                            jsonb_build_object(
+                                'id', lm.id,
+                                'quantity', lm.quantity,
+                                'available', COALESCE(lm.available, 0),
+                                'unitCost', lm.unit_cost
+                            )::text AS lotInfo
+                        FROM {h-schema}inv_transaction trans
+                        /*
+                         * Lấy đúng dòng tồn kho.
+                         *
+                         * Tồn cấp kho:
+                         * - trans.location_id IS NULL
+                         * - hoặc trans.location_id = trans.warehouse_id
+                         *
+                         * Dòng item_warehouse cấp kho:
+                         * - iw.location_id IS NULL
+                         * - hoặc iw.location_id = iw.warehouse_id
+                         *
+                         * Tồn theo vị trí:
+                         * - trans.location_id <> trans.warehouse_id
+                         * - iw.location_id = trans.location_id
+                         */
+                        LEFT JOIN LATERAL (
+                            SELECT
+                                iw.id,
+                                iw.available,
+                                iw.location_id
+                            FROM {h-schema}item_warehouse iw
+                            WHERE iw.company_id = trans.company_id
+                              AND iw.item_id = trans.item_id
+                              AND iw.site_id = trans.site_id
+                              AND iw.warehouse_id = trans.warehouse_id
+                              AND iw.status = 1
+                              AND (
+                                    (
+                                        (
+                                            trans.location_id IS NULL
+                                            OR trans.location_id = trans.warehouse_id
+                                        )
+                                        AND
+                                        (
+                                            iw.location_id IS NULL
+                                            OR iw.location_id = iw.warehouse_id
+                                        )
+                                    )
+                                    OR
+                                    (
+                                        trans.location_id IS NOT NULL
+                                        AND trans.location_id <> trans.warehouse_id
+                                        AND iw.location_id = trans.location_id
+                                    )
+                              )
+                            ORDER BY
+                                CASE
+                                    WHEN iw.location_id IS NOT DISTINCT FROM trans.location_id
+                                        THEN 0
+                                    WHEN iw.location_id = trans.warehouse_id
+                                        THEN 1
+                                    WHEN iw.location_id IS NULL
+                                        THEN 2
+                                    ELSE 3
+                                END,
+                                iw.modified_date DESC NULLS LAST,
+                                iw.id DESC
+                            LIMIT 1
+                        ) iwh ON TRUE
+                        LEFT JOIN {h-schema}lot_master lm
+                            ON lm.company_id = trans.company_id
+                           AND lm.id = trans.lot_id
+                        LEFT JOIN {h-schema}lot_catalog selected_catalog
+                            ON selected_catalog.company_id = trans.company_id
+                           AND selected_catalog.id = trans.selected_lot_catalog_id
+                        /*
+                         * Lấy danh sách đơn vị quy đổi và tồn khả dụng
+                         * theo từng đơn vị.
+                         *
+                         * Quy ước:
+                         * from_unit = đơn vị quy đổi
+                         * to_unit   = đơn vị cơ sở
+                         * rate      = số đơn vị cơ sở trong 1 from_unit
+                         *
+                         * Ví dụ:
+                         * 1 THUNG = 24 CAI
+                         * available THUNG = available CAI / 24
+                         */
+                        WHERE trans.company_id = :cid
+                          AND trans.inv_header_id = :invHeaderId
+                          AND trans.item_id IN (:matchingItemIds)
+                        ORDER BY trans.create_date DESC
+                        """,
+            nativeQuery = true
+    )
+    Stream<ItemTransactionResponse> findByCompanyIdAndInvHeader(
+            @Param("cid") Long cid,
+            @Param("invHeaderId") Long invHeaderId,
+            @Param("matchingItemIds") Set<Long> matchingItemIds
+    );
 
     @Query(value = """
             SELECT
@@ -1194,6 +1729,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("refCodes") Set<String> refCodes
     );
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("SELECT trans FROM InvTransaction trans JOIN Item item ON item.id = trans.itemId" +
             "    WHERE trans.companyId = :companyId " +
             "       AND item.code = :itemCode " +
@@ -1207,7 +1743,22 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("status") Integer status,
             Pageable pageable
     );
+     */
+    @Query("SELECT trans FROM InvTransaction trans" +
+            "    WHERE trans.companyId = :companyId " +
+            "       AND trans.itemId IN :itemIds " +
+            "       AND (-1L IN :matchingItemIds OR trans.itemId IN :matchingItemIds) " +
+            "       AND (-1 = :status OR trans.status = :status) " +
+            "    ORDER BY trans.createDate DESC ")
+    Page<InvTransaction> findByCatalogItemIds(
+            @Param("companyId") Long companyId,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("matchingItemIds") Set<Long> matchingItemIds,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
 
+    /** Giai đoạn 2: projection cũ đọc danh mục Kho, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
@@ -1243,7 +1794,76 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("ids") Set<Long> ids,
             @Param("ignoreIds") Set<Long> ignoreIds
     );
+     */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
+                trans.id,
+                trans.code,
+                header.type,
+                trans.refId,
+                trans.refCode,
+                trans.refHeaderCode,
+                trans.prdOrdId,
+                trans.prdOrdCode,
+                trans.invHeaderId,
+                trans.lotId,
+                lot.code,
+                COALESCE(trans.useManualLot, false),
+                trans.selectedLotCatalogId,
+                trans.itemId,
+                trans.unitBase,
+                trans.pricingMethod,
+                header.transCode,
+                header.transType,
+                header.transaction,
+                header.transDate,
+                trans.siteId,
+                trans.warehouseId,
+                trans.credit,
+                trans.debit,
+                trans.coaId,
+                trans.sobId,
+                trans.locationId,
+                trans.locationPath,
+                trans.locationType,
+                trans.quantity,
+                trans.unit,
+                trans.itemPackagingId,
+                trans.packagingCode,
+                trans.packagingBarcode,
+                trans.packagingSelectionSource,
+                trans.standardCost,
+                trans.unitCost,
+                trans.totalAmount,
+                trans.state,
+                trans.description,
+                header.status,
+                trans.companyId,
+                trans.createDate,
+                trans.createBy,
+                trans.modifiedDate,
+                trans.updateBy,
+                trans.version,
+                trans.status,
+                trans.manufacturedAt,
+                trans.expiredAt,
+                trans.data
+            )
+            FROM InvTransaction trans
+                INNER JOIN InvHeader header ON header.id = trans.invHeaderId
+                LEFT JOIN LotMaster lot ON lot.id = trans.lotId
+            WHERE trans.companyId = :cid
+              AND trans.id IN :ids
+              AND (-1 IN (:ignoreIds) OR trans.id NOT IN (:ignoreIds))
+            ORDER BY trans.createDate DESC
+            """)
+    Stream<InvTransactionDTO> getInvTransactionDTOsBy(
+            @Param("cid") Long cid,
+            @Param("ids") Set<Long> ids,
+            @Param("ignoreIds") Set<Long> ignoreIds
+    );
 
+    /** Giai đoạn 2: projection cũ đọc danh mục Kho, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
@@ -1277,11 +1897,78 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("cid") Long cid,
             @Param("invHeaderIds") Set<Long> invHeaderIds
     );
+     */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
+                trans.id,
+                trans.code,
+                header.type,
+                trans.refId,
+                trans.refCode,
+                trans.refHeaderCode,
+                trans.prdOrdId,
+                trans.prdOrdCode,
+                trans.invHeaderId,
+                trans.lotId,
+                lot.code,
+                COALESCE(trans.useManualLot, false),
+                trans.selectedLotCatalogId,
+                trans.itemId,
+                trans.unitBase,
+                trans.pricingMethod,
+                header.transCode,
+                header.transType,
+                header.transaction,
+                header.transDate,
+                trans.siteId,
+                trans.warehouseId,
+                trans.credit,
+                trans.debit,
+                trans.coaId,
+                trans.sobId,
+                trans.locationId,
+                trans.locationPath,
+                trans.locationType,
+                trans.quantity,
+                trans.unit,
+                trans.itemPackagingId,
+                trans.packagingCode,
+                trans.packagingBarcode,
+                trans.packagingSelectionSource,
+                trans.standardCost,
+                trans.unitCost,
+                trans.totalAmount,
+                trans.state,
+                trans.description,
+                header.status,
+                trans.companyId,
+                trans.createDate,
+                trans.createBy,
+                trans.modifiedDate,
+                trans.updateBy,
+                trans.version,
+                trans.status,
+                trans.manufacturedAt,
+                trans.expiredAt,
+                trans.data
+            )
+            FROM InvTransaction trans
+            INNER JOIN InvHeader header ON header.id = trans.invHeaderId
+            LEFT JOIN LotMaster lot ON lot.id = trans.lotId
+            WHERE trans.companyId = :cid
+              AND (trans.invHeaderId IN :invHeaderIds)
+            ORDER BY trans.createDate DESC
+            """)
+    Stream<InvTransactionDTO> findByHeaderIds(
+            @Param("cid") Long cid,
+            @Param("invHeaderIds") Set<Long> invHeaderIds
+    );
 
     /**
      * Dòng giao dịch của phiếu xuất kho theo khoảng ngày chứng từ và danh sách item.
      * Loại bỏ chính chứng từ hủy (refType = DOCUMENT-CANCEL); -1 trong itemIds/statuses = không lọc.
      */
+    /** Giai đoạn 2: projection cũ đọc danh mục Kho, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
@@ -1324,7 +2011,83 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("itemIds") Set<Long> itemIds,
             @Param("statuses") Set<Integer> statuses
     );
+     */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
+                trans.id,
+                trans.code,
+                header.type,
+                trans.refId,
+                trans.refCode,
+                trans.refHeaderCode,
+                trans.prdOrdId,
+                trans.prdOrdCode,
+                trans.invHeaderId,
+                trans.lotId,
+                lot.code,
+                COALESCE(trans.useManualLot, false),
+                trans.selectedLotCatalogId,
+                trans.itemId,
+                trans.unitBase,
+                trans.pricingMethod,
+                header.transCode,
+                header.transType,
+                header.transaction,
+                header.transDate,
+                trans.siteId,
+                trans.warehouseId,
+                trans.credit,
+                trans.debit,
+                trans.coaId,
+                trans.sobId,
+                trans.locationId,
+                trans.locationPath,
+                trans.locationType,
+                trans.quantity,
+                trans.unit,
+                trans.itemPackagingId,
+                trans.packagingCode,
+                trans.packagingBarcode,
+                trans.packagingSelectionSource,
+                trans.standardCost,
+                trans.unitCost,
+                trans.totalAmount,
+                trans.state,
+                trans.description,
+                header.status,
+                trans.companyId,
+                trans.createDate,
+                trans.createBy,
+                trans.modifiedDate,
+                trans.updateBy,
+                trans.version,
+                trans.status,
+                trans.manufacturedAt,
+                trans.expiredAt,
+                trans.data
+            )
+            FROM InvTransaction trans
+            INNER JOIN InvHeader header ON header.id = trans.invHeaderId AND header.companyId = trans.companyId
+            LEFT JOIN LotMaster lot ON lot.id = trans.lotId
+            WHERE trans.companyId = :cid
+              AND header.transaction = :transaction
+              AND header.documentDate >= :fromDate
+              AND header.documentDate <= :toDate
+              AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL')
+              AND (-1L IN :itemIds OR trans.itemId IN :itemIds)
+              AND (-1 IN :statuses OR header.status IN :statuses)
+            ORDER BY header.documentDate ASC, header.code ASC, trans.createDate ASC, trans.id ASC
+            """)
+    Stream<InvTransactionDTO> findGoodsIssueTransactions(
+            @Param("cid") Long cid,
+            @Param("transaction") String transaction,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("statuses") Set<Integer> statuses
+    );
 
+    /** Giai đoạn 2: projection cũ đọc danh mục Kho, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
@@ -1379,7 +2142,79 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("cid") Long cid,
             @Param("invHeaderIds") Set<Long> invHeaderIds,
             @Param("transactionType") String transactionType);
+     */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
+                trans.id,
+                trans.code,
+                header.type,
+                trans.refId,
+                trans.refCode,
+                trans.refHeaderCode,
+                trans.invHeaderId,
+                trans.lotId,
+                lot.code,
+                COALESCE(trans.useManualLot, false),
+                trans.selectedLotCatalogId,
+                trans.itemId,
+                trans.unitBase,
+                trans.pricingMethod,
+                header.transCode,
+                header.transType,
+                header.transaction,
+                header.transDate,
+                trans.siteId,
+                trans.warehouseId,
+                trans.credit,
+                trans.debit,
+                trans.coaId,
+                trans.sobId,
+                trans.locationId,
+                trans.toSiteId,
+                trans.toWarehouseId,
+                trans.toLocationId,
+                trans.locationPath,
+                trans.locationType,
+                trans.quantity,
+                trans.unit,
+                trans.itemPackagingId,
+                trans.packagingCode,
+                trans.packagingBarcode,
+                trans.packagingSelectionSource,
+                trans.standardCost,
+                trans.unitCost,
+                trans.totalAmount,
+                trans.state,
+                trans.description,
+                header.status,
+                trans.companyId,
+                trans.createDate,
+                trans.createBy,
+                trans.modifiedDate,
+                trans.updateBy,
+                trans.version,
+                trans.status,
+                trans.manufacturedAt,
+                trans.expiredAt,
+                trans.data
+            )
+            FROM InvTransaction trans
+            INNER JOIN InvHeader header
+                ON header.id = trans.invHeaderId
+               AND header.companyId = trans.companyId
+            LEFT JOIN LotMaster lot
+                ON lot.id = trans.lotId AND lot.companyId = trans.companyId
+            WHERE trans.companyId = :cid
+              AND trans.invHeaderId IN :invHeaderIds
+              AND UPPER(header.transaction) = UPPER(:transactionType)
+            ORDER BY trans.createDate ASC, trans.id ASC
+            """)
+    Stream<InvTransactionDTO> findTransferByHeaderIds(
+            @Param("cid") Long cid,
+            @Param("invHeaderIds") Set<Long> invHeaderIds,
+            @Param("transactionType") String transactionType);
 
+    /** Giai đoạn 2: projection cũ đọc danh mục Kho, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
@@ -1415,7 +2250,73 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("cid") Long cid,
             @Param("invHeaderId") Long invHeaderId,
             @Param("stock") Boolean stock);
+     */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
+                trans.id,
+                trans.code,
+                header.type,
+                trans.refId,
+                trans.refCode,
+                trans.refHeaderCode,
+                trans.prdOrdId,
+                trans.prdOrdCode,
+                trans.invHeaderId,
+                trans.lotId,
+                lot.code,
+                COALESCE(trans.useManualLot, false),
+                trans.selectedLotCatalogId,
+                trans.itemId,
+                trans.unitBase,
+                trans.pricingMethod,
+                header.transCode,
+                header.transType,
+                header.transaction,
+                header.transDate,
+                trans.siteId,
+                trans.warehouseId,
+                trans.credit,
+                trans.debit,
+                trans.coaId,
+                trans.sobId,
+                trans.locationId,
+                trans.locationPath,
+                trans.locationType,
+                trans.quantity,
+                trans.unit,
+                trans.itemPackagingId,
+                trans.packagingCode,
+                trans.packagingBarcode,
+                trans.packagingSelectionSource,
+                trans.standardCost,
+                trans.unitCost,
+                trans.totalAmount,
+                trans.state,
+                trans.description,
+                header.status,
+                trans.companyId,
+                trans.createDate,
+                trans.createBy,
+                trans.modifiedDate,
+                trans.updateBy,
+                trans.version,
+                trans.status,
+                trans.manufacturedAt,
+                trans.expiredAt,
+                trans.data
+            )
+            FROM InvTransaction trans
+                INNER JOIN InvHeader header ON header.id = trans.invHeaderId
+                LEFT JOIN LotMaster lot ON lot.id = trans.lotId
+            WHERE trans.companyId = :cid
+              AND trans.invHeaderId = :invHeaderId
+            ORDER BY trans.createDate DESC
+            """)
+    Stream<InvTransactionDTO> findStockCandidatesByHeaderId(
+            @Param("cid") Long cid,
+            @Param("invHeaderId") Long invHeaderId);
 
+    /** Giai đoạn 2: projection cũ đọc danh mục Kho, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
@@ -1451,7 +2352,76 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("refCodes") Set<String> refCodes,
             @Param("status") Integer status
     );
+     */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
+                trans.id,
+                trans.code,
+                header.type,
+                trans.refId,
+                trans.refCode,
+                trans.refHeaderCode,
+                trans.prdOrdId,
+                trans.prdOrdCode,
+                trans.invHeaderId,
+                trans.lotId,
+                lot.code,
+                COALESCE(trans.useManualLot, false),
+                trans.selectedLotCatalogId,
+                trans.itemId,
+                trans.unitBase,
+                trans.pricingMethod,
+                header.transCode,
+                header.transType,
+                header.transaction,
+                header.transDate,
+                trans.siteId,
+                trans.warehouseId,
+                trans.credit,
+                trans.debit,
+                trans.coaId,
+                trans.sobId,
+                trans.locationId,
+                trans.locationPath,
+                trans.locationType,
+                trans.quantity,
+                trans.unit,
+                trans.itemPackagingId,
+                trans.packagingCode,
+                trans.packagingBarcode,
+                trans.packagingSelectionSource,
+                trans.standardCost,
+                trans.unitCost,
+                trans.totalAmount,
+                trans.state,
+                trans.description,
+                header.status,
+                trans.companyId,
+                trans.createDate,
+                trans.createBy,
+                trans.modifiedDate,
+                trans.updateBy,
+                trans.version,
+                trans.status,
+                trans.manufacturedAt,
+                trans.expiredAt,
+                trans.data
+            )
+            FROM InvTransaction trans
+                INNER JOIN InvHeader header ON header.id = trans.invHeaderId
+                LEFT JOIN LotMaster lot ON lot.id = trans.lotId
+            WHERE trans.companyId = :cid
+              AND (trans.refCode IN :refCodes)
+              AND header.status = :status
+            ORDER BY trans.createDate DESC
+            """)
+    Stream<InvTransactionDTO> getListByRefCode(
+            @Param("cid") Long cid,
+            @Param("refCodes") Set<String> refCodes,
+            @Param("status") Integer status
+    );
 
+    /** Giai đoạn 2: query danh mục cũ; hàm không còn caller chỉ giữ để đối chiếu.
     @Query(value = """
                 SELECT
                     item.code               AS sourceItemCode,
@@ -1481,6 +2451,35 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             Long cid,
             Set<String> codes
     );
+     */
+
+    @Query(value = """
+            SELECT
+                   line.ref_header_code AS sourceCode,
+                   line.ref_id AS sourceTransId,
+                   'GR' AS sourceType,
+                   header.code AS targetCode,
+                   line.id AS targetTransId,
+                   'INV-GR' AS targetType,
+                   line.item_id AS targetItemId,
+                   line.unit AS unit,
+                   line.quantity AS quantity
+            FROM {h-schema}inv_header header
+            JOIN {h-schema}inv_transaction line
+              ON line.inv_header_id = header.id
+             AND line.company_id = header.company_id
+            WHERE header.company_id = :cid
+              AND header.code IN (:codes)
+              AND header.application = 'scm-po-service'
+              AND line.status <> 0
+              AND line.ref_id IS NOT NULL
+              AND line.ref_header_code IS NOT NULL
+            """, nativeQuery = true)
+    Stream<RefUsageProjection> getInfoCancelDocumentByRefUsageGRPO(
+            @Param("cid") Long cid,
+            @Param("codes") Set<String> codes
+    );
+
 
     /**
      * Lấy inbound/outbound SL+GT từ inv_transaction cho báo cáo xuất nhập tồn theo site.
@@ -1702,6 +2701,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     );
     // itemIds luôn có giá trị (itemCodes bắt buộc trong stock card) — không cần itemIdsEmpty
 
+    /**
     @Query("""
                 SELECT new com.xdp.inv.dto.PeriodicCostTransaction(
                     trans.id,
@@ -1751,8 +2751,49 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("pricingMethod") String pricingMethod
 
     );
+    */
+
+    @Query("""
+                SELECT new com.xdp.inv.dto.PeriodicCostTransaction(
+                    trans.id,
+                    trans.warehouseId,
+                    lot.code,
+                    lot.id,
+                    trans.description,
+                    trans.itemId,
+                    trans.siteId,
+                    trans.unit,
+                    trans.quantity,
+                    trans.totalAmount,
+                    header.transDate,
+                    header.transaction
+                )
+                FROM InvTransaction trans
+                JOIN InvHeader header ON header.id = trans.invHeaderId AND header.companyId = trans.companyId
+                LEFT JOIN LotMaster lot ON lot.id = trans.lotId AND lot.companyId = trans.companyId
+                WHERE header.companyId = :companyId
+                  AND header.status = 1
+                  AND header.transDate >= :fromDate
+                  AND header.transDate < :toDate
+                  AND header.transaction IN :types
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM InvHeader cancelHeader
+                      WHERE cancelHeader.companyId = header.companyId
+                        AND cancelHeader.refType = 'DOCUMENT-CANCEL'
+                        AND cancelHeader.refCode = header.code
+                       )
+                ORDER BY header.transDate ASC
+                """)
+    List<PeriodicCostTransaction> findAllByTypesAndDateRange(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("types") Set<String> types
+    );
 
 
+    /**
     @Query("""
             SELECT t.id AS id, t.invHeaderId AS headerId, h.code AS headerCode,
                    t.itemId AS itemId, item.code AS itemCode, item.name AS itemName,
@@ -1779,7 +2820,35 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("companyId") Long companyId,
             @Param("headerIds") Collection<Long> headerIds
     );
+    */
 
+    @Query("""
+            SELECT t.id AS id, t.invHeaderId AS headerId, h.code AS headerCode,
+                   t.itemId AS itemId,
+                   t.unit AS unit, t.quantity AS quantity, t.unitCost AS unitCost,
+                   t.totalAmount AS totalAmount, t.warehouseId AS warehouseId, t.siteId AS siteId,
+                   t.refCode AS refCode, t.refHeaderCode AS refHeaderCode, t.description AS description,
+                   COALESCE((
+                       SELECT SUM(u.quantity)
+                       FROM RefUsage u
+                       WHERE u.companyId = :companyId
+                         AND u.sourceLineId = t.id
+                         AND u.targetType = 'INVOICE_AP'
+                         AND u.state <> 'CANCELLED'
+                   ), 0) AS invoiceUsedQuantity
+            FROM InvTransaction t
+            JOIN InvHeader h ON h.id = t.invHeaderId AND h.companyId = t.companyId
+            WHERE t.companyId = :companyId
+              AND t.invHeaderId IN :headerIds
+              AND (t.status IS NULL OR t.status = 1)
+            ORDER BY t.invHeaderId ASC, t.id ASC
+            """)
+    List<InvReceiptDetailProjection> findReceiptDetailsForInvoice(
+            @Param("companyId") Long companyId,
+            @Param("headerIds") Collection<Long> headerIds
+    );
+
+    /** Query cũ lấy metadata Item từ Kho, giữ đối chiếu khi chuyển sang MD.
     @Query("""
             SELECT t.id AS id, t.invHeaderId AS headerId, h.code AS headerCode,
                    t.itemId AS itemId, item.code AS itemCode, item.name AS itemName,
@@ -1797,6 +2866,33 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             FROM InvTransaction t
             JOIN InvHeader h ON h.id = t.invHeaderId AND h.companyId = t.companyId
             LEFT JOIN Item item ON item.id = t.itemId AND item.companyId = t.companyId
+            WHERE t.companyId = :companyId
+              AND t.invHeaderId IN :headerIds
+              AND (t.status IS NULL OR t.status = 1)
+            ORDER BY t.invHeaderId ASC, t.id ASC
+            """)
+    List<InvReceiptDetailProjection> findIssueDetailsForInvoice(
+            @Param("companyId") Long companyId,
+            @Param("headerIds") Collection<Long> headerIds
+    );
+    */
+
+    @Query("""
+            SELECT t.id AS id, t.invHeaderId AS headerId, h.code AS headerCode,
+                   t.itemId AS itemId,
+                   t.unit AS unit, t.quantity AS quantity, t.unitCost AS unitCost,
+                   t.totalAmount AS totalAmount, t.warehouseId AS warehouseId, t.siteId AS siteId,
+                   t.refCode AS refCode, t.refHeaderCode AS refHeaderCode, t.description AS description,
+                   COALESCE((
+                       SELECT SUM(u.quantity)
+                       FROM RefUsage u
+                       WHERE u.companyId = :companyId
+                         AND u.sourceLineId = t.id
+                         AND u.targetType = 'INVOICE_AR'
+                         AND u.state <> 'CANCELLED'
+                   ), 0) AS invoiceUsedQuantity
+            FROM InvTransaction t
+            JOIN InvHeader h ON h.id = t.invHeaderId AND h.companyId = t.companyId
             WHERE t.companyId = :companyId
               AND t.invHeaderId IN :headerIds
               AND (t.status IS NULL OR t.status = 1)
@@ -1885,6 +2981,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     );
 
     /** Chi tiết nội bộ của snapshot chưa INSERT header; không dùng cho API đọc chứng từ. */
+    /** Giai đoạn 2: projection cũ đọc danh mục Kho, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
@@ -1920,4 +3017,77 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("cid") Long companyId,
             @Param("headerIds") Set<Long> headerIds,
             @Param("stock") Boolean stock);
+     */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
+                trans.id,
+                trans.code,
+                header.type,
+                trans.refId,
+                trans.refCode,
+                trans.refHeaderCode,
+                trans.prdOrdId,
+                trans.prdOrdCode,
+                trans.invHeaderId,
+                trans.lotId,
+                lot.code,
+                COALESCE(trans.useManualLot, false),
+                trans.selectedLotCatalogId,
+                trans.itemId,
+                trans.unitBase,
+                trans.pricingMethod,
+                header.transCode,
+                header.transType,
+                header.transaction,
+                header.transDate,
+                trans.siteId,
+                trans.warehouseId,
+                trans.credit,
+                trans.debit,
+                trans.coaId,
+                trans.sobId,
+                trans.locationId,
+                trans.locationPath,
+                trans.locationType,
+                trans.quantity,
+                trans.unit,
+                trans.itemPackagingId,
+                trans.packagingCode,
+                trans.packagingBarcode,
+                trans.packagingSelectionSource,
+                trans.standardCost,
+                trans.unitCost,
+                trans.totalAmount,
+                trans.state,
+                trans.description,
+                header.status,
+                trans.companyId,
+                trans.createDate,
+                trans.createBy,
+                trans.modifiedDate,
+                trans.updateBy,
+                trans.version,
+                trans.status,
+                trans.manufacturedAt,
+                trans.expiredAt,
+                trans.data
+            )
+            FROM InvTransaction trans
+                LEFT JOIN InvHeader header ON header.id = trans.invHeaderId AND header.companyId = trans.companyId
+                LEFT JOIN LotMaster lot ON lot.id = trans.lotId
+            WHERE trans.companyId = :cid
+              AND trans.invHeaderId IN :headerIds
+            ORDER BY trans.createDate DESC
+            """)
+    Stream<InvTransactionDTO> findWithUnwrittenHeaders(
+            @Param("cid") Long companyId,
+            @Param("headerIds") Set<Long> headerIds);
+
+    @Query("""
+            SELECT DISTINCT transaction.itemId
+            FROM InvTransaction transaction
+            WHERE transaction.companyId = :companyId
+              AND transaction.invHeaderId = :headerId
+            """)
+    Set<Long> findItemIdsByHeader(@Param("companyId") Long companyId, @Param("headerId") Long headerId);
 }

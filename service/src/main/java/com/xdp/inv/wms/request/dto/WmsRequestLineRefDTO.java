@@ -1,11 +1,11 @@
 package com.xdp.inv.wms.request.dto;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.dto.projection.WmsRequestLineRefProjection;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -20,7 +20,7 @@ import java.util.List;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
 
-    /** Tạo DTO trực tiếp từ projection đã join đầy đủ mã master-data. */
+    /** Tạo DTO từ projection nghiệp vụ; mã/tên được bổ sung theo batch MD trước khi trả API. */
     public static WmsRequestLineRefDTO fromProjection(
             WmsRequestLineRefProjection source,
             double availableQuantity

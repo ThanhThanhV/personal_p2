@@ -1,13 +1,12 @@
 package com.xdp.inv.wms.operation.service.outbound;
 
-import com.xdp.inv.model.Item;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.ItemLocationRepo;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.wms.operation.model.PickingStockSource;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
@@ -48,8 +47,7 @@ public class WmsPickingStockService {
 
     private final ItemLocationRepo itemLocationRepo;
     private final LotMasterRepo lotMasterRepo;
-    private final WarehouseLocationRepo locationRepo;
-    private final ItemRepo itemRepo;
+    private final MdInventoryCatalog mdCatalog;
     private final WmsTaskLineRepo taskLineRepo;
     private final WmsPickingExecutionRepo executionRepo;
 
@@ -93,11 +91,7 @@ public class WmsPickingStockService {
                     .collect(Collectors.toMap(LotMaster::getId, Function.identity()));
         }
 
-        Map<Long, Item> itemById;
-        try (Stream<Item> stream = itemRepo.streamAllByCompanyIdAndIdIn(
-                context.getCompanyId(), items)) {
-            itemById = stream.collect(Collectors.toMap(Item::getId, Function.identity()));
-        }
+        Map<Long, ItemDTO> itemById = mdCatalog.itemsByIds(context, items);
 
         // Nap ca vi tri vat ly va vi tri cua bucket chinh thuc; hai vi tri co the khac nhau sau Put-away.
         Set<Long> locationIds = physical.stream()
@@ -109,12 +103,7 @@ public class WmsPickingStockService {
                 .filter(Objects::nonNull)
                 .forEach(locationIds::add);
 
-        Map<Long, WarehouseLocation> locations;
-        try (Stream<WarehouseLocation> stream = locationIds.isEmpty()
-                ? Stream.empty()
-                : locationRepo.findByCompanyIdAndIdIn(context.getCompanyId(), locationIds)) {
-            locations = stream.collect(Collectors.toMap(WarehouseLocation::getId, Function.identity()));
-        }
+        Map<Long, WarehouseLocationDTO> locations = mdCatalog.locationsByIds(context, locationIds);
 
         // Gom cac row cung lo/vi tri thanh mot nguon, giu rieng luong da duoc dai dien o vi tri.
         Map<Key, Candidate> candidates = new LinkedHashMap<>();
@@ -128,7 +117,7 @@ public class WmsPickingStockService {
             // Ton da nam o vi tri van duoc tinh la da dai dien, ke ca khi available bang 0.
             represented.merge(lot.getId(), safe(stock.getOnHand()), BigDecimal::add);
 
-            WarehouseLocation location = locations.get(stock.getLocationId());
+            WarehouseLocationDTO location = locations.get(stock.getLocationId());
             if (!validLocation(location, stock.getWarehouseId()) || safe(stock.getAvailable()).signum() <= 0) {
                 continue;
             }
@@ -150,7 +139,7 @@ public class WmsPickingStockService {
         for (LotMaster lot : lots.values()) {
             BigDecimal unlocated = safe(lot.getAvailable())
                     .subtract(represented.getOrDefault(lot.getId(), BigDecimal.ZERO));
-            WarehouseLocation location = locations.get(lot.getLocationId());
+            WarehouseLocationDTO location = locations.get(lot.getLocationId());
             if (unlocated.signum() <= 0
                     || !validLocation(location, lot.getWarehouseId())) {
                 continue;
@@ -212,7 +201,7 @@ public class WmsPickingStockService {
 
         // Chon lo theo phuong phap xuat cua Item; cung lo thi uu tien ITEM_LOCATION truoc OFFICIAL_STOCK.
         snapshot.candidates.sort((a, b) -> {
-            Item item = itemById.get(a.lot().getItemId());
+            ItemDTO item = itemById.get(a.lot().getItemId());
             int itemOrder = a.lot().getItemId().compareTo(b.lot().getItemId());
             if (itemOrder != 0) {
                 return itemOrder;
@@ -420,7 +409,7 @@ public class WmsPickingStockService {
                 && LotService.isNotExpired(lot.getExpiredDate(), at);
     }
 
-    private static boolean validLocation(WarehouseLocation location, Long warehouse) {
+    private static boolean validLocation(WarehouseLocationDTO location, Long warehouse) {
         return location != null
                 && Objects.equals(location.getStatus(), ApplicationConstants.STATUS_ACTIVE)
                 && location.getCode() != null
@@ -460,7 +449,7 @@ public class WmsPickingStockService {
     public record Candidate(
             Key key,
             LotMaster lot,
-            WarehouseLocation location,
+            WarehouseLocationDTO location,
             String locationLotCode,
             BigDecimal onHand,
             BigDecimal available

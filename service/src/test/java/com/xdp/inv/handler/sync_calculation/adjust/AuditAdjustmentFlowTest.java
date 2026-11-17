@@ -1,5 +1,9 @@
 package com.xdp.inv.handler.sync_calculation.adjust;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+
+import com.xdp.inv.integration.MdItemExchangeService;
+
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.xdp.inv.dto.request.InvRequest;
@@ -9,7 +13,6 @@ import com.xdp.inv.service.*;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.inv.service.ItemService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -205,7 +208,7 @@ class AuditAdjustmentFlowTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void thieuTaiKhoanPhaiBaoLoiKhongTaoHachToan(boolean showError) {
-        InvAccountingService accounting = new InvAccountingService(null, null, mock(AccountUsageValidator.class));
+        InvAccountingService accounting = new InvAccountingService(null, null, null, mock(AccountUsageValidator.class));
         com.xdp.inv.dto.response.RefTransactionResponse refs = new com.xdp.inv.dto.response.RefTransactionResponse();
         Map<Long, List<InfoMessageDTO>> errors = new HashMap<>();
         InvTransactionDTO row = InvTransactionDTO.builder().id(1L).checkId(1L).build();
@@ -301,13 +304,13 @@ class AuditAdjustmentFlowTest {
             LotService lots = mock(LotService.class);
             ItemWarehouseService warehouses = mock(ItemWarehouseService.class);
             ItemSiteService sites = mock(ItemSiteService.class);
-            ItemExchangeService exchange = mock(ItemExchangeService.class);
-            ReflectionTestUtils.setField(handler, "itemService", mock(ItemService.class));
+            MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
+            ReflectionTestUtils.setField(handler, "mdCatalog", mock(MdInventoryCatalog.class));
             ReflectionTestUtils.setField(handler, "configService", config);
             ReflectionTestUtils.setField(handler, "lotService", lots);
             ReflectionTestUtils.setField(handler, "itemWarehouseService", warehouses);
             ReflectionTestUtils.setField(handler, "itemSiteService", sites);
-            ReflectionTestUtils.setField(handler, "itemExchangeService", exchange);
+            ReflectionTestUtils.setField(handler, "mdItemExchangeService", mdItemExchangeService);
             when(lots.getLotMasterDTOByIds(eq(context), anySet())).thenReturn(lotMap);
             when(warehouses.getItemWarehouseDTOByIdsMap(eq(context), anySet(), anySet(), anySet(), anySet()))
                     .thenReturn(warehouseMap);

@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.SoldQuantityLineDTO;
 import com.xdp.scm_inv.sdk.dto.search.SoldQuantitySearch;
@@ -20,9 +21,13 @@ import java.util.List;
 public class SoldQuantityQueryService {
 
     private final InvHeaderRepo invHeaderRepo;
+    private final MdInventoryCatalog mdCatalog;
 
     @Transactional(readOnly = true)
     public List<SoldQuantityLineDTO> search(RequestContext context, SoldQuantitySearch search) {
-        return invHeaderRepo.findSoldQuantities(context.getCompanyId(), search.getFromDate(), search.getToDate());
+        List<SoldQuantityLineDTO> lines = invHeaderRepo.findSoldQuantities(
+                context.getCompanyId(), search.getFromDate(), search.getToDate());
+        mdCatalog.enrichCatalogRows(context, lines);
+        return lines;
     }
 }

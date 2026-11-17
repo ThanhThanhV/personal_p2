@@ -1,6 +1,7 @@
 package com.xdp.inv.wms.service;
 
 import com.xdp.inv.model.Config;
+import com.xdp.inv.repository.WmsTransactionRefConfigRepo;
 import com.xdp.inv.repository.ConfigRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -42,7 +43,7 @@ class WmsConfigServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new WmsConfigService(configRepo, redissonClient);
+        service = new WmsConfigService(configRepo, mock(WmsTransactionRefConfigRepo.class), redissonClient);
         context = RequestContext.of(1L, "tester");
     }
 

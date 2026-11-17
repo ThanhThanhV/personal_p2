@@ -1,16 +1,19 @@
 package com.xdp.inv.report.stock_card.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+
 import com.xdp.inv.dto.request.ItemInfo;
-import com.xdp.inv.model.Item;
-import com.xdp.inv.model.Site;
 import com.xdp.inv.model.WarehouseMonthlySummary;
 import com.xdp.inv.report.stock_card.dto.StockCardRequest;
 import com.xdp.inv.report.stock_card.dto.StockCardResponse;
 import com.xdp.inv.report.stock_card.dto.StockCardRow;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
-import com.xdp.inv.repository.SiteRepo;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -39,6 +42,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class StockCardService {
 
+    private final MdInventoryCatalog mdCatalog;
+
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final BigDecimal ZERO = BigDecimal.ZERO;
     private static final String OPENING = "OPENING";
@@ -46,8 +51,7 @@ public class StockCardService {
     private final WarehouseMonthlySummaryRepo monthlySummaryRepo;
     private final InvTransactionRepo invTransactionRepo;
     private final LotTransactionRepo lotTransactionRepo;
-    private final ItemRepo itemRepo;
-    private final SiteRepo siteRepo;
+
 
     record SiteKey(
             Long itemId,
@@ -74,27 +78,27 @@ public class StockCardService {
         Instant toInstant = request.getToDate();
 
         // Resolve filter — itemCodes bắt buộc; siteCodes rỗng → siteIdsEmpty=true → query không filter site
-        List<Site> allSites = siteRepo.findByCompanyId(companyId);
+        List<SiteDTO> allSites = mdCatalog.allSites(RequestContext.of(companyId, "system"));
 
         List<Long> siteIds = new ArrayList<>();
         if (request.getSiteCodes() != null && !request.getSiteCodes().isEmpty()) {
             allSites.stream()
                     .filter(s -> request.getSiteCodes().contains(s.getCode()))
-                    .map(Site::getId)
+                    .map(SiteDTO::getId)
                     .forEach(siteIds::add);
         }
 
-        List<Item> neededItems =
-                itemRepo.findByCompanyIdAndCodeIn(companyId, new HashSet<>(request.getItemCodes()));
+        List<ItemDTO> neededItems =
+                mdCatalog.itemsByCodes(RequestContext.of(companyId, "system"), new HashSet<>(request.getItemCodes())).values().stream().toList();
         if (neededItems.isEmpty()) return Collections.emptyList();
 
-        List<Long> itemIds = neededItems.stream().map(Item::getId).collect(Collectors.toList());
+        List<Long> itemIds = neededItems.stream().map(ItemDTO::getId).collect(Collectors.toList());
 
         Map<Long, ItemInfo> itemInfoMap =
                 neededItems.stream()
                         .collect(
                                 Collectors.toMap(
-                                        Item::getId,
+                                        ItemDTO::getId,
                                         item ->
                                                 new ItemInfo(
                                                         item.getCode(),
@@ -231,10 +235,10 @@ public class StockCardService {
 
         Map<Long, String> siteCodeMap =
                 allSites.stream()
-                        .collect(Collectors.toMap(Site::getId, Site::getCode, (a, b) -> a));
+                        .collect(Collectors.toMap(SiteDTO::getId, SiteDTO::getCode, (a, b) -> a));
         Map<Long, String> siteNameMap =
                 allSites.stream()
-                        .collect(Collectors.toMap(Site::getId, Site::getName, (a, b) -> a));
+                        .collect(Collectors.toMap(SiteDTO::getId, SiteDTO::getName, (a, b) -> a));
 
         List<StockCardResponse> result = new ArrayList<>();
 

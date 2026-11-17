@@ -58,8 +58,12 @@ public class ProductionCostRepository {
     public List<HeaderMatch> resolveHeaders(
             RequestContext context, List<ProductionCostUpdateRequest> requests) {
         List<Selector> selectors = IntStream.range(0, requests.size())
-                .mapToObj(index -> new Selector(index, text(requests.get(index).getInvHeaderCode()),
-                        requests.get(index).getProductionOrderId(), text(requests.get(index).getProductionOrderCode())))
+                .mapToObj(index -> new Selector(
+                        index,
+                        text(requests.get(index).getInvHeaderCode()),
+                        requests.get(index).getProductionOrderId(),
+                        text(requests.get(index).getProductionOrderCode())
+                ))
                 .toList();
 
         // Cùng một dòng phải thỏa cả ID/code LSX. COALESCE chỉ dùng header legacy khi dòng thiếu liên kết.
@@ -91,7 +95,10 @@ public class ProductionCostRepository {
                 "status", ApplicationConstants.STATUS_APPROVED,
                 "inactive", ApplicationConstants.STATUS_INACTIVE,
                 "cancelType", ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue()),
-                (row, index) -> new HeaderMatch(row.getInt("requestIndex"), row.getLong("id")));
+                (row, index) -> new HeaderMatch(
+                        row.getInt("requestIndex"),
+                        row.getLong("id")
+                ));
     }
 
     public List<Header> lockHeaders(RequestContext context, List<Long> ids) {
@@ -107,12 +114,22 @@ public class ProductionCostRepository {
                 "cancelType", ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue(),
                 "liveStatuses", List.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING,
                         ApplicationConstants.STATUS_APPROVED)), (row, index) -> new Header(
-                row.getLong("id"), row.getString("code"), number(row, "version"), row.getString("transaction"),
-                row.getString("trans_type"), row.getObject("status", Integer.class), row.getBoolean("canceled"),
-                row.getString("ref_type"), number(row, "production_order_id"), row.getString("production_order_code"),
-                row.getBigDecimal("total_amount"), row.getBoolean("cancellation_exists")));
+                        row.getLong("id"),
+                        row.getString("code"),
+                        number(row, "version"),
+                        row.getString("transaction"),
+                        row.getString("trans_type"),
+                        row.getObject("status", Integer.class),
+                        row.getBoolean("canceled"),
+                        row.getString("ref_type"),
+                        number(row, "production_order_id"),
+                        row.getString("production_order_code"),
+                        row.getBigDecimal("total_amount"),
+                        row.getBoolean("cancellation_exists")
+                ));
     }
 
+    /** Giai đoạn 2: query cũ JOIN Item Kho, giữ để đối chiếu.
     public List<Line> lockLines(RequestContext context, List<Long> headerIds) {
         // Đọc đủ dòng phiếu và tên hàng cùng query, giữ company ở cả JOIN để không lộ danh mục tenant khác.
         // LEFT JOIN giữ được dòng lịch sử khi danh mục thiếu; lỗi vẫn chỉ rõ phiếu và tham chiếu nguồn.
@@ -133,8 +150,46 @@ public class ProductionCostRepository {
                 row.getString("ref_type"), number(row, "prd_ord_id"), row.getString("prd_ord_code"),
                 row.getBigDecimal("quantity"), row.getBigDecimal("unit_cost"), row.getBigDecimal("total_amount"),
                 row.getBoolean("snapshot_exists"), row.getBigDecimal("applied_unit_cost"),
-                row.getBigDecimal("applied_total_amount"), row.getString("item_code"), row.getString("item_name"),
+                row.getBigDecimal("applied_total_amount"),
                 row.getString("unit")));
+    }
+     */
+    public List<Line> lockLines(RequestContext context, List<Long> headerIds) {
+        // Dòng phiếu và snapshot giá giữ trong Kho; caller nạp mã/tên Item theo batch MD sau khi đọc xong.
+        return jdbc.query(sql("""
+                SELECT t.*,
+                       s.id IS NOT NULL AS snapshot_exists,
+                       s.unit_cost AS applied_unit_cost,
+                       s.total_amount AS applied_total_amount
+                FROM {{schema}}.inv_transaction t
+                LEFT JOIN {{schema}}.production_cost_snapshot s
+                  ON s.company_id = t.company_id
+                 AND s.inv_transaction_id = t.id
+                WHERE t.company_id = :companyId
+                  AND t.inv_header_id IN (:headerIds)
+                  AND t.status <> :inactive
+                ORDER BY t.id
+                LIMIT :limit
+                FOR UPDATE OF t
+                """), Map.of("companyId", context.getCompanyId(), "headerIds", headerIds,
+                "limit", MAX_LOADED_LINES + 1, "inactive", ApplicationConstants.STATUS_INACTIVE),
+                (row, index) -> new Line(
+                        row.getLong("id"),
+                        row.getLong("inv_header_id"),
+                        number(row, "version"),
+                        number(row, "ref_id"),
+                        row.getString("ref_type"),
+                        number(row, "prd_ord_id"),
+                        row.getString("prd_ord_code"),
+                        row.getBigDecimal("quantity"),
+                        row.getBigDecimal("unit_cost"),
+                        row.getBigDecimal("total_amount"),
+                        row.getBoolean("snapshot_exists"),
+                        row.getBigDecimal("applied_unit_cost"),
+                        row.getBigDecimal("applied_total_amount"),
+                        row.getString("unit"),
+                        number(row, "item_id")
+                ));
     }
 
     public List<Accounting> lockAccountings(RequestContext context, List<Long> transactionIds) {
@@ -149,9 +204,16 @@ public class ProductionCostRepository {
                 ORDER BY a.id LIMIT :limit FOR UPDATE OF a
                 """), Map.of("companyId", context.getCompanyId(), "transactionIds", transactionIds,
                 "inactive", ApplicationConstants.STATUS_INACTIVE, "limit", MAX_ACCOUNTING_ROWS + 1),
-                (row, index) -> new Accounting(row.getLong("id"), row.getLong("inv_transaction_id"),
-                        number(row, "version"), number(row, "lot_transaction_id"), row.getString("type"),
-                        row.getString("accounting"), row.getBigDecimal("amount"), row.getBoolean("snapshot_captured")));
+                (row, index) -> new Accounting(
+                        row.getLong("id"),
+                        row.getLong("inv_transaction_id"),
+                        number(row, "version"),
+                        number(row, "lot_transaction_id"),
+                        row.getString("type"),
+                        row.getString("accounting"),
+                        row.getBigDecimal("amount"),
+                        row.getBoolean("snapshot_captured")
+                ));
     }
 
     public void insertSnapshots(RequestContext context, Long batchId, List<Change> changes) {

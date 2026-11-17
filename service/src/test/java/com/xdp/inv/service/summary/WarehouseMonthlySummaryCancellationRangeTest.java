@@ -1,5 +1,7 @@
 package com.xdp.inv.service.summary;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.job.service.business.PartitionMaintenanceService;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
 import com.xdp.inv.migrate.service.revalue.InventoryRevalueService;
@@ -31,7 +33,7 @@ class WarehouseMonthlySummaryCancellationRangeTest {
         WarehouseMonthlySummaryService service = new WarehouseMonthlySummaryService(
                 mock(WarehouseMonthlySummaryRepo.class), jdbc, mock(RedissonClient.class),
                 mock(PlatformTransactionManager.class), mock(PartitionMaintenanceService.class),
-                mock(EntityManager.class), mock(InventoryRevalueService.class));
+                mock(EntityManager.class), mock(InventoryRevalueService.class), mock(MdInventoryCatalog.class), new ObjectMapper());
 
         assertThat(service.resolveEarliestCancelledDocumentMonth(
                 137L, YearMonth.of(2026, 8), YearMonth.of(2026, 8)))

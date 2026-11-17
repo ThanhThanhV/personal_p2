@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.sync.adjust;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.integration.MasterDataService;

@@ -1,23 +1,35 @@
 package com.xdp.inv.wms.service;
 
-import com.xdp.inv.dto.response.WarehouseResponse;
+import java.beans.Introspector;
+import java.lang.reflect.Method;
+import com.xdp.inv.wms.request.dto.WmsRequestLineRefDTO;
+import com.xdp.inv.wms.request.dto.projection.WmsRequestLineRefProjection;
+import org.springframework.beans.BeanWrapper;
+import org.springframework.beans.BeanWrapperImpl;
+import org.springframework.data.projection.ProjectionFactory;
+import org.springframework.data.projection.SpelAwareProxyProjectionFactory;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
-import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.LotService;
-import com.xdp.inv.service.SiteService;
-import com.xdp.inv.service.WarehouseLocationService;
-import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.wms.request.dto.WmsMasterDataLineDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.client.CategoryClient;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.shared.CategorySharedService;
 import com.xdp.scm_inv.sdk.dto.*;
-import lombok.extern.slf4j.Slf4j;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,24 +41,23 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
+@RegisterReflectionForBinding({WmsRequestLineRefDTO.class, WmsRequestLineRefProjection.class})
 @RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
 public class WmsEnrichmentService {
 
-    private final WarehouseLocationService warehouseLocationService;
+    private static final Set<String> REFERENCE_METADATA = Set.of("itemCode", "itemName", "siteCode", "warehouseCode",
+            "locationCode", "locationName", "toSiteCode", "toWarehouseCode", "toLocationCode", "toLocationName");
+    private final ProjectionFactory referenceProjectionFactory = new SpelAwareProxyProjectionFactory();
+
+
     private final LotService lotService;
-    private final ItemService itemService;
-    private final SiteService siteService;
-    private final WarehouseService warehouseService;
 
-    private final CategoryClient categoryClient;
+    private final MdInventoryCatalog mdCatalog;
 
-    private final ItemRepo itemRepo;
-    private final WarehouseRepo warehouseRepo;
-    private final WarehouseLocationRepo warehouseLocationRepo;
     private final LotMasterRepo lotMasterRepo;
-    private final CategoryRepo categoryRepo;
+    private final CategorySharedService categorySharedService;
 
     // ============================================================================
     // BATCH ENRICHMENT METHODS FOR LEGACY TRANSACTION DATA
@@ -79,14 +90,13 @@ public class WmsEnrichmentService {
             }
         }
 
-        Map<String, ItemDTO> itemMap = itemCodes.isEmpty() ? Map.of() : itemService.findMapByCodes(context, itemCodes);
-        Map<String, SiteDTO> siteMap = siteCodes.isEmpty() ? Map.of() : siteService.findMapByCodes(context, siteCodes);
+        Map<String, ItemDTO> itemMap = itemCodes.isEmpty() ? Map.of() : mdCatalog.itemsByCodes(context, itemCodes);
+        Map<String, SiteDTO> siteMap = siteCodes.isEmpty() ? Map.of() : mdCatalog.sitesByCodes(context, siteCodes);
         Map<String, WarehouseDTO> warehouseMap = warehouseCodes.isEmpty()
                 ? Map.of()
-                : warehouseService.findMapByCodes(context, warehouseCodes);
-        Map<String, WarehouseResponse> locationMap = locationCodes.isEmpty() ? Map.of() :
-                warehouseLocationService.findWarehouseByCodes(context, locationCodes)
-                        .collect(Collectors.toMap(WarehouseResponse::getCode, Function.identity()));
+                : mdCatalog.warehousesByCodes(context, warehouseCodes);
+        Map<String, WarehouseLocationDTO> locationMap = locationCodes.isEmpty() ? Map.of() :
+                mdCatalog.locationsByCodes(context, locationCodes);
         Map<String, LotMasterDTO> lotMap = lotCodes.isEmpty() ? Map.of() : lotService.getLotMasterDTOsByMap(context, lotCodes);
 
         for (InvTransactionDTO dto : transactions) {
@@ -107,7 +117,7 @@ public class WmsEnrichmentService {
             }
             if (StringUtils.isNotEmpty(dto.getLocationCode())) {
                 Optional.ofNullable(locationMap.get(dto.getLocationCode()))
-                        .map(WarehouseResponse::getCode)
+                        .map(WarehouseLocationDTO::getCode)
                         .ifPresent(dto::setLocationCode);
             }
             if (StringUtils.isNotEmpty(dto.getLotCode())) {
@@ -145,14 +155,13 @@ public class WmsEnrichmentService {
             }
         }
 
-        Map<String, ItemDTO> itemMap = itemCodes.isEmpty() ? Map.of() : itemService.findMapByCodes(context, itemCodes);
-        Map<String, SiteDTO> siteMap = siteCodes.isEmpty() ? Map.of() : siteService.findMapByCodes(context, siteCodes);
+        Map<String, ItemDTO> itemMap = itemCodes.isEmpty() ? Map.of() : mdCatalog.itemsByCodes(context, itemCodes);
+        Map<String, SiteDTO> siteMap = siteCodes.isEmpty() ? Map.of() : mdCatalog.sitesByCodes(context, siteCodes);
         Map<String, WarehouseDTO> warehouseMap = warehouseCodes.isEmpty()
                 ? Map.of()
-                : warehouseService.findMapByCodes(context, warehouseCodes);
-        Map<String, WarehouseResponse> locationMap = locationCodes.isEmpty() ? Map.of() :
-                warehouseLocationService.findWarehouseByCodes(context, locationCodes)
-                        .collect(Collectors.toMap(WarehouseResponse::getCode, Function.identity()));
+                : mdCatalog.warehousesByCodes(context, warehouseCodes);
+        Map<String, WarehouseLocationDTO> locationMap = locationCodes.isEmpty() ? Map.of() :
+                mdCatalog.locationsByCodes(context, locationCodes);
         Map<String, LotMasterDTO> lotMap = lotCodes.isEmpty() ? Map.of() : lotService.getLotMasterDTOsByMap(context, lotCodes);
 
         for (LotTransactionDTO dto : lotTransactions) {
@@ -173,7 +182,7 @@ public class WmsEnrichmentService {
             }
             if (StringUtils.isNotEmpty(dto.getLocationCode())) {
                 Optional.ofNullable(locationMap.get(dto.getLocationCode()))
-                        .map(WarehouseResponse::getCode)
+                        .map(WarehouseLocationDTO::getCode)
                         .ifPresent(dto::setLocationCode);
             }
             if (StringUtils.isNotEmpty(dto.getLotCode())) {
@@ -186,20 +195,29 @@ public class WmsEnrichmentService {
 
     public void enrichRequestHeader(RequestContext context, WmsRequestHeader header, WmsRequestHeaderDTO dto) {
         if (header == null || dto == null) return;
-        
+
         if (header.getCateRequestId() == null && dto.getCateRequestCode() != null) {
-            List<Category> cats = categoryRepo.findByCompanyIdAndCode(context.getCompanyId(), dto.getCateRequestCode());
+            // Mã legacy không có type phải tra trực tiếp MD; không dùng ID từ bảng Category cũ của Kho.
+            List<CategoryDetailsDTO> cats = categorySharedService.findByCodes(
+                    context.getCompanyId(), context.getRequester(), Set.of(dto.getCateRequestCode()));
+            if (cats.size() > 1) {
+                // Trùng mã giữa các type: caller phải truyền ID, không tự chọn một danh mục bất kỳ.
+                throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+            }
             if (!cats.isEmpty()) {
-                header.setCateRequestId(cats.get(0).getId());
-                dto.setCateRequestId(cats.get(0).getId());
+                CategoryDetailsDTO candidate = cats.getFirst();
+                if (Objects.equals(candidate.getCode(), dto.getCateRequestCode())) {
+                    header.setCateRequestId(candidate.getId());
+                    dto.setCateRequestId(candidate.getId());
+                }
             }
         }
-        
+
         if (header.getCateRequestId() != null) {
             dto.setCateRequestId(header.getCateRequestId());
             if (dto.getCateRequestCode() == null) {
-                categoryRepo.findByCompanyIdAndId(context.getCompanyId(), header.getCateRequestId())
-                        .ifPresent(cat -> dto.setCateRequestCode(cat.getCode()));
+                dto.setCateRequestCode(mdCatalog.categoryCodesByIds(context, Set.of(header.getCateRequestId()))
+                        .get(header.getCateRequestId()));
             }
         }
     }
@@ -221,13 +239,12 @@ public class WmsEnrichmentService {
             if (StringUtils.isNotEmpty(source.getLotCode())) lotCodes.add(source.getLotCode());
         }
 
-        Map<String, ItemDTO> itemMap = itemCodes.isEmpty() ? Map.of() : itemService.findMapByCodes(context, itemCodes);
+        Map<String, ItemDTO> itemMap = itemCodes.isEmpty() ? Map.of() : mdCatalog.itemsByCodes(context, itemCodes);
         Map<String, WarehouseDTO> warehouseMap = warehouseCodes.isEmpty()
                 ? Map.of()
-                : warehouseService.findMapByCodes(context, warehouseCodes);
-        Map<String, WarehouseResponse> locationMap = locationCodes.isEmpty() ? Map.of() :
-                warehouseLocationService.findWarehouseByCodes(context, locationCodes)
-                        .collect(Collectors.toMap(WarehouseResponse::getCode, Function.identity()));
+                : mdCatalog.warehousesByCodes(context, warehouseCodes);
+        Map<String, WarehouseLocationDTO> locationMap = locationCodes.isEmpty() ? Map.of() :
+                mdCatalog.locationsByCodes(context, locationCodes);
         Map<String, LotMasterDTO> lotMap = lotCodes.isEmpty() ? Map.of() : lotService.getLotMasterDTOsByMap(context, lotCodes);
 
         for (int i = 0; i < Math.min(targets.size(), sources.size()); i++) {
@@ -271,14 +288,13 @@ public class WmsEnrichmentService {
         }
 
         // Resolve against the same local master data used by request validation.
-        Map<String, ItemDTO> itemMap = itemCodes.isEmpty() ? Map.of() : itemService.findMapByCodes(context, itemCodes);
-        Map<String, SiteDTO> siteMap = siteCodes.isEmpty() ? Map.of() : siteService.findMapByCodes(context, siteCodes);
+        Map<String, ItemDTO> itemMap = itemCodes.isEmpty() ? Map.of() : mdCatalog.itemsByCodes(context, itemCodes);
+        Map<String, SiteDTO> siteMap = siteCodes.isEmpty() ? Map.of() : mdCatalog.sitesByCodes(context, siteCodes);
         Map<String, WarehouseDTO> warehouseMap = warehouseCodes.isEmpty()
                 ? Map.of()
-                : warehouseService.findMapByCodes(context, warehouseCodes);
-        Map<String, WarehouseResponse> locationMap = locationCodes.isEmpty() ? Map.of() :
-                warehouseLocationService.findWarehouseByCodes(context, locationCodes)
-                        .collect(Collectors.toMap(WarehouseResponse::getCode, Function.identity()));
+                : mdCatalog.warehousesByCodes(context, warehouseCodes);
+        Map<String, WarehouseLocationDTO> locationMap = locationCodes.isEmpty() ? Map.of() :
+                mdCatalog.locationsByCodes(context, locationCodes);
         Map<String, LotMasterDTO> lotMap = lotCodes.isEmpty() ? Map.of() : lotService.getLotMasterDTOsByMap(context, lotCodes);
 
         for (int i = 0; i < Math.min(targets.size(), sources.size()); i++) {
@@ -358,15 +374,15 @@ public class WmsEnrichmentService {
                 .collect(Collectors.toSet());
 
         if (!missingTypeItemIds.isEmpty()) {
-            Map<Long, ItemDTO> itemsMap = itemService.findMapByIds(context, missingTypeItemIds);
+            Map<Long, ItemDTO> itemsMap = mdCatalog.itemsByIds(context, missingTypeItemIds);
 
             Set<Long> goodsTypeIds = itemsMap.values().stream()
                     .map(ItemDTO::getGoodsTypeId)
                     .filter(Objects::nonNull)
                     .collect(Collectors.toSet());
 
-            Map<Long, CategoryDTO> categoryMap = goodsTypeIds.isEmpty() ? Map.of() :
-                    categoryClient.getMapByID(context, goodsTypeIds);
+            Map<Long, String> categoryCodes = goodsTypeIds.isEmpty() ? Map.of() :
+                    mdCatalog.categoryCodesByIds(context, goodsTypeIds);
 
             for (WmsRequestLine target : targets) {
                 if (StringUtils.isBlank(target.getItemType()) && target.getItemId() != null) {
@@ -374,9 +390,9 @@ public class WmsEnrichmentService {
                     if (item != null && StringUtils.isNotBlank(item.getItemType())) {
                         target.setItemType(item.getItemType());
                     } else if (item != null && item.getGoodsTypeId() != null) {
-                        CategoryDTO cat = categoryMap.get(item.getGoodsTypeId());
-                        if (cat != null && StringUtils.isNotBlank(cat.getCode())) {
-                            target.setItemType(cat.getCode());
+                        String categoryCode = categoryCodes.get(item.getGoodsTypeId());
+                        if (StringUtils.isNotBlank(categoryCode)) {
+                            target.setItemType(categoryCode);
                         }
                     }
                 }
@@ -386,68 +402,6 @@ public class WmsEnrichmentService {
 
     public void enrichRequestLinesFromTransactions(RequestContext context, List<WmsRequestLine> targets, List<InvTransaction> sources) {
         if (CollectionUtils.isEmpty(targets) || CollectionUtils.isEmpty(sources)) return;
-
-        Set<Long> itemIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
-        Set<Long> locationIds = new HashSet<>();
-        Set<Long> lotIds = new HashSet<>();
-
-        for (int i = 0; i < Math.min(targets.size(), sources.size()); i++) {
-            InvTransaction source = sources.get(i);
-            if (source.getItemId() != null) itemIds.add(source.getItemId());
-            if (source.getWarehouseId() != null) warehouseIds.add(source.getWarehouseId());
-            if (source.getLocationId() != null) locationIds.add(source.getLocationId());
-            if (source.getLotId() != null) lotIds.add(source.getLotId());
-        }
-
-        Map<Long, Item> itemMap;
-        Map<Long, Warehouse> warehouseMap;
-        Map<Long, WarehouseLocation> locationMap;
-        Map<Long, LotMaster> lotMap;
-
-        try (
-                Stream<Item> itemStream = itemIds.isEmpty()
-                        ? Stream.empty()
-                        : itemRepo.streamAllByCompanyIdAndIdIn(
-                                context.getCompanyId(),
-                                itemIds
-                        );
-                Stream<Warehouse> warehouseStream = warehouseIds.isEmpty()
-                        ? Stream.empty()
-                        : warehouseRepo.streamAllByCompanyIdAndIdIn(
-                                context.getCompanyId(),
-                                warehouseIds
-                        );
-                Stream<WarehouseLocation> locationStream = locationIds.isEmpty()
-                        ? Stream.empty()
-                        : warehouseLocationRepo.streamAllByCompanyIdAndIdIn(
-                                context.getCompanyId(),
-                                locationIds
-                        );
-                Stream<LotMaster> lotStream = lotIds.isEmpty()
-                        ? Stream.empty()
-                        : lotMasterRepo.streamAllByCompanyIdAndIdIn(
-                                context.getCompanyId(),
-                                lotIds
-                        )
-        ) {
-            itemMap = itemStream.collect(Collectors.toMap(
-                    Item::getId,
-                    Function.identity()
-            ));
-            warehouseMap = warehouseStream.collect(Collectors.toMap(
-                    Warehouse::getId,
-                    Function.identity()
-            ));
-            locationMap = locationStream.collect(Collectors.toMap(
-                    WarehouseLocation::getId,
-                    Function.identity()
-            ));
-            lotMap = lotStream.collect(Collectors.toMap(
-                    LotMaster::getId,
-                    Function.identity()
-            ));
-        }
 
         for (int i = 0; i < Math.min(targets.size(), sources.size()); i++) {
             WmsRequestLine target = targets.get(i);
@@ -497,19 +451,19 @@ public class WmsEnrichmentService {
 
         Map<Long, ItemDTO> items = itemIds.isEmpty()
                 ? Map.of()
-                : itemService.findMapByIds(context, itemIds);
+                : mdCatalog.itemsByIds(context, itemIds);
 
         Map<Long, SiteDTO> sites = siteIds.isEmpty()
                 ? Map.of()
-                : siteService.findMapByIds(context, siteIds);
+                : mdCatalog.sitesByIds(context, siteIds);
 
         Map<Long, WarehouseDTO> warehouses = warehouseIds.isEmpty()
                 ? Map.of()
-                : warehouseService.findMapByIds(context, warehouseIds);
+                : mdCatalog.warehousesByIds(context, warehouseIds);
 
         Map<Long, WarehouseLocationDTO> locations = locationIds.isEmpty()
                 ? Map.of()
-                : warehouseLocationService.findMapByIds(context, locationIds);
+                : mdCatalog.locationsByIds(context, locationIds);
 
         Map<Long, LotMaster> lots;
         try (Stream<LotMaster> stream = lotIds.isEmpty()
@@ -539,5 +493,28 @@ public class WmsEnrichmentService {
             LotMaster lot = line.getLotId() != null ? lots.get(line.getLotId()) : null;
             line.setLotCode(lot != null ? lot.getCode() : null);
         });
+    }
+
+    /** Chỉ thay metadata; giữ nguyên BigDecimal/ID từ projection gốc cho guard và phép tính tồn. */
+    public List<WmsRequestLineRefProjection> enrichReferenceProjections(RequestContext context,
+            List<WmsRequestLineRefProjection> sources) {
+        if (sources.isEmpty()) return List.of();
+        List<WmsRequestLineRefDTO> metadataRows = sources.stream()
+                .map(source -> WmsRequestLineRefDTO.fromProjection(source, 0)).toList();
+        mdCatalog.enrichCatalogRows(context, metadataRows);
+        Method[] getters = WmsRequestLineRefProjection.class.getMethods();
+        List<WmsRequestLineRefProjection> result = new ArrayList<>(sources.size());
+        for (int index = 0; index < sources.size(); index++) {
+            BeanWrapper source = new BeanWrapperImpl(sources.get(index));
+            BeanWrapper metadata = new BeanWrapperImpl(metadataRows.get(index));
+            Map<String, Object> values = new LinkedHashMap<>();
+            for (Method getter : getters) {
+                String property = Introspector.decapitalize(getter.getName().substring(3));
+                values.put(property, REFERENCE_METADATA.contains(property)
+                        ? metadata.getPropertyValue(property) : source.getPropertyValue(property));
+            }
+            result.add(referenceProjectionFactory.createProjection(WmsRequestLineRefProjection.class, values));
+        }
+        return result;
     }
 }

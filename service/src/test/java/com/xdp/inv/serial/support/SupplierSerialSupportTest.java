@@ -1,11 +1,11 @@
 package com.xdp.inv.serial.support;
 
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.Serial;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,7 +34,7 @@ class SupplierSerialSupportTest {
     @Test
     void claimTheoItemVaQuantityBangMotLanDocMotBatch() {
         RequestContext context = RequestContext.of(137L, "tester");
-        Item item = Item.builder().id(10L).code("PHONE-01").serialRequired(true)
+        ItemDTO item = ItemDTO.builder().id(10L).code("PHONE-01").serialRequired(true)
                 .serialSupplierRequired(true).build();
         InvTransaction transaction = InvTransaction.builder().id(20L).invHeaderId(30L)
                 .itemId(10L).code("GR-LINE-01").quantity(BigDecimal.valueOf(2)).build();
@@ -57,7 +57,7 @@ class SupplierSerialSupportTest {
     @Test
     void poolSupplierThieuTraMaLoiRiengKhongNhanVoiPayloadImport() {
         RequestContext context = RequestContext.of(137L, "tester");
-        Item item = Item.builder().id(10L).code("PHONE-01").serialRequired(true)
+        ItemDTO item = ItemDTO.builder().id(10L).code("PHONE-01").serialRequired(true)
                 .serialSupplierRequired(true).build();
         InvTransaction transaction = InvTransaction.builder().id(20L).invHeaderId(30L)
                 .itemId(10L).quantity(BigDecimal.valueOf(5)).build();

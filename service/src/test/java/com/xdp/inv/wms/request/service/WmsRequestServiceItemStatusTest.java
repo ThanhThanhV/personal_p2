@@ -1,7 +1,7 @@
 package com.xdp.inv.wms.request.service;
 
-import com.xdp.inv.repository.ItemRepo;
-import com.xdp.inv.service.ItemService;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.wms.request.dto.WmsRequest;
 import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
@@ -16,7 +16,6 @@ import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.service.WmsEnrichmentService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,7 +31,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -40,7 +38,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -61,9 +58,7 @@ class WmsRequestServiceItemStatusTest {
     @Mock
     WmsRequestProcessSaveHandler handler;
     @Mock
-    ItemService itemService;
-    @Mock
-    ItemRepo itemRepo;
+    MdInventoryCatalog mdCatalog;
     @Mock
     WmsRequestAllocationService requestAllocationService;
     @InjectMocks
@@ -75,7 +70,6 @@ class WmsRequestServiceItemStatusTest {
     @BeforeEach
     void setUp() {
         ReflectionTestUtils.setField(service, "processSaveHandlers", List.of(handler));
-        ReflectionTestUtils.setField(itemService, "itemRepo", itemRepo);
         when(handler.supports(TYPE)).thenReturn(true);
         header = WmsRequestHeader.builder().id(10L).companyId(137L).code("REQ-GI-001")
                 .type(TYPE).status(ApplicationConstants.STATUS_NEW).description("original")
@@ -85,7 +79,7 @@ class WmsRequestServiceItemStatusTest {
                 WmsRequestLine.builder().id(31L).itemId(6L).reqQuantity(BigDecimal.ONE).build()));
         when(requestHeaderRepo.findByCompanyIdAndId(137L, 10L)).thenReturn(Optional.of(header));
         when(requestLineRepo.findByCompanyIdAndRequestCode(137L, "REQ-GI-001")).thenReturn(existingLines);
-        doCallRealMethod().when(itemService).validateActiveItems(eq(CONTEXT), anySet());
+        doCallRealMethod().when(mdCatalog).validateActiveItems(eq(CONTEXT), anySet());
     }
 
     @ParameterizedTest
@@ -93,7 +87,7 @@ class WmsRequestServiceItemStatusTest {
             "true,1,service,6413", "false,1,service,6413", "true,1,asset,6413", "false,1,asset,6413"})
     void partialUpdateBlocksRetainedInvalidItemBeforeMutatingOrSaving(boolean showError, int status, String type, String code) {
         stubConfig();
-        when(itemRepo.findItemDTOByIds(137L, Set.of(6L))).thenAnswer(call -> Stream.of(
+        when(mdCatalog.validationItemsByIds(CONTEXT, Set.of(6L))).thenReturn(Map.of(6L,
                 ItemDTO.builder().id(6L).code("INACTIVE").status(status).itemType(type).build()));
         WmsRequest request = request(showError, Set.of());
 
@@ -109,7 +103,7 @@ class WmsRequestServiceItemStatusTest {
         assertEquals("original", header.getDescription());
         assertEquals("original", header.getWmsConfigVersion());
         assertEquals(8L, existingLines.getFirst().getItemId());
-        verify(itemRepo).findItemDTOByIds(137L, Set.of(6L));
+        verify(mdCatalog).validationItemsByIds(CONTEXT, Set.of(6L));
         verify(requestHeaderRepo, never()).save(any());
         verify(requestLineRepo, never()).saveAll(any());
         verify(requestLineRepo, never()).deleteAll(any());
@@ -117,20 +111,17 @@ class WmsRequestServiceItemStatusTest {
     }
 
     @Test
-    void collectingInactiveItemErrorThroughSpringProxyDoesNotMarkOuterTransactionForRollback() {
+    void collectingInactiveItemErrorThroughSpringProxyDoesNotStartOrRollBackATransaction() {
         stubConfig();
         stubInactiveItem();
         PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
-        SimpleTransactionStatus participating = new SimpleTransactionStatus(false);
-        when(manager.getTransaction(any())).thenReturn(participating);
-        ProxyFactory proxy = new ProxyFactory(itemService);
+        ProxyFactory proxy = new ProxyFactory(mdCatalog);
         proxy.addAdvice(new TransactionInterceptor(manager, new AnnotationTransactionAttributeSource()));
-        ReflectionTestUtils.setField(service, "itemService", proxy.getProxy());
+        ReflectionTestUtils.setField(service, "mdCatalog", proxy.getProxy());
 
         assertTrue(update(request(false, Set.of())).getItem().isError());
 
-        verify(manager).commit(participating);
-        verify(manager, never()).rollback(any());
+        verifyNoInteractions(manager);
         verify(requestLineRepo, never()).saveAll(any());
     }
 
@@ -144,8 +135,8 @@ class WmsRequestServiceItemStatusTest {
 
         assertFalse(response.getItem().isError());
         assertEquals(7L, existingLines.getFirst().getItemId());
-        verify(itemService).validateActiveItems(CONTEXT, Set.of());
-        verifyNoInteractions(itemRepo);
+        verify(mdCatalog).validateActiveItems(CONTEXT, Set.of());
+        verify(mdCatalog, never()).validationItemsByIds(any(), any());
         verify(requestLineRepo).deleteAll(any());
         verify(requestLineRepo).saveAll(any());
     }
@@ -156,7 +147,7 @@ class WmsRequestServiceItemStatusTest {
         BusinessException error = assertThrows(BusinessException.class, () -> ReflectionTestUtils.invokeMethod(
                 service, "updateRequestLinesOnlyLocked", CONTEXT, 10L, request(true, Set.of()).getLines()));
         assertEquals("6403", error.getCode());
-        verify(itemRepo).findItemDTOByIds(137L, Set.of(6L));
+        verify(mdCatalog).validationItemsByIds(CONTEXT, Set.of(6L));
         verify(requestLineRepo, never()).saveAll(any());
     }
 
@@ -179,7 +170,7 @@ class WmsRequestServiceItemStatusTest {
     }
 
     private void stubInactiveItem() {
-        when(itemRepo.findItemDTOByIds(137L, Set.of(6L))).thenReturn(Stream.of(
+        when(mdCatalog.validationItemsByIds(CONTEXT, Set.of(6L))).thenReturn(Map.of(6L,
                 ItemDTO.builder().id(6L).code("INACTIVE").status(0).build()));
     }
 }

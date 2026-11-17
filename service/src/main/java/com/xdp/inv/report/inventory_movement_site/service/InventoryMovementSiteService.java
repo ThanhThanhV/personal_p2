@@ -1,18 +1,21 @@
 package com.xdp.inv.report.inventory_movement_site.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+
 import com.xdp.inv.dto.request.ItemInfo;
-import com.xdp.inv.model.Item;
-import com.xdp.inv.model.Site;
 import com.xdp.inv.model.WarehouseMonthlySummary;
 import com.xdp.inv.report.inventory_movement_site.dto.InventoryMovementSiteRequest;
 import com.xdp.inv.report.inventory_movement_site.dto.InventoryMovementSiteResponse;
 import com.xdp.inv.report.inventory_movement_site.dto.InventoryMovementSummaryRequest;
 import com.xdp.inv.report.inventory_movement_site.dto.InventoryMovementSummaryResponse;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
-import com.xdp.inv.repository.SiteRepo;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
 import com.xdp.inv.service.report.InventoryReportService;
 import com.xdp.lib.dto.RequestContext;
@@ -41,14 +44,15 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class InventoryMovementSiteService {
 
+    private final MdInventoryCatalog mdCatalog;
+
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final BigDecimal ZERO = BigDecimal.ZERO;
 
     private final WarehouseMonthlySummaryRepo monthlySummaryRepo;
     private final InvTransactionRepo invTransactionRepo;
     private final LotTransactionRepo lotTransactionRepo;
-    private final ItemRepo itemRepo;
-    private final SiteRepo siteRepo;
+
     private final InventoryReportService inventoryReportService;
 
     record SiteKey(
@@ -81,22 +85,21 @@ public class InventoryMovementSiteService {
 
         // Bước 1: Resolve filter: siteCodes → siteIds, itemCodes → itemIds. Nếu cả 2 rỗng → return [] tránh
         // query toàn bộ
-        List<Site> allSites = siteRepo.findByCompanyId(companyId);
+        List<SiteDTO> allSites = mdCatalog.allSites(RequestContext.of(companyId, "system"));
 
         List<Long> siteIds = new ArrayList<>();
         if (request.getSiteCodes() != null && !request.getSiteCodes().isEmpty()) {
             allSites.stream()
                     .filter(s -> request.getSiteCodes().contains(s.getCode()))
-                    .map(Site::getId)
+                    .map(SiteDTO::getId)
                     .forEach(siteIds::add);
         }
 
         List<Long> itemIds = new ArrayList<>();
         if (request.getItemCodes() != null && !request.getItemCodes().isEmpty()) {
-            itemRepo
-                    .findByCompanyIdAndCodeIn(companyId, new HashSet<>(request.getItemCodes()))
+            mdCatalog.itemsByCodes(RequestContext.of(companyId, "system"), new HashSet<>(request.getItemCodes())).values()
                     .stream()
-                    .map(Item::getId)
+                    .map(ItemDTO::getId)
                     .forEach(itemIds::add);
         }
 
@@ -230,7 +233,7 @@ public class InventoryMovementSiteService {
         Map<Long, String> siteNameMap = inventoryReportService.fetchSiteNameMap(companyId);
         Map<Long, String> siteCodeMap =
                 allSites.stream()
-                        .collect(Collectors.toMap(Site::getId, Site::getCode, (a, b) -> a));
+                        .collect(Collectors.toMap(SiteDTO::getId, SiteDTO::getCode, (a, b) -> a));
 
         // Bước 8: Build result: openingSL/GT = summary + gap; closingSL/GT = opening + period
         List<InventoryMovementSiteResponse> result = new ArrayList<>(allKeys.size());
@@ -293,8 +296,8 @@ public class InventoryMovementSiteService {
         Long companyId = ctx.getCompanyId();
 
         List<String> allSiteCodes =
-                siteRepo.findByCompanyId(companyId).stream()
-                        .map(Site::getCode)
+                mdCatalog.allSites(RequestContext.of(companyId, "system")).stream()
+                        .map(SiteDTO::getCode)
                         .collect(Collectors.toList());
 
         InventoryMovementSiteRequest internalRequest = new InventoryMovementSiteRequest();

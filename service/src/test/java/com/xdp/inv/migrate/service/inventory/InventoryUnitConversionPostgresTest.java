@@ -3,6 +3,7 @@ package com.xdp.inv.migrate.service.inventory;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.migrate.dto.wac.WacRecalculateRequest;
+import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -42,7 +43,8 @@ class InventoryUnitConversionPostgresTest {
             sql.execute("CREATE INDEX item_exchange_company_item_perf ON fixture.item_exchange(company_id,item_id)");
 
             String movements = InventoryDocumentMovements.rows("");
-            Map<String, Object> params = Map.of("companyId", 137L, "headerIds", List.of(1L));
+            Map<String, Object> params = Map.of("companyId", 137L, "headerIds", List.of(1L),
+                    "mdItems", service.loadCatalog(RequestContext.of(137L, "tester")));
             String explain = jdbc.queryForObject("EXPLAIN (ANALYZE, FORMAT JSON) " + movements,
                     params, String.class);
             JsonNode plan = new ObjectMapper().readTree(explain).get(0).get("Plan");
@@ -105,33 +107,35 @@ class InventoryUnitConversionPostgresTest {
             sql.execute("INSERT INTO fixture.lot_history"
                     + "(id,company_id,inv_header_id,inv_transaction_id,item_id,unit,quantity,command)"
                     + " SELECT n,137,1,101,20,'EA',0.3,'INCREASE' FROM generate_series(301,303) n");
+            sql.execute("INSERT INTO fixture.item(id,company_id,code,unit) VALUES(21,137,'OTHER','EA')");
+            sql.execute("INSERT INTO fixture.item_site(id,company_id,item_id,unit) VALUES(21,137,21,'EA')");
             sql.execute("INSERT INTO fixture.item_exchange(id,company_id,item_id,from_unit,to_unit,rate)"
                     + " VALUES(401,137,21,'BOX','EA',0.25)");
 
             // Query validation thực tế trong log prod phải chạy được cả khi chưa có dòng invalid.
-            service.validateTransactionUnits(137L, new WacRecalculateRequest());
-            Map<String, Object> snapshot = jdbc.queryForMap(InventoryUnitConversionSql.withEvidence("""
+            service.validateTransactionUnits(RequestContext.of(137L, "tester"), new WacRecalculateRequest());
+            Map<String, Object> snapshot = jdbc.queryForMap(InventoryUnitConversionSql.withCatalogEvidence("""
                     SELECT rate,pg_typeof(rate)::text AS rate_type
                     FROM inventory_unit_snapshots WHERE id=101
-                    """), Map.of("companyId", 137L));
+                    """), Map.of("companyId", 137L, "mdItems", service.loadCatalog(RequestContext.of(137L, "tester"))));
             assertThat(snapshot.get("rate")).isInstanceOf(BigDecimal.class);
             assertThat((BigDecimal) snapshot.get("rate")).isEqualByComparingTo("3");
             assertThat(snapshot.get("rate_type")).isEqualTo("numeric");
 
-            List<Map<String, Object>> evidence = jdbc.queryForList(InventoryUnitConversionSql.withEvidence("""
+            List<Map<String, Object>> evidence = jdbc.queryForList(InventoryUnitConversionSql.withCatalogEvidence("""
                     SELECT evidence_source,base_quantity,pg_typeof(base_quantity)::text AS quantity_type
                     FROM inventory_unit_evidence WHERE id=101 ORDER BY evidence_source
-                    """), Map.of("companyId", 137L));
+                    """), Map.of("companyId", 137L, "mdItems", service.loadCatalog(RequestContext.of(137L, "tester"))));
             assertThat(evidence).hasSize(3);
             for (Map<String, Object> row : evidence) {
                 assertThat(row.get("quantity_type")).isEqualTo("numeric");
                 assertThat((BigDecimal) row.get("base_quantity")).isEqualByComparingTo("0.9");
             }
 
-            List<Map<String, Object>> rates = jdbc.queryForList(InventoryUnitConversionSql.withEvidence("""
-                    WITH selected AS (SELECT item_id,rate FROM scm_inv_service.item_exchange)
+            List<Map<String, Object>> rates = jdbc.queryForList(InventoryUnitConversionSql.withCatalogEvidence("""
+                    WITH selected AS (SELECT item_id,rate FROM inventory_rebuild_exchange)
                     SELECT item_id,rate,pg_typeof(rate)::text AS rate_type FROM selected ORDER BY item_id
-                    """), Map.of("companyId", 137L));
+                    """), Map.of("companyId", 137L, "mdItems", service.loadCatalog(RequestContext.of(137L, "tester"))));
             assertThat(rates).hasSize(2).allMatch(row -> "numeric".equals(row.get("rate_type")));
             assertThat((BigDecimal) rates.getFirst().get("rate")).isEqualByComparingTo("3");
             assertThat((BigDecimal) rates.getLast().get("rate")).isEqualByComparingTo("0.25");
@@ -150,7 +154,8 @@ class InventoryUnitConversionPostgresTest {
             sql.execute("INSERT INTO fixture.inv_transaction"
                     + "(id,company_id,inv_header_id,item_id,unit,quantity,base_unit,base_quantity)"
                     + " VALUES(101,137,1,20,'BOX',3,'EA',1)");
-            assertThatThrownBy(() -> service.validateTransactionUnits(137L, new WacRecalculateRequest()))
+            assertThatThrownBy(() -> service.validateTransactionUnits(
+                    RequestContext.of(137L, "tester"), new WacRecalculateRequest()))
                     .isInstanceOfSatisfying(InventoryWorkspaceValidationException.class,
                             failure -> assertThat(failure.getReport().toString())
                                     .contains("UNIT_CONVERSION", "GR-NONTERMINATING"));
@@ -158,7 +163,8 @@ class InventoryUnitConversionPostgresTest {
             sql.execute("INSERT INTO fixture.lot_transaction"
                     + "(id,company_id,inv_header_id,inv_transaction_id,item_id,unit,quantity)"
                     + " VALUES(201,137,1,101,20,'EA',8)");
-            assertThatThrownBy(() -> service.validateTransactionUnits(137L, new WacRecalculateRequest()))
+            assertThatThrownBy(() -> service.validateTransactionUnits(
+                    RequestContext.of(137L, "tester"), new WacRecalculateRequest()))
                     .isInstanceOf(InventoryWorkspaceValidationException.class);
             assertThat(jdbc.queryForObject("SELECT base_quantity::numeric FROM scm_inv_service.inv_transaction"
                     + " WHERE id=101", Map.of(), BigDecimal.class)).isEqualByComparingTo("6");

@@ -9,10 +9,6 @@ import com.xdp.inv.migrate.dto.text.TextSanitizationTableColumns;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.client.CategoryClient;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -20,8 +16,6 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.sql.Statement;
 import java.util.ArrayList;
@@ -35,7 +29,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /**
@@ -63,25 +56,13 @@ public class TextSanitizationMigrationService {
     private static final int MAX_METADATA_TABLES = 100;
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
-    private final ItemClient itemClient;
-    private final SiteClient siteClient;
-    private final WarehouseClient warehouseClient;
-    private final CategoryClient categoryClient;
     private final String schema;
 
     public TextSanitizationMigrationService(
             NamedParameterJdbcTemplate jdbcTemplate,
-            ItemClient itemClient,
-            SiteClient siteClient,
-            WarehouseClient warehouseClient,
-            CategoryClient categoryClient,
             @Value("${DB_SCHEMA:scm_inv_service}") String schema
     ) {
         this.jdbcTemplate = jdbcTemplate;
-        this.itemClient = itemClient;
-        this.siteClient = siteClient;
-        this.warehouseClient = warehouseClient;
-        this.categoryClient = categoryClient;
         this.schema = normalizeIdentifier(schema, "schema");
     }
 
@@ -267,7 +248,8 @@ public class TextSanitizationMigrationService {
         Set<Long> unchangedIds = new LinkedHashSet<>(requestedIds);
         unchangedIds.removeAll(updatedIds);
         unchangedIds.removeAll(conflictIds);
-        String cacheInvalidation = scheduleCacheInvalidation(context, target.tableName(), updatedIds);
+        // MD sở hữu cache danh mục; migration Inventory chỉ báo trạng thái của lượt cập nhật.
+        String cacheInvalidation = updatedIds.isEmpty() ? "NOT_REQUIRED" : "NOT_APPLICABLE";
         TextSanitizationCleanResponse response = TextSanitizationCleanResponse.builder()
                 .tableName(target.tableName())
                 .columns(target.columns())
@@ -481,35 +463,7 @@ public class TextSanitizationMigrationService {
      * Neu Spring transaction dang active, callback chi chay sau commit de tranh xoa
      * cache khi database rollback.
      */
-    private String scheduleCacheInvalidation(RequestContext context, String tableName, Set<Long> ids) {
-        if (ids.isEmpty()) {
-            return "NOT_REQUIRED";
-        }
-        Consumer<Set<Long>> remover = switch (tableName) {
-            case "item" -> values -> itemClient.removeCache(context, values);
-            case "site" -> values -> siteClient.removeCache(context, values);
-            case "warehouse" -> values -> warehouseClient.removeCache(context, values);
-            case "category" -> values -> categoryClient.removeCache(context, values);
-            default -> null;
-        };
-        if (remover == null) {
-            return "NOT_APPLICABLE";
-        }
 
-        Set<Long> immutableIds = Set.copyOf(ids);
-        Runnable evict = () -> remover.accept(immutableIds);
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            evict.run();
-            return "COMPLETED";
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                evict.run();
-            }
-        });
-        return "AFTER_COMMIT";
-    }
 
     /** Kiem tra chuoi co chua ISO control code can loai bo hay khong. */
     static boolean hasInvalidCharacters(String value) {

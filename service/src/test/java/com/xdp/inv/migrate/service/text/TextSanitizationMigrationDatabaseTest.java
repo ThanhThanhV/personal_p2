@@ -6,10 +6,6 @@ import com.xdp.inv.migrate.dto.text.TextSanitizationCleanResponse;
 import com.xdp.inv.migrate.dto.text.TextSanitizationRequest;
 import com.xdp.inv.migrate.dto.text.TextSanitizationScanResponse;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.client.CategoryClient;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -38,7 +34,6 @@ class TextSanitizationMigrationDatabaseTest {
 
     private SingleConnectionDataSource dataSource;
     private NamedParameterJdbcTemplate jdbcTemplate;
-    private ItemClient itemClient;
     private TextSanitizationMigrationService service;
 
     @BeforeEach
@@ -68,13 +63,8 @@ class TextSanitizationMigrationDatabaseTest {
                     body TEXT
                 )
                 """);
-        itemClient = mock(ItemClient.class);
         service = new TextSanitizationMigrationService(
                 jdbcTemplate,
-                itemClient,
-                mock(SiteClient.class),
-                mock(WarehouseClient.class),
-                mock(CategoryClient.class),
                 "scm_inv_service");
     }
 
@@ -102,7 +92,6 @@ class TextSanitizationMigrationDatabaseTest {
         assertThat(result).extracting("tableName").containsExactly("item", "custom_note");
         assertThat(result.getFirst().getColumns()).containsExactly("name", "description");
         assertThat(result.getLast().getColumns()).containsExactly("title", "body");
-        verifyNoInteractions(itemClient);
         assertThatThrownBy(() -> service.columns(context, List.of("site")))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("company_id");
         assertThatThrownBy(() -> service.columns(context, List.of("warehouse")))
@@ -156,7 +145,6 @@ class TextSanitizationMigrationDatabaseTest {
         assertThat(readName(1001L, 137L)).isEqualTo("Sản phẩm lỗi");
         assertThat(readName(2001L, 999L)).isEqualTo("Tenant khác\u0001 không được sửa");
         assertThat(service.scan(context, scanRequest).getIssues()).isEmpty();
-        verify(itemClient).removeCache(any(RequestContext.class), argThat(ids -> ids.equals(Set.of(1001L))));
     }
 
     @Test
@@ -269,7 +257,6 @@ class TextSanitizationMigrationDatabaseTest {
     @Test
     void concurrentChangeToSelectedColumnIsNeverOverwritten() {
         insert(4001L, 137L, "Tên\u0001 lỗi ban đầu");
-        ItemClient raceItemClient = mock(ItemClient.class);
         TextSanitizationMigrationService racingService = serviceWithBeforeBatchUpdate(() ->
                 jdbcTemplate.update("""
                         UPDATE scm_inv_service.item SET name = :name
@@ -277,7 +264,7 @@ class TextSanitizationMigrationDatabaseTest {
                         """, new MapSqlParameterSource()
                         .addValue("name", "Tên do writer khác cập nhật")
                         .addValue("id", 4001L)
-                        .addValue("companyId", 137L)), raceItemClient);
+                        .addValue("companyId", 137L)));
 
         TextSanitizationCleanResponse response = racingService.clean(
                 RequestContext.of(137L, "local-race-test"),
@@ -290,13 +277,11 @@ class TextSanitizationMigrationDatabaseTest {
         assertThat(response.getUpdatedIds()).isEmpty();
         assertThat(response.getConflictIds()).containsExactly(4001L);
         assertThat(readName(4001L, 137L)).isEqualTo("Tên do writer khác cập nhật");
-        verifyNoInteractions(raceItemClient);
     }
 
     @Test
     void concurrentChangeToUnselectedColumnIsPreservedWhileSelectedColumnIsCleaned() {
         insert(4002L, 137L, "Tên\u0001 lỗi ban đầu");
-        ItemClient raceItemClient = mock(ItemClient.class);
         TextSanitizationMigrationService racingService = serviceWithBeforeBatchUpdate(() ->
                 jdbcTemplate.update("""
                         UPDATE scm_inv_service.item SET description = :description
@@ -304,7 +289,7 @@ class TextSanitizationMigrationDatabaseTest {
                         """, new MapSqlParameterSource()
                         .addValue("description", "Mô tả do writer khác cập nhật")
                         .addValue("id", 4002L)
-                        .addValue("companyId", 137L)), raceItemClient);
+                        .addValue("companyId", 137L)));
 
         TextSanitizationCleanResponse response = racingService.clean(
                 RequestContext.of(137L, "local-race-test"),
@@ -318,11 +303,9 @@ class TextSanitizationMigrationDatabaseTest {
         assertThat(response.getConflictIds()).isEmpty();
         assertThat(readName(4002L, 137L)).isEqualTo("Tên lỗi ban đầu");
         assertThat(readDescription(4002L, 137L)).isEqualTo("Mô tả do writer khác cập nhật");
-        verify(raceItemClient).removeCache(any(RequestContext.class), argThat(ids -> ids.equals(Set.of(4002L))));
     }
 
-    private TextSanitizationMigrationService serviceWithBeforeBatchUpdate(Runnable beforeBatchUpdate,
-                                                                           ItemClient cacheClient) {
+    private TextSanitizationMigrationService serviceWithBeforeBatchUpdate(Runnable beforeBatchUpdate) {
         AtomicBoolean invoked = new AtomicBoolean();
         NamedParameterJdbcTemplate racingTemplate = new NamedParameterJdbcTemplate(dataSource) {
             @Override
@@ -335,10 +318,6 @@ class TextSanitizationMigrationDatabaseTest {
         };
         return new TextSanitizationMigrationService(
                 racingTemplate,
-                cacheClient,
-                mock(SiteClient.class),
-                mock(WarehouseClient.class),
-                mock(CategoryClient.class),
                 "scm_inv_service");
     }
 

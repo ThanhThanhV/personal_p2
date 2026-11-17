@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.AccountUsageValidator;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -47,6 +48,7 @@ public class TransferMigrationService {
     private static final String TARGET = MigrationConstants.PairSide.TARGET;
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
+    private final MdInventoryCatalog mdCatalog;
     private final ObjectMapper objectMapper;
     private final RedisLockService redisLockService;
     private final AccountUsageValidator accountUsageValidator;
@@ -86,7 +88,7 @@ public class TransferMigrationService {
         validateSyncTransactionCoverage(params, pairs);
         validateSyncPairs(headers, pairs);
         validateSyncPostingAccounts(context, pairs);
-        acquireSharedStockLocks(companyId, params);
+        acquireSharedStockLocks(context, params);
 
         // PostgreSQL row locks là hàng rào cuối cùng nếu writer ngoài hệ thống
         // không tuân thủ Redis lock.
@@ -110,9 +112,11 @@ public class TransferMigrationService {
             NamedParameterJdbcTemplate jdbcTemplate,
             RedisLockService redisLockService,
             AccountUsageValidator accountUsageValidator,
-            InventoryRollbackTrialService rollbackTrial
+            InventoryRollbackTrialService rollbackTrial,
+            MdInventoryCatalog mdCatalog
     ) {
         this.jdbcTemplate = jdbcTemplate;
+        this.mdCatalog = mdCatalog;
         this.objectMapper = new ObjectMapper();
         this.redisLockService = redisLockService;
         this.accountUsageValidator = accountUsageValidator;
@@ -1449,7 +1453,7 @@ public class TransferMigrationService {
 
         validatePairs(params);
         validateDocumentReferences(codes, headerIds, params);
-        acquireSharedStockLocks(companyId, params);
+        acquireSharedStockLocks(context, params);
 
         List<Map<String, Object>> siteHistories = loadHistories(
                 "item_site_history", "item_site_id", params);
@@ -1462,11 +1466,11 @@ public class TransferMigrationService {
                     "TRANSFER đã duyệt thiếu item_site/item_warehouse/lot history; không thể rollback an toàn");
         }
 
-        validateLatestMovement("item_site_history", "item_site_id", siteHistories, params);
-        validateLatestMovement("item_warehouse_history", "item_warehouse_id", warehouseHistories, params);
-        validateLatestMovement("lot_history", "lot_id", lotHistories, params);
-        validateDownstreamLotReferences(lotHistories, params);
-        validateDownstreamAllocations(warehouseHistories, params);
+        validateLatestMovement(context, "item_site_history", "item_site_id", siteHistories, params);
+        validateLatestMovement(context, "item_warehouse_history", "item_warehouse_id", warehouseHistories, params);
+        validateLatestMovement(context, "lot_history", "lot_id", lotHistories, params);
+        validateDownstreamLotReferences(context, lotHistories, params);
+        validateDownstreamAllocations(context, warehouseHistories, params);
         validateCurrentMasterSnapshots(params);
 
         Map<Long, RestoreSnapshot> sitePlans = buildRestorePlans(
@@ -1609,6 +1613,7 @@ public class TransferMigrationService {
                 """.formatted(parentColumn, table, parentColumn), params);
     }
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     private void validateLatestMovement(
             String table, String parentColumn, List<Map<String, Object>> histories,
             Map<String, Object> params
@@ -1673,6 +1678,58 @@ public class TransferMigrationService {
             throw new IllegalStateException(buildDownstreamMovementMessage(table, later));
         }
     }
+    */
+    private void validateLatestMovement(
+            RequestContext context,
+            String table, String parentColumn, List<Map<String, Object>> histories,
+            Map<String, Object> params
+    ) {
+        requireHistoryTable(table, parentColumn);
+        Set<Long> parentIds = parentIds(histories);
+        if (parentIds.isEmpty()) throw new IllegalStateException("History không có parent hợp lệ: " + table);
+        Map<String, Object> queryParams = new HashMap<>(params);
+        queryParams.put("parentIds", parentIds);
+        String warehouseId = "item_site_history".equals(table)
+                ? "NULL::bigint" : "h.warehouse_id";
+        String locationId = "item_site_history".equals(table)
+                ? "NULL::bigint" : "h.location_id";
+        String lotId = "lot_history".equals(table)
+                ? "h.lot_id" : "NULL::bigint";
+        List<Map<String, Object>> later = mdCatalog.enrichCatalogMaps(context, jdbcTemplate.queryForList("""
+                WITH rollback_boundary AS (
+                    SELECT DISTINCT ON (%s) %s AS parent_id, create_date, id
+                    FROM scm_inv_service.%s
+                    WHERE company_id=:companyId
+                      AND inv_header_id IN (:headerIds) AND status=1
+                    ORDER BY %s, create_date, id
+                )
+                SELECT h.id AS history_id, h.inv_header_id,
+                       ih.code AS header_code, ih.transaction AS header_transaction,
+                       ih.status AS header_status, ih.trans_date,
+                       h.command, h.quantity, h.available,
+                       h.item_id, h.site_id, %s AS warehouse_id, %s AS location_id, %s AS lot_id, lot.code AS lot_code,
+                       COUNT(*) OVER() AS total_later_movements
+                FROM scm_inv_service.%s h
+                JOIN rollback_boundary boundary ON boundary.parent_id=h.%s
+                LEFT JOIN scm_inv_service.inv_header ih
+                  ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
+                LEFT JOIN scm_inv_service.lot_master lot
+                  ON lot.company_id=h.company_id AND lot.id=%s
+                WHERE h.company_id=:companyId AND h.status=1
+                  AND h.%s IN (:parentIds)
+                  AND h.inv_header_id NOT IN (:headerIds)
+                  AND (h.create_date>boundary.create_date
+                       OR (h.create_date=boundary.create_date AND h.id>boundary.id))
+                ORDER BY h.create_date, h.id
+                LIMIT 100
+                """.formatted(
+                parentColumn, parentColumn, table, parentColumn,
+                warehouseId, locationId, lotId, table, parentColumn,
+                lotId, parentColumn), queryParams));
+        if (!later.isEmpty()) {
+            throw new IllegalStateException(buildDownstreamMovementMessage(table, later));
+        }
+    }
 
     private String buildDownstreamMovementMessage(
             String table, List<Map<String, Object>> movements
@@ -1731,6 +1788,7 @@ public class TransferMigrationService {
      * Nếu allocation được tạo/sửa sau TRANSFER thì hoàn old_data sẽ xóa nhầm
      * phần giữ chỗ, vì vậy phải chặn như một downstream movement.
      */
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     private void validateDownstreamAllocations(
             List<Map<String, Object>> warehouseHistories,
             Map<String, Object> params
@@ -1823,11 +1881,95 @@ public class TransferMigrationService {
         throw new IllegalStateException(message.toString());
     }
 
+    //*
+     * Lớp chặn cuối cho các writer legacy/direct SQL không sinh history. Master
+     * hiện tại phải đúng bằng trạng thái sau history cuối của batch TRANSFER;
+     * nếu lệch thì tuyệt đối không được ghi đè bằng old_data.
+
+    */
+    private void validateDownstreamAllocations(
+            RequestContext context,
+            List<Map<String, Object>> warehouseHistories,
+            Map<String, Object> params
+    ) {
+        Set<Long> warehouseIds = parentIds(warehouseHistories);
+        Map<String, Object> queryParams = new HashMap<>(params);
+        queryParams.put("parentIds", warehouseIds);
+        List<Map<String, Object>> allocations = mdCatalog.enrichCatalogMaps(context, jdbcTemplate.queryForList("""
+                WITH rollback_boundary AS (
+                    SELECT DISTINCT ON (item_warehouse_id)
+                           item_warehouse_id, create_date
+                    FROM scm_inv_service.item_warehouse_history
+                    WHERE company_id=:companyId
+                      AND inv_header_id IN (:headerIds) AND status=1
+                    ORDER BY item_warehouse_id, create_date, id
+                )
+                SELECT allocation.id AS allocation_id, allocation.type,
+                       allocation.header_id, allocation.transaction_id,
+                       allocation.state, allocation.reserved_quantity,
+                       allocation.executed_quantity, allocation.remaining_quantity,
+                       allocation.item_warehouse_id,
+                       allocation.item_id, allocation.site_id, allocation.warehouse_id, allocation.location_id, ih.code AS inv_header_code, ih.transaction AS inv_header_transaction,
+                       COUNT(*) OVER() AS total_allocations
+                FROM scm_inv_service.item_warehouse_allocation allocation
+                JOIN rollback_boundary boundary
+                  ON boundary.item_warehouse_id=allocation.item_warehouse_id
+                LEFT JOIN scm_inv_service.inv_header ih
+                  ON ih.company_id=allocation.company_id AND ih.id=allocation.header_id
+                WHERE allocation.company_id=:companyId
+                  AND allocation.item_warehouse_id IN (:parentIds)
+                  AND allocation.status<>0
+                  AND UPPER(allocation.state) IN ('HOLD','CONFIRMED')
+                  AND COALESCE(allocation.remaining_quantity,0)>0
+                  AND GREATEST(allocation.create_date,
+                               COALESCE(allocation.modified_date,allocation.create_date))
+                      > boundary.create_date
+                ORDER BY allocation.create_date, allocation.id
+                LIMIT 100
+                """, queryParams));
+        if (allocations.isEmpty()) return;
+
+        long total = Optional.ofNullable(longValue(
+                allocations.getFirst().get("total_allocations")))
+                .orElse((long) allocations.size());
+        StringBuilder message = new StringBuilder(
+                "Không thể rollback TRANSFER: tồn nguồn/đích đang được phiếu phía sau giữ chỗ. ")
+                .append("Tổng allocation=").append(total)
+                .append(". Phải hủy/release giữ chỗ trước.");
+        for (Map<String, Object> row : allocations) {
+            message.append("\n- allocationId=").append(display(row.get("allocation_id")))
+                    .append(", loại=").append(display(row.get("type")))
+                    .append(", state=").append(display(row.get("state")))
+                    .append(", phiếu=").append(display(row.get("inv_header_code")))
+                    .append(" (headerId=").append(display(row.get("header_id")))
+                    .append(", transactionId=").append(display(row.get("transaction_id"))).append(')')
+                    .append(", giữ ban đầu=").append(display(row.get("reserved_quantity")))
+                    .append(", đã dùng=").append(display(row.get("executed_quantity")))
+                    .append(", còn giữ=").append(display(row.get("remaining_quantity")))
+                    .append(", item=").append(displayCodeName(
+                            row.get("item_code"), row.get("item_name"), row.get("item_id")))
+                    .append(", site=").append(displayCodeName(
+                            row.get("site_code"), row.get("site_name"), row.get("site_id")))
+                    .append(", kho=").append(displayCodeName(
+                            row.get("warehouse_code"), row.get("warehouse_name"),
+                            row.get("warehouse_id")))
+                    .append(", vị trí=").append(displayCodeName(
+                            row.get("location_code"), row.get("location_name"),
+                            row.get("location_id")));
+        }
+        if (total > allocations.size()) {
+            message.append("\n- Còn ").append(total - allocations.size())
+                    .append(" allocation khác.");
+        }
+        throw new IllegalStateException(message.toString());
+    }
+
     /**
      * Lớp chặn cuối cho các writer legacy/direct SQL không sinh history. Master
      * hiện tại phải đúng bằng trạng thái sau history cuối của batch TRANSFER;
      * nếu lệch thì tuyệt đối không được ghi đè bằng old_data.
      */
+
     private void validateCurrentMasterSnapshots(Map<String, Object> params) {
         validateCurrentMasterSnapshot("item_site", "item_site_history", "item_site_id", """
                 master.available IS DISTINCT FROM latest.available
@@ -1876,6 +2018,7 @@ public class TransferMigrationService {
      * Phiếu nháp/chờ duyệt có thể đã chọn lot nhưng chưa sinh history. Không
      * chặn case này sẽ để lot_transaction mồ côi khi rollback xóa lot đích mới.
      */
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     private void validateDownstreamLotReferences(
             List<Map<String, Object>> lotHistories,
             Map<String, Object> params
@@ -1923,6 +2066,81 @@ public class TransferMigrationService {
                 ORDER BY tx.create_date, tx.id
                 LIMIT 100
                 """, queryParams);
+        if (references.isEmpty()) return;
+
+        long total = Optional.ofNullable(longValue(
+                references.getFirst().get("total_references")))
+                .orElse((long) references.size());
+        StringBuilder message = new StringBuilder(
+                "Không thể rollback TRANSFER: lô nguồn/đích đã được phiếu phía sau chọn hoặc sử dụng. ")
+                .append("Tổng lot_transaction tham chiếu=").append(total)
+                .append(". Phải xóa/rollback các dòng phụ thuộc trước.");
+        for (Map<String, Object> row : references) {
+            message.append("\n- phiếu=").append(display(row.get("header_code")))
+                    .append(" (id=").append(display(row.get("inv_header_id")))
+                    .append(", loại=").append(display(row.get("header_transaction")))
+                    .append(", status=").append(display(row.get("header_status"))).append(')')
+                    .append(", transactionId=").append(display(row.get("inv_transaction_id")))
+                    .append(", lotTransactionId=").append(display(row.get("lot_transaction_id")))
+                    .append(", refType=").append(display(row.get("ref_type")))
+                    .append(", refCode=").append(display(row.get("ref_code")))
+                    .append(", lô=").append(displayCodeName(
+                            row.get("lot_code"), null, row.get("lot_id")))
+                    .append(", số lượng=").append(display(row.get("quantity")))
+                    .append(' ').append(display(row.get("unit")))
+                    .append(", item=").append(displayCodeName(
+                            row.get("item_code"), row.get("item_name"), null))
+                    .append(", site=").append(displayCodeName(
+                            row.get("site_code"), row.get("site_name"), null))
+                    .append(", kho=").append(displayCodeName(
+                            row.get("warehouse_code"), row.get("warehouse_name"), null))
+                    .append(", vị trí=").append(displayCodeName(
+                            row.get("location_code"), row.get("location_name"), null));
+        }
+        if (total > references.size()) {
+            message.append("\n- Còn ").append(total - references.size())
+                    .append(" lot_transaction tham chiếu khác.");
+        }
+        throw new IllegalStateException(message.toString());
+    }
+    */
+    private void validateDownstreamLotReferences(
+            RequestContext context,
+            List<Map<String, Object>> lotHistories,
+            Map<String, Object> params
+    ) {
+        Set<Long> lotIds = parentIds(lotHistories);
+        Map<String, Object> queryParams = new HashMap<>(params);
+        queryParams.put("lotIds", lotIds);
+        List<Map<String, Object>> references = mdCatalog.enrichCatalogMaps(context, jdbcTemplate.queryForList("""
+                WITH rollback_boundary AS (
+                    SELECT DISTINCT ON (lot_id) lot_id, create_date
+                    FROM scm_inv_service.lot_history
+                    WHERE company_id=:companyId
+                      AND inv_header_id IN (:headerIds) AND status=1
+                    ORDER BY lot_id, create_date, id
+                )
+                SELECT tx.id AS lot_transaction_id, tx.lot_id,
+                       lot.code AS lot_code, tx.ref_type, tx.ref_code,
+                       tx.quantity, tx.unit,
+                       tx.inv_header_id, tx.inv_transaction_id,
+                       ih.code AS header_code, ih.transaction AS header_transaction,
+                       ih.status AS header_status,
+                       tx.item_id,tx.site_id,tx.warehouse_id,tx.location_id,
+                       COUNT(*) OVER() AS total_references
+                FROM scm_inv_service.lot_transaction tx
+                JOIN rollback_boundary boundary ON boundary.lot_id=tx.lot_id
+                LEFT JOIN scm_inv_service.inv_header ih
+                  ON ih.company_id=tx.company_id AND ih.id=tx.inv_header_id
+                LEFT JOIN scm_inv_service.lot_master lot
+                  ON lot.company_id=tx.company_id AND lot.id=tx.lot_id
+                WHERE tx.company_id=:companyId AND tx.lot_id IN (:lotIds)
+                  AND tx.inv_header_id NOT IN (:headerIds) AND tx.status<>0
+                  AND GREATEST(tx.create_date,COALESCE(tx.modified_date,tx.create_date))
+                      > boundary.create_date
+                ORDER BY tx.create_date, tx.id
+                LIMIT 100
+                """, queryParams));
         if (references.isEmpty()) return;
 
         long total = Optional.ofNullable(longValue(
@@ -2306,6 +2524,7 @@ public class TransferMigrationService {
      * caller mới đọc history/master để snapshot không thể bị writer khác đổi
      * trong lúc transaction rollback đang chạy.
      */
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     private void acquireSharedStockLocks(Long companyId, Map<String, Object> params) {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT item.code AS item_code, site.code AS site_code,
@@ -2328,6 +2547,45 @@ public class TransferMigrationService {
             String siteCode = stringValue(row.get("site_code"));
             String warehouseCode = stringValue(row.get("warehouse_code"));
             String lotCode = stringValue(row.get("lot_code"));
+            if (itemCode != null && siteCode != null) {
+                keys.add(RedisLockService.LockKeyBuilder.itemSite(
+                        companyId, itemCode, siteCode));
+                if (warehouseCode != null) {
+                    keys.add(RedisLockService.LockKeyBuilder.itemWarehouse(
+                            companyId, itemCode, siteCode, warehouseCode));
+                }
+            }
+            if (lotCode != null) {
+                keys.add(RedisLockService.LockKeyBuilder.lot(companyId, lotCode));
+            }
+        }
+        if (keys.isEmpty()) {
+            throw new IllegalStateException(
+                    "Không dựng được Redis stock lock cho TRANSFER rollback");
+        }
+        redisLockService.acquireItemLocksUntilTransactionCompletion(
+                keys.stream().sorted().toList());
+    }
+    */
+    private void acquireSharedStockLocks(RequestContext context, Map<String, Object> params) {
+        Long companyId = context.getCompanyId();
+        List<Map<String, Object>> rows = mdCatalog.enrichCatalogMaps(context, jdbcTemplate.queryForList("""
+                SELECT tx.item_id,tx.site_id,tx.warehouse_id,lot.code AS lot_code
+                FROM scm_inv_service.lot_transaction tx
+                LEFT JOIN scm_inv_service.lot_master lot
+                  ON lot.company_id=tx.company_id AND lot.id=tx.lot_id
+                WHERE tx.company_id=:companyId
+                  AND tx.inv_header_id IN (:headerIds) AND tx.status<>0
+                """, params));
+        Set<String> keys = new LinkedHashSet<>();
+        for (Map<String, Object> row : rows) {
+            String itemCode = stringValue(row.get("item_code"));
+            String siteCode = stringValue(row.get("site_code"));
+            String warehouseCode = stringValue(row.get("warehouse_code"));
+            String lotCode = stringValue(row.get("lot_code"));
+            if (itemCode == null || siteCode == null || warehouseCode == null) {
+                throw new IllegalStateException("Thiếu danh mục MD để khóa tồn TRANSFER.");
+            }
             if (itemCode != null && siteCode != null) {
                 keys.add(RedisLockService.LockKeyBuilder.itemSite(
                         companyId, itemCode, siteCode));

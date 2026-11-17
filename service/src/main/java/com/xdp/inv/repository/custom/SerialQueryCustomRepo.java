@@ -95,6 +95,7 @@ public class SerialQueryCustomRepo {
             END
             """;
 
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
     private static final String SUMMARY_SELECT = """
             SELECT
                 serial.id AS serial_id,
@@ -128,7 +129,34 @@ public class SerialQueryCustomRepo {
                 ) THEN TRUE ELSE FALSE END AS reserved,
                 serial.source_transaction_id
             """;
+     */
+    private static final String SUMMARY_SELECT = """
+            SELECT
+                serial.id AS serial_id,
+                serial.serial_code,
+                serial.supplier_serial_code,
+                serial.source_type,
+                serial.item_id AS item_id,
+                lot.id AS lot_id,
+                lot.code AS lot_code,
+                inventory.site_id AS site_id,
+                inventory.warehouse_id AS warehouse_id,
+                inventory.location_id AS location_id,
+                serial.state,
+            """ + SUMMARY_LIFECYCLE_EXPRESSION + """
+                 AS lifecycle_status,
+                CASE WHEN inventory.id IS NOT NULL THEN TRUE ELSE FALSE END AS in_stock,
+                CASE WHEN EXISTS (
+                    SELECT 1
+                    FROM {db_schema}.serial_transaction reservation
+                    WHERE reservation.company_id = serial.company_id
+                      AND reservation.serial_id = serial.id
+                      AND reservation.state = :draftState
+                ) THEN TRUE ELSE FALSE END AS reserved,
+                serial.source_transaction_id
+                """;
 
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
     private static final String SUMMARY_FROM = """
             FROM {db_schema}.serial serial
             LEFT JOIN {db_schema}.serial_inventory inventory
@@ -150,7 +178,18 @@ public class SerialQueryCustomRepo {
                 ON location.id = inventory.location_id
                AND location.company_id = serial.company_id
             """;
+     */
+    private static final String SUMMARY_FROM = """
+            FROM {db_schema}.serial serial
+            LEFT JOIN {db_schema}.serial_inventory inventory
+                ON inventory.serial_id = serial.id
+               AND inventory.company_id = serial.company_id
+            LEFT JOIN {db_schema}.lot_master lot
+                ON lot.id = inventory.lot_id
+               AND lot.company_id = serial.company_id
+            """;
 
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
     private static final String HEADER_SELECT = """
             SELECT
                 serial.id AS serial_id,
@@ -188,7 +227,32 @@ public class SerialQueryCustomRepo {
                 header.trans_type,
                 history.state AS history_state
             """;
+     */
+    private static final String HEADER_SELECT = """
+            SELECT
+                serial.id AS serial_id,
+                serial.serial_code,
+                serial.supplier_serial_code,
+                serial.source_type,
+                serial.item_id AS item_id,
+                lot.id AS lot_id,
+                lot.code AS lot_code,
+                history.site_id AS site_id,
+                history.warehouse_id AS warehouse_id,
+                history.location_id,
+                history.to_site_id,
+                history.to_warehouse_id,
+                history.to_location_id,
+                history.to_lot_id,
+                to_lot.code AS to_lot_code,
+                history.header_id,
+                header.code AS header_code,
+                header.transaction,
+                header.trans_type,
+                history.state AS history_state
+            """;
 
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
     private static final String HEADER_FROM = """
             FROM {db_schema}.serial serial
             JOIN {db_schema}.serial_transaction history
@@ -225,6 +289,22 @@ public class SerialQueryCustomRepo {
                 ON to_location.id = history.to_location_id
                AND to_location.company_id = serial.company_id
             """;
+     */
+    private static final String HEADER_FROM = """
+            FROM {db_schema}.serial serial
+            JOIN {db_schema}.serial_transaction history
+                ON history.serial_id = serial.id
+               AND history.company_id = serial.company_id
+            JOIN {db_schema}.inv_header header
+                ON header.id = history.header_id
+               AND header.company_id = serial.company_id
+            LEFT JOIN {db_schema}.lot_master lot
+                ON lot.id = history.lot_id
+               AND lot.company_id = serial.company_id
+            LEFT JOIN {db_schema}.lot_master to_lot
+                ON to_lot.id = history.to_lot_id
+               AND to_lot.company_id = serial.company_id
+            """;
 
     private static final String HEADER_COUNT_FROM = """
             FROM {db_schema}.serial serial
@@ -241,6 +321,16 @@ public class SerialQueryCustomRepo {
 
     final NamedParameterJdbcTemplate jdbcTemplate;
 
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
+    public Page<SerialSummaryResponse> search(Long companyId, SerialFilter filter, Pageable pageable) {
+        SerialQueryParts parts = queryParts(companyId);
+        appendSummaryFilters(parts, filter);
+        String dataSql = sql(SUMMARY_SELECT + SUMMARY_FROM + parts.where
+                + " ORDER BY serial.create_date DESC, serial.id DESC");
+        String countSql = sql("SELECT COUNT(serial.id) " + summaryCountFrom(filter) + parts.where);
+        return executePage(dataSql, countSql, parts.parameters, pageable, this::mapSummary);
+    }
+     */
     public Page<SerialSummaryResponse> search(Long companyId, SerialFilter filter, Pageable pageable) {
         SerialQueryParts parts = queryParts(companyId);
         appendSummaryFilters(parts, filter);
@@ -250,6 +340,21 @@ public class SerialQueryCustomRepo {
         return executePage(dataSql, countSql, parts.parameters, pageable, this::mapSummary);
     }
 
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
+    public Page<SerialByHeaderResponse> searchByHeader(
+            Long companyId,
+            SerialFilter filter,
+            Pageable pageable
+    ) {
+        SerialQueryParts parts = queryParts(companyId);
+        appendHeaderFilters(parts, filter);
+        String dataSql = sql(HEADER_SELECT + HEADER_FROM + parts.where
+                + " ORDER BY serial.create_date DESC, serial.id DESC, "
+                + "history.create_date DESC, history.id DESC");
+        String countSql = sql("SELECT COUNT(history.id) " + HEADER_COUNT_FROM + parts.where);
+        return executePage(dataSql, countSql, parts.parameters, pageable, this::mapByHeader);
+    }
+     */
     public Page<SerialByHeaderResponse> searchByHeader(
             Long companyId,
             SerialFilter filter,
@@ -265,6 +370,15 @@ public class SerialQueryCustomRepo {
     }
 
     /** Xuat toan bo ket qua theo filter, khong chay count query. */
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
+    public List<SerialSummaryResponse> export(Long companyId, SerialFilter filter) {
+        SerialQueryParts parts = queryParts(companyId);
+        appendSummaryFilters(parts, filter);
+        String dataSql = sql(SUMMARY_SELECT + SUMMARY_FROM + parts.where
+                + " ORDER BY serial.create_date DESC, serial.id DESC");
+        return jdbcTemplate.query(dataSql, parts.parameters, this::mapSummary);
+    }
+     */
     public List<SerialSummaryResponse> export(Long companyId, SerialFilter filter) {
         SerialQueryParts parts = queryParts(companyId);
         appendSummaryFilters(parts, filter);
@@ -274,6 +388,16 @@ public class SerialQueryCustomRepo {
     }
 
     /** Xuat lich su theo chung tu voi cung bo loc cua man hinh. */
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
+    public List<SerialByHeaderResponse> exportByHeader(Long companyId, SerialFilter filter) {
+        SerialQueryParts parts = queryParts(companyId);
+        appendHeaderFilters(parts, filter);
+        String dataSql = sql(HEADER_SELECT + HEADER_FROM + parts.where
+                + " ORDER BY serial.create_date DESC, serial.id DESC, "
+                + "history.create_date DESC, history.id DESC");
+        return jdbcTemplate.query(dataSql, parts.parameters, this::mapByHeader);
+    }
+     */
     public List<SerialByHeaderResponse> exportByHeader(Long companyId, SerialFilter filter) {
         SerialQueryParts parts = queryParts(companyId);
         appendHeaderFilters(parts, filter);
@@ -474,19 +598,11 @@ public class SerialQueryCustomRepo {
                 .supplierSerialCode(rs.getString("supplier_serial_code"))
                 .sourceType(rs.getString("source_type"))
                 .itemId(nullableLong(rs, "item_id"))
-                .itemCode(rs.getString("item_code"))
-                .itemName(rs.getString("item_name"))
                 .lotId(nullableLong(rs, "lot_id"))
                 .lotCode(rs.getString("lot_code"))
                 .siteId(nullableLong(rs, "site_id"))
-                .siteCode(rs.getString("site_code"))
-                .siteName(rs.getString("site_name"))
                 .warehouseId(nullableLong(rs, "warehouse_id"))
-                .warehouseCode(rs.getString("warehouse_code"))
-                .warehouseName(rs.getString("warehouse_name"))
                 .locationId(nullableLong(rs, "location_id"))
-                .locationCode(rs.getString("location_code"))
-                .locationName(rs.getString("location_name"))
                 .state(rs.getString("state"))
                 .lifecycleStatus(rs.getString("lifecycle_status"))
                 .inStock(rs.getBoolean("in_stock"))
@@ -502,28 +618,14 @@ public class SerialQueryCustomRepo {
                 .supplierSerialCode(rs.getString("supplier_serial_code"))
                 .sourceType(rs.getString("source_type"))
                 .itemId(nullableLong(rs, "item_id"))
-                .itemCode(rs.getString("item_code"))
-                .itemName(rs.getString("item_name"))
                 .lotId(nullableLong(rs, "lot_id"))
                 .lotCode(rs.getString("lot_code"))
                 .siteId(nullableLong(rs, "site_id"))
-                .siteCode(rs.getString("site_code"))
-                .siteName(rs.getString("site_name"))
                 .warehouseId(nullableLong(rs, "warehouse_id"))
-                .warehouseCode(rs.getString("warehouse_code"))
-                .warehouseName(rs.getString("warehouse_name"))
                 .locationId(nullableLong(rs, "location_id"))
-                .locationCode(rs.getString("location_code"))
-                .locationName(rs.getString("location_name"))
                 .toSiteId(nullableLong(rs, "to_site_id"))
-                .toSiteCode(rs.getString("to_site_code"))
-                .toSiteName(rs.getString("to_site_name"))
                 .toWarehouseId(nullableLong(rs, "to_warehouse_id"))
-                .toWarehouseCode(rs.getString("to_warehouse_code"))
-                .toWarehouseName(rs.getString("to_warehouse_name"))
                 .toLocationId(nullableLong(rs, "to_location_id"))
-                .toLocationCode(rs.getString("to_location_code"))
-                .toLocationName(rs.getString("to_location_name"))
                 .toLotId(nullableLong(rs, "to_lot_id"))
                 .toLotCode(rs.getString("to_lot_code"))
                 .headerId(nullableLong(rs, "header_id"))

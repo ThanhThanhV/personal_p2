@@ -1,6 +1,9 @@
 package com.xdp.scm_inv.sdk.dto.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import lombok.AllArgsConstructor;

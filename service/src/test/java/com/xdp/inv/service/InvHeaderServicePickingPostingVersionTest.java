@@ -188,7 +188,8 @@ class InvHeaderServicePickingPostingVersionTest {
                             .equals(sourceType)) {
                         verify(allocationService).completeRequestGI(context, id);
                     } else {
-                        verifyNoInteractions(allocationService);
+                        verify(allocationService).isDoPickingGoodsIssue(context, id);
+                        Mockito.verifyNoMoreInteractions(allocationService);
                     }
 
                     verifyNoInteractions(integrationService);

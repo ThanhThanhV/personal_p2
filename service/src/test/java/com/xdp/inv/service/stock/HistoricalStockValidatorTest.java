@@ -2,6 +2,7 @@ package com.xdp.inv.service.stock;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.service.stock.HistoricalStockValidator.Document;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
@@ -35,11 +36,45 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.argThat;
 
 class HistoricalStockValidatorTest {
+
+    @Test
+    void missingMdConfigurationCannotBeTreatedAsSuccessfulValidation() throws Exception {
+        Connection connection = connectionReturning(Map.of("reason", "SOURCE"));
+        MdInventoryCatalog catalog = mock(MdInventoryCatalog.class);
+        BusinessException failure = new BusinessException(ValidationCode.item_validate_usage_query_failed);
+        when(catalog.itemsWithExchangesByIds(any(), any())).thenThrow(failure);
+        HistoricalStockValidator validator = new HistoricalStockValidator(mock(DataSource.class),
+                new ObjectMapper().findAndRegisterModules(), catalog);
+
+        assertThatThrownBy(() -> validator.validate(connection, RequestContext.of(137L, "tester"),
+                List.of(new Document(1L, "GI-1", "GI", "GI-OTHER", null, Instant.EPOCH))))
+                .isSameAs(failure);
+
+        verify(connection, never()).prepareStatement(argThat(sql -> sql.contains("WITH md_items AS")));
+    }
+
+    @Test
+    void historicalQueryUsesMdConfigurationAndKeepsSnapshotConversionAndFailureOnMissingItems() {
+        assertThat(HistoricalStockSql.VALIDATE).contains("FROM md_exchanges e", "LEFT JOIN md_items i",
+                        "r.quantity*r.base_quantity/r.line_quantity", "ROWS UNBOUNDED PRECEDING",
+                        "r.base_amount IS NULL", "r.trans_date IS NULL", "BOOL_OR(proposed) proposed",
+                        "prior.receipts::text receipts_before", "later.receipts::text receipts_after",
+                        "current_stock.on_hand current_on_hand", "FROM first_failure f",
+                        "COALESCE(f.location_id,0)<=0 OR m.location_id=f.location_id")
+                .doesNotContain("JOIN scm_inv_service.item ", "FROM scm_inv_service.item_exchange ",
+                        "JOIN scm_inv_service.site ", "JOIN scm_inv_service.warehouse ", "JOIN scm_inv_service.warehouse_location ");
+    }
     @ParameterizedTest
     @CsvSource({"GI,GI-OTHER,true", "GI,GI-MATERIAL,true", "TRANSFER,TRANSFER,true", "ADJ,ADJ-OUT,true",
             "ADJ-OUT,ADJ-OUT,true", "ADJ,ADJ-IN,false", "ADJ,ADJ-COST,false", "GR,GR-PROD,false"})
@@ -53,7 +88,7 @@ class HistoricalStockValidatorTest {
     @Test
     void receiptsDoNotAddADatabaseRead() {
         DataSource source = mock(DataSource.class);
-        HistoricalStockValidator validator = new HistoricalStockValidator(source, new ObjectMapper());
+        HistoricalStockValidator validator = new HistoricalStockValidator(source, new ObjectMapper(), mock(MdInventoryCatalog.class));
         validator.validate(RequestContext.of(137L, "test"),
                 new Document(1L, "GR-1", "GR", "GR-PROD", null, Instant.EPOCH));
         verifyNoInteractions(source);
@@ -63,7 +98,7 @@ class HistoricalStockValidatorTest {
     void missingTransDateFailsBeforeReadingDatabaseInsteadOfUsingDocumentDateOrCurrentTime() {
         DataSource source = mock(DataSource.class);
         Connection connection = mock(Connection.class);
-        HistoricalStockValidator validator = new HistoricalStockValidator(source, new ObjectMapper());
+        HistoricalStockValidator validator = new HistoricalStockValidator(source, new ObjectMapper(), mock(MdInventoryCatalog.class));
         assertThatThrownBy(() -> validator.validate(connection, RequestContext.of(137L, "test"),
                 List.of(new Document(1L, "GI-1", "GI", "GI-OTHER", null, null))))
                 .isInstanceOfSatisfying(BusinessException.class, failure -> assertThat(failure.getCode())
@@ -77,7 +112,7 @@ class HistoricalStockValidatorTest {
         Connection connection = mock(Connection.class);
         when(connection.prepareStatement(anyString())).thenThrow(new SQLException("private SQL details", "42703"));
         HistoricalStockValidator validator = new HistoricalStockValidator(source,
-                new ObjectMapper().findAndRegisterModules());
+                new ObjectMapper().findAndRegisterModules(), catalog());
         assertThatThrownBy(() -> validator.validate(connection, RequestContext.of(137L, "test"),
                 List.of(new Document(1L, "GI-1", "GI", "GI-OTHER", null, Instant.EPOCH))))
                 .isInstanceOfSatisfying(BusinessException.class, failure -> {
@@ -141,7 +176,7 @@ class HistoricalStockValidatorTest {
         error.put("later_receipt_count", hasLaterReceipts ? 1L : 0L);
         Connection connection = connectionReturning(error);
         HistoricalStockValidator validator = new HistoricalStockValidator(mock(DataSource.class),
-                new ObjectMapper().findAndRegisterModules());
+                new ObjectMapper().findAndRegisterModules(), catalog());
 
         BusinessException failure = catchThrowableOfType(BusinessException.class,
                 () -> validator.validate(connection, RequestContext.of(137L, "test"),
@@ -201,6 +236,12 @@ class HistoricalStockValidatorTest {
                 .containsOnlyOnce("Kiểm tra tồn lịch sử thất bại:");
     }
 
+    private static MdInventoryCatalog catalog() {
+        MdInventoryCatalog catalog = mock(MdInventoryCatalog.class);
+        when(catalog.enrichCatalogMaps(any(), anyList(), anyMap())).thenAnswer(call -> call.getArgument(1));
+        return catalog;
+    }
+
     @Test
     void unknownCurrentStockIsExplicitAndDoesNotHideTheHistoricalError() throws Exception {
         Map<String, Object> error = new LinkedHashMap<>();
@@ -213,7 +254,7 @@ class HistoricalStockValidatorTest {
         error.put("stock_unit", "KG");
         error.put("current_on_hand", null);
         HistoricalStockValidator validator = new HistoricalStockValidator(mock(DataSource.class),
-                new ObjectMapper().findAndRegisterModules());
+                new ObjectMapper().findAndRegisterModules(), catalog());
         BusinessException failure = catchThrowableOfType(BusinessException.class,
                 () -> validator.validate(connectionReturning(error), RequestContext.of(137L, "test"),
                         List.of(new Document(1L, "GI-1", "GI", "GI-OTHER", null, Instant.EPOCH))));
@@ -239,7 +280,16 @@ class HistoricalStockValidatorTest {
         PreparedStatement statement = mock(PreparedStatement.class);
         ResultSet resultSet = mock(ResultSet.class);
         ResultSetMetaData metadata = mock(ResultSetMetaData.class);
-        when(connection.prepareStatement(anyString())).thenReturn(statement);
+        PreparedStatement itemStatement = mock(PreparedStatement.class);
+        ResultSet itemRows = mock(ResultSet.class);
+        ResultSetMetaData itemMetadata = mock(ResultSetMetaData.class);
+        when(itemStatement.executeQuery()).thenReturn(itemRows);
+        when(itemRows.next()).thenReturn(true, false);
+        when(itemRows.getMetaData()).thenReturn(itemMetadata);
+        when(itemMetadata.getColumnCount()).thenReturn(1);
+        when(itemRows.getLong(1)).thenReturn(10L);
+        when(connection.prepareStatement(anyString())).thenAnswer(call ->
+                ((String) call.getArgument(0)).contains("requested_items AS") ? itemStatement : statement);
         when(statement.executeQuery()).thenReturn(resultSet);
         when(resultSet.next()).thenReturn(true, false);
         when(resultSet.getMetaData()).thenReturn(metadata);

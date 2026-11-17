@@ -1,5 +1,11 @@
 package com.xdp.inv.handler.transaction;
 
+import com.xdp.inv.integration.MdItemExchangeService;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
@@ -20,7 +26,7 @@ import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
-import com.xdp.scm_inv.sdk.utils.UnitConverter;
+import com.xdp.inv.service.support.MdUnitConverter;
 import jakarta.annotation.PreDestroy;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
@@ -74,11 +80,9 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     @Autowired
     protected ItemWarehouseService itemWarehouseService;
 
-    @Autowired
-    protected WarehouseService warehouseService;
 
     @Autowired
-    protected WarehouseLocationService warehouseLocationService;
+    protected MdInventoryCatalog mdCatalog;
 
     @Autowired
     protected InvTransactionService invTransactionService;
@@ -89,13 +93,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     @Autowired
     protected ConfigService configService;
 
-    @Autowired
-    protected SiteService siteService;
-
-    @Autowired
-    protected ItemService itemService;
-
-    private ItemExchangeService itemExchangeService;
+    private MdItemExchangeService mdItemExchangeService;
 
     @Autowired
     protected AccountUsageValidator accountUsageValidator;
@@ -115,8 +113,8 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     protected ExecutorService CPU_POOL;
 
     @Autowired
-    void configureItemExchangeService(ItemExchangeService itemExchangeService) {
-        this.itemExchangeService = itemExchangeService;
+    void configureMdItemExchangeService(MdItemExchangeService mdItemExchangeService) {
+        this.mdItemExchangeService = mdItemExchangeService;
     }
 
     @PreDestroy
@@ -183,7 +181,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         // Business được tạo bằng new không nhận @Autowired. Truyền dependency từ handler Spring
         // trước khi validate; service chỉ dùng Item/exchanges đã nạp batch, không query từng dòng.
         if (handler instanceof AbstractBusinessHandler<?> business) {
-            business.configureQuantityPolicy(itemExchangeService);
+            business.configureQuantityPolicy(mdItemExchangeService);
         }
 
         // 5, Neu có xoa thi xu ly Xoa
@@ -246,20 +244,20 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         try {
             RefTransactionResponse response = new RefTransactionResponse();
             // Du lieu Hang hoa
-            response.getItemDTOMap().putAll(itemService.findMapByCodes(context, idCollector.getItemCodes()));
+            response.getItemDTOMap().putAll(mdCatalog.transactionItemsByCodes(context, idCollector.getItemCodes()));
             Set<Long> itemIds = new HashSet<>(idCollector.getItemIds());
             itemIds.removeAll(response.getItemDTOByIdMap().keySet());
-            response.getItemDTOByIdMap().putAll(itemService.findMapByIds(context, itemIds));
+            response.getItemDTOByIdMap().putAll(mdCatalog.transactionItemsByIds(context, itemIds));
 
             // Du lieu Kho
             response.getWarehouseDTOMap().putAll(
-                    warehouseService.findMapByCodes(context, idCollector.getWarehouseCodes()));
+                    mdCatalog.warehousesByCodes(context, idCollector.getWarehouseCodes()));
 
             // Du lieu Giao dich
             Map<Long, InvTransactionDTO> invTransactionMap = invTransactionService.getMapDTOByIds(context, idCollector.getRecordIds(), deleteIds);
 
             // Du lieu Site
-            response.getSiteDTOMap().putAll(siteService.findMapByCodes(context, idCollector.getSiteCodes()));
+            response.getSiteDTOMap().putAll(mdCatalog.sitesByCodes(context, idCollector.getSiteCodes()));
             response.setInvTransactionDTOMap(new ConcurrentHashMap<>(invTransactionMap));
             response.setCompany(configService.isCompany(context));
 
@@ -309,12 +307,12 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         Map<String, WarehouseLocationDTO> locations = response.getWarehouseLocationDTOMap();
         Set<String> locationCodes = new HashSet<>(collector.getLocationCodes());
         locationCodes.removeAll(locations.keySet());
-        locations.putAll(warehouseLocationService.findMapByCodes(context, locationCodes));
+        locations.putAll(mdCatalog.locationsByCodes(context, locationCodes));
         response.setWarehouseLocationDTOMap(locations);
         Map<Long, WarehouseLocationDTO> locationsById = response.getWarehouseLocationDTOByIdMap();
         Set<Long> locationIds = new HashSet<>(collector.getLocationIds());
         locationIds.removeAll(locationsById.keySet());
-        locationsById.putAll(warehouseLocationService.findMapByIds(context, locationIds));
+        locationsById.putAll(mdCatalog.locationsByIds(context, locationIds));
 
         Set<String> warehouseCodes = new HashSet<>(collector.getWarehouseCodes());
         Set<Long> warehouseIds = new HashSet<>(collector.getWarehouseIds());
@@ -332,11 +330,11 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
         Map<String, WarehouseDTO> warehouses = response.getWarehouseDTOMap();
         warehouseCodes.removeAll(warehouses.keySet());
-        warehouses.putAll(warehouseService.findMapByCodes(context, warehouseCodes));
+        warehouses.putAll(mdCatalog.warehousesByCodes(context, warehouseCodes));
         response.setWarehouseDTOMap(warehouses);
         Map<Long, WarehouseDTO> warehousesById = response.getWarehouseDTOByIdMap();
         warehouseIds.removeAll(warehousesById.keySet());
-        warehousesById.putAll(warehouseService.findMapByIds(context, warehouseIds));
+        warehousesById.putAll(mdCatalog.warehousesByIds(context, warehouseIds));
         for (WarehouseDTO warehouse : warehousesById.values()) {
             if (ObjectUtils.isNotEmpty(warehouse.getSiteCode())) siteCodes.add(warehouse.getSiteCode());
             if (warehouse.getSiteId() != null) siteIds.add(warehouse.getSiteId());
@@ -344,11 +342,11 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
         Map<String, SiteDTO> sites = response.getSiteDTOMap();
         siteCodes.removeAll(sites.keySet());
-        sites.putAll(siteService.findMapByCodes(context, siteCodes));
+        sites.putAll(mdCatalog.sitesByCodes(context, siteCodes));
         response.setSiteDTOMap(sites);
         Map<Long, SiteDTO> sitesById = response.getSiteDTOByIdMap();
         siteIds.removeAll(sitesById.keySet());
-        sitesById.putAll(siteService.findMapByIds(context, siteIds));
+        sitesById.putAll(mdCatalog.sitesByIds(context, siteIds));
     }
 
     // Child provides BusinessHandler implementation
@@ -407,7 +405,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         BigDecimal baseQuantity = MapUtils.safe(transaction.getQuantity());
 
         if (!Objects.equals(itemDTO.getUnit(), transaction.getUnit())) {
-            Map<String, BigDecimal> exchangeMap = UnitConverter.convertAll(
+            Map<String, BigDecimal> exchangeMap = MdUnitConverter.convertAll(
                     itemDTO,
                     transaction.getUnit(),
                     baseQuantity
@@ -437,7 +435,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             return BigDecimal.ZERO;
         }
 
-        return UnitConverter.convertAll(itemDTO, unit, quantity)
+        return MdUnitConverter.convertAll(itemDTO, unit, quantity)
                 .getOrDefault(itemDTO.getUnit(), BigDecimal.ZERO);
     }
 
