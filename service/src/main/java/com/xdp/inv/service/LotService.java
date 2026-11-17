@@ -2284,11 +2284,16 @@ public class LotService {
     @Transactional(readOnly = true)
     public Map<Long, LotMasterDTO> getLotMasterMapByRefIds(RequestContext context, Set<Long> refIds) {
         try (Stream<LotMasterDTO> stream = mdCatalog.readCatalogRows(context, lotMasterRepo.getLotMasterByRefIds(context.getCompanyId(), refIds)).stream()) {
-            return stream.collect(Collectors.toMap(
-                    LotMasterDTO::getInvTransactionRefId,
-                    Function.identity(),
-                    (existing, replacement) -> existing
-            ));
+            Map<Long, LotMasterDTO> result = new HashMap<>();
+            stream.forEach(dto -> {
+                if (dto.getInvTransactionRefId() != null) {
+                    result.putIfAbsent(dto.getInvTransactionRefId(), dto);
+                }
+                if (dto.getInvTransactionId() != null) {
+                    result.putIfAbsent(dto.getInvTransactionId(), dto);
+                }
+            });
+            return result;
         } catch (Exception e) {
             log.error("---> Error fetching LotMasterDTO map for refIds={}", refIds, e);
             return Collections.emptyMap();

@@ -167,4 +167,19 @@ public class InvReceiptReferenceController {
             return ResponseUtils.handlerException(e);
         }
     }
+
+    @PostMapping("/inv-transaction/by-ids")
+    @Operation(summary = "Lấy thông tin các dòng phiếu nhập kho theo danh sách ID")
+    @ActionMapping(action = Permission.VIEW)
+    public ResponseEntity<?> getReceiptTransactionsByIds(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody List<Long> ids
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.getReceiptTransactionsByIds(RequestContext.of(cid, uid), ids));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 }
