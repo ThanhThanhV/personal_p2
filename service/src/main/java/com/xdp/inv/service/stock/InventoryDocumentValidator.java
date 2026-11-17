@@ -44,18 +44,25 @@ public class InventoryDocumentValidator {
             @Schema(description = "Mã phiếu dùng hiển thị lỗi") String code,
             @Schema(description = "Loại nghiệp vụ đã chuẩn hóa") String transaction,
             @Schema(description = "Backend xác định có cần kiểm tồn hiện tại theo trạng thái/loại phiếu")
-            @JsonProperty("check_stock") boolean checkStock) {
+            @JsonProperty("check_stock") boolean checkStock,
+            @JsonProperty("check_duplicates") boolean checkDuplicates) {
+
+        public Document(Long id, String code, String transaction, boolean checkStock) {
+            this(id, code, transaction, checkStock, true);
+        }
 
         public static Document of(InvHeader header) {
             return new Document(header.getId(), header.getCode(), header.getTransaction(),
                     shouldCheckStock(header.getStatus(), header.getRefType(),
-                            HistoricalStockValidator.Document.of(header).consumesStock()));
+                            HistoricalStockValidator.Document.of(header).consumesStock()),
+                    !ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(header.getRefType()));
         }
 
         public static Document of(InvHeaderDTO header) {
             return new Document(header.getId(), header.getCode(), header.getTransaction(),
                     shouldCheckStock(header.getStatus(), header.getRefType(),
-                            HistoricalStockValidator.Document.of(header).consumesStock()));
+                            HistoricalStockValidator.Document.of(header).consumesStock()),
+                    !ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(header.getRefType()));
         }
 
         private static boolean shouldCheckStock(Integer status, String refType, boolean consumesStock) {

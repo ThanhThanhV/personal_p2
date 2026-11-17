@@ -41,7 +41,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             WITH requested AS (
               -- Metadata chỉ chứa các phiếu đang lưu/import/gửi duyệt; check_stock do trạng thái/loại phiếu quyết định.
               SELECT * FROM jsonb_to_recordset(CAST(:documents AS jsonb)) AS r(
-                id bigint,code text,transaction text,check_stock boolean)
+                id bigint,code text,transaction text,check_stock boolean,check_duplicates boolean)
             ), lines AS (
               -- Dùng dòng hàng chính, không đếm các lô phân bổ của cùng một dòng thành hàng trùng.
               -- Legacy chỉ có lot_transaction mới dùng nhánh sau; điều chuyển chỉ lấy chiều SOURCE.
@@ -60,7 +60,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             ), duplicates AS (
               -- Cấp kho (location NULL/0) là một nhóm riêng, khác các dòng có vị trí cụ thể.
               SELECT id,MIN(code) code,item_id,site_id,warehouse_id,location_id
-              FROM lines GROUP BY id,item_id,site_id,warehouse_id,location_id HAVING COUNT(*)>1
+              -- Phiếu hủy giữ nguyên từng dòng nguồn legacy; chỉ bỏ chặn trùng, không bỏ kiểm tồn/WAC.
+              FROM lines WHERE COALESCE(check_duplicates,true)
+              GROUP BY id,item_id,site_id,warehouse_id,location_id HAVING COUNT(*)>1
             ), exchanges AS (
               -- Đọc quy đổi một lần cho toàn batch; chỉ cần cho các dòng thực sự phải kiểm tồn hiện tại.
               SELECT DISTINCT ON (e.item_id,LOWER(e.from_unit),LOWER(e.to_unit))

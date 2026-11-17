@@ -65,6 +65,10 @@ final class RevalueMonthlyProjection {
     }
 
     void refresh(boolean rebuildQuantities) {
+        refresh(rebuildQuantities, rebuildQuantities);
+    }
+
+    void refresh(boolean rebuildQuantities, boolean monthlyAverageAtWarehouse) {
         // Gom movement một lượt rồi prefix theo tháng: O(movement + bucket*month), không quét toàn chuỗi mỗi tháng.
         Map<String, Map<LocalDate, Month>> monthly = new HashMap<>();
         Map<String, ObjectNode> dimensions = new HashMap<>();
@@ -88,7 +92,8 @@ final class RevalueMonthlyProjection {
             ObjectNode line = rows.get("inv_transaction", event.transaction());
             boolean monthlyAverage = !receipt && !transfer(header) && !adjust(header) && !isReturn(header) && !cancel(header)
                     && "MOVING_AVERAGE".equalsIgnoreCase(text(line, "pricing_method"))
-                    && (rebuildQuantities || object(line.get("data")).path("inventoryWacMonthlyWarehouseAverage").asBoolean());
+                    && (monthlyAverageAtWarehouse
+                        || object(line.get("data")).path("inventoryWacMonthlyWarehouseAverage").asBoolean());
             Map<LocalDate, Month> bucket = monthly.computeIfAbsent(key, ignored -> new HashMap<>());
             bucket.put(month, bucket.getOrDefault(month, Month.empty()).add(event.quantity(), amount,
                     receipt, monthlyAverage));

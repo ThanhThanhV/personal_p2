@@ -6,6 +6,7 @@ import com.xdp.inv.handler.cancel_document.process.CancellationSourceData;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.service.PoReceivingBalanceService;
+import com.xdp.inv.service.LogSyncDataService;
 import com.xdp.inv.service.GrPoRefService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -24,6 +25,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Hủy GR theo đúng lượng của phiếu nguồn. Với LotMaster MANUAL dùng chung, một
@@ -45,6 +47,8 @@ public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
     private SharedGrHeaderAPI grHeaderApi;
     @Autowired
     private PoReceivingBalanceService receivingBalanceService;
+    @Autowired
+    private LogSyncDataService logSyncDataService;
 
     @Override
     public String getType() {
@@ -62,25 +66,31 @@ public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
         Map<String, BigDecimal> siteDemand = new HashMap<>();
         for (InvTransactionDTO tx : transactions) {
             LotMasterDTO lot = source.lotsById().get(tx.getLotId());
-            if (lot == null) throw new BusinessException(ValidationCode.lot_not_found);
+            if (lot == null) {
+                throw new BusinessException(ValidationCode.lot_not_found);
+            }
             if (lot.getQuantity() == null || lot.getAvailable() == null) {
                 throw new BusinessException(
                         ValidationCode.inv_transaction_validate_not_found_check_row_lot_enough_quantity,
                         lot.getCode());
             }
             BigDecimal quantity = movementQuantity(tx);
-            if (quantity.signum() <= 0)
+            if (quantity.signum() <= 0) {
                 throw new BusinessException(
                         ValidationCode.inv_transaction_validate_not_found_check_row_lot_enough_quantity,
                         lot.getCode());
+            }
             lotDemand.merge(lot.getId(), quantity, BigDecimal::add);
             String warehouseKey = CancellationSourceData.warehouseKey(tx);
             ItemWarehouseDTO warehouse = source.warehousesByIdentity().get(warehouseKey);
-            if (warehouse == null) throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
+            if (warehouse == null) {
+                throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
+            }
             warehouseDemand.merge(warehouseKey, quantity, BigDecimal::add);
             String siteKey = CancellationSourceData.siteKey(source.companyLevel(), tx);
-            if (!source.sitesByIdentity().containsKey(siteKey))
+            if (!source.sitesByIdentity().containsKey(siteKey)) {
                 throw new BusinessException(ValidationCode.item_site_validate_not_found);
+            }
             siteDemand.merge(siteKey, quantity, BigDecimal::add);
             String invoiceKey = source.apInvoiceKeyByTransactionId().get(tx.getId());
             if (invoiceKey != null && source.apInvoicesByGrTransaction().containsKey(invoiceKey)) {
@@ -92,20 +102,23 @@ public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
         warehouseDemand.forEach((key, demand) -> {
             ItemWarehouseDTO warehouse = source.warehousesByIdentity().get(key);
             if (safe(warehouse.getAvailable()).compareTo(demand) < 0
-                    || safe(warehouse.getOnHand()).compareTo(demand) < 0)
+                    || safe(warehouse.getOnHand()).compareTo(demand) < 0) {
                 throw new BusinessException(ValidationCode.item_warehouse_validate_not_enough);
+            }
         });
         lotDemand.forEach((lotId, demand) -> {
             LotMasterDTO lot = source.lotsById().get(lotId);
             if (safe(lot.getAvailable()).compareTo(demand) < 0
-                    || safe(lot.getQuantity()).compareTo(demand) < 0)
+                    || safe(lot.getQuantity()).compareTo(demand) < 0) {
                 throw new BusinessException(
                         ValidationCode.inv_transaction_validate_not_found_check_row_lot_enough_quantity,
                         lot.getCode());
+            }
         });
         siteDemand.forEach((key, demand) -> {
-            if (safe(source.sitesByIdentity().get(key).getAvailable()).compareTo(demand) < 0)
+            if (safe(source.sitesByIdentity().get(key).getAvailable()).compareTo(demand) < 0) {
                 throw new BusinessException(ValidationCode.item_site_validate_not_enough_quantity);
+            }
         });
     }
 
@@ -113,28 +126,75 @@ public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
         Set<String> receiptCodes = source.headers().values().stream()
                 .filter(h -> ApplicationConstants.Application.scm_po_service.getValue().equals(h.getApplication()))
                 .map(h -> creating ? h.getCode() : h.getRefCode()).filter(Objects::nonNull).collect(Collectors.toSet());
-        if (receiptCodes.isEmpty()) return;
+        if (receiptCodes.isEmpty()) {
+            return;
+        }
         references.lock(context);
         List<RefUsagePoDTO> refs = cancellationUsages(context, receiptCodes);
         Set<String> codes = refs.stream().map(RefUsagePoDTO::getSourceCode).collect(Collectors.toSet());
-        if (codes.isEmpty()) return;
+        if (codes.isEmpty()) {
+            return;
+        }
         List<GrHeaderDTO> sources = grHeaderApi.getByCodes(context, codes);
-        if (sources.size() != codes.size()) throw new BusinessException(ValidationCode.gr_po_reference_invalid);
-        Set<String> autoCodes = sources.stream().filter(h -> Boolean.TRUE.equals(h.getSyncAuto()))
-                .map(GrHeaderDTO::getCode).collect(Collectors.toSet());
-        if (autoCodes.isEmpty()) return;
+        Set<String> autoCodes = autoCancellationCodes(codes, sources, source.headers().values());
+        if (autoCodes.isEmpty()) {
+            return;
+        }
         boolean otherUsage = refUsagePoApi.inventoryUsages(context, autoCodes).stream()
                 .anyMatch(u -> !receiptCodes.contains(u.getTargetCode()) && safe(u.getQuantity()).signum() > 0);
         if (otherUsage || transactionRepo.countOtherGrPoReferences(context.getCompanyId(), autoCodes, receiptCodes,
                 ApplicationConstants.TransactionType.GR_PO.getValue(), Set.of(ApplicationConstants.STATUS_NEW,
-                        ApplicationConstants.STATUS_PENDING, ApplicationConstants.STATUS_APPROVED, ApplicationConstants.STATUS_REJECTED),
+                        ApplicationConstants.STATUS_PENDING, ApplicationConstants.STATUS_APPROVED,
+                        ApplicationConstants.STATUS_REJECTED),
                 ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue()) > 0) {
             throw new BusinessException(ValidationCode.gr_po_cancel_dependency);
         }
     }
 
+    Set<String> autoCancellationCodes(Set<String> codes, List<GrHeaderDTO> sources,
+                                      Collection<InvHeaderDTO> snapshots) {
+        if (sources == null) {
+            throw new BusinessException(ValidationCode.gr_po_reference_invalid);
+        }
+        Map<String, GrHeaderDTO> found = sources.stream()
+                .collect(Collectors.toMap(GrHeaderDTO::getCode, source -> source));
+        Set<String> autoCodes = sources.stream().filter(source -> Boolean.TRUE.equals(source.getSyncAuto()))
+                .map(GrHeaderDTO::getCode).collect(Collectors.toSet());
+        Map<String, InvHeaderDTO> legacy = new HashMap<>();
+        for (InvHeaderDTO snapshot : snapshots) {
+            Map<String, Object> data = snapshot.getData() == null ? Map.of() : snapshot.getData();
+            if (!ApplicationConstants.Application.scm_po_service.getValue().equals(snapshot.getApplication())
+                    || Boolean.TRUE.equals(data.get(ApplicationConstants.GR_PO_MANUAL))) {
+                continue;
+            }
+            String code = ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(snapshot.getRefType())
+                    ? snapshot.getRefCode() : snapshot.getCode();
+            Object savedSource = data.get(ApplicationConstants.GR_PO_SOURCE_CODE);
+            if (code != null && (savedSource == null || code.equals(savedSource))) {
+                legacy.put(code, snapshot);
+            }
+        }
+        for (String code : codes) {
+            if (found.containsKey(code)) {
+                continue;
+            }
+            InvHeaderDTO snapshot = legacy.get(code);
+            if (snapshot == null) {
+                throw new BusinessException(ValidationCode.gr_po_reference_invalid);
+            }
+            // Backup Kho legacy có thể không còn GR bên PO. Giữ mode đã lưu; legacy chưa có mode là AUTO.
+            // Vẫn kiểm dependency và gọi hủy PO/FM sau commit, không giả tạo nguồn hoặc bỏ kiểm tồn/lô/AP/WAC.
+            Map<String, Object> data = snapshot.getData() == null ? Map.of() : snapshot.getData();
+            if (!Boolean.FALSE.equals(data.get(ApplicationConstants.GR_PO_SYNC_AUTO))) {
+                autoCodes.add(code);
+            }
+        }
+        return autoCodes;
+    }
+
     private List<RefUsagePoDTO> cancellationUsages(RequestContext context, Set<String> receiptCodes) {
-        try (var stream = transactionRepo.getInfoCancelDocumentByRefUsageGRPO(context.getCompanyId(), receiptCodes)) {
+        try (Stream<RefUsageProjection> stream = transactionRepo.getInfoCancelDocumentByRefUsageGRPO(
+                context.getCompanyId(), receiptCodes)) {
             return stream.map(this::toPoUsage).toList();
         }
     }
@@ -189,7 +249,9 @@ public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
         result.setItemSites(new ArrayList<>(sites.values()));
         Set<String> grCodes = source.headers().values().stream().map(InvHeaderDTO::getRefCode)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
-        if (!grCodes.isEmpty()) result.getPoRefUsages().addAll(cancellationUsages(context, grCodes));
+        if (!grCodes.isEmpty()) {
+            result.getPoRefUsages().addAll(cancellationUsages(context, grCodes));
+        }
         return result;
     }
 
@@ -208,7 +270,9 @@ public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
                 .collect(Collectors.groupingBy(tx -> CancellationSourceData.siteKey(company, tx)));
         grouped.forEach((key, movements) -> {
             ItemSiteDTO site = sites.get(key);
-            if (site == null) throw new BusinessException(ValidationCode.item_site_validate_not_found);
+            if (site == null) {
+                throw new BusinessException(ValidationCode.item_site_validate_not_found);
+            }
             ItemSiteDTO old = MapperUtils.copy(site, new ItemSiteDTO());
             BigDecimal quantity = movements.stream().map(this::movementQuantity)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -229,15 +293,18 @@ public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
     }
 
     private Map<Long, LotMasterDTO> copyLots(Map<Long, LotMasterDTO> source) {
-        return source.values().stream().collect(Collectors.toMap(LotMasterDTO::getId, lot -> MapperUtils.copy(lot, new LotMasterDTO())));
+        return source.values().stream()
+                .collect(Collectors.toMap(LotMasterDTO::getId, lot -> MapperUtils.copy(lot, new LotMasterDTO())));
     }
 
     private Map<String, ItemWarehouseDTO> copyWarehouses(Map<String, ItemWarehouseDTO> source) {
-        return source.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, e -> MapperUtils.copy(e.getValue(), new ItemWarehouseDTO())));
+        return source.entrySet().stream().collect(
+                Collectors.toMap(Map.Entry::getKey, e -> MapperUtils.copy(e.getValue(), new ItemWarehouseDTO())));
     }
 
     private Map<String, ItemSiteDTO> copySites(Map<String, ItemSiteDTO> source) {
-        return source.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, e -> MapperUtils.copy(e.getValue(), new ItemSiteDTO())));
+        return source.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> MapperUtils.copy(e.getValue(), new ItemSiteDTO())));
     }
 
     @Override
@@ -250,13 +317,35 @@ public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
             // Nguon lay tu tung dong, khong dung ma phieu kho lam ma GR.
             grCodes = result.getPoRefUsages().stream().map(RefUsagePoDTO::getSourceCode)
                     .collect(Collectors.toSet());
-            Set<String> autoCodes = grHeaderApi.getByCodes(context, grCodes).stream()
-                    .filter(gr -> Boolean.TRUE.equals(gr.getSyncAuto()))
-                    .map(GrHeaderDTO::getCode).collect(Collectors.toSet());
-            refUsagePoApi.releaseOther(context, result.getPoRefUsages());
-            // Thu cong chi hoan usage; auto tiep tuc huy GR/FM theo co che cu.
-            if (!autoCodes.isEmpty()) grHeaderApi.cancelDataWithInvAndFM(context, autoCodes);
-            receivingBalanceService.syncFromGrHeaderCodes(context, grCodes);
+            Set<String> callbackCodes = Set.copyOf(grCodes);
+            Runnable poCallback = () -> {
+                String stage = "LOOKUP_SOURCE";
+                try {
+                    Set<String> autoCodes = autoCancellationCodes(callbackCodes,
+                            grHeaderApi.getByCodes(context, callbackCodes), headers);
+                    stage = "RELEASE_USAGE";
+                    refUsagePoApi.releaseOther(context, result.getPoRefUsages());
+                    // Thu cong chi hoan usage; auto tiep tuc huy GR/FM theo co che cu.
+                    stage = "CANCEL_GR_FM";
+                    if (!autoCodes.isEmpty()) {
+                        grHeaderApi.cancelDataWithInvAndFM(context, autoCodes);
+                    }
+                    stage = "SYNC_BALANCE";
+                    receivingBalanceService.syncFromGrHeaderCodes(context, callbackCodes);
+                } catch (RuntimeException failure) {
+                    throw new IllegalStateException("PO callback failed after inventory commit; companyId="
+                            + context.getCompanyId() + "; grCodes=" + callbackCodes + "; stage=" + stage
+                            + "; inventoryDocuments=" + headers.stream().map(InvHeaderDTO::getCode).toList()
+                            + "; reason=" + failure.getMessage(), failure);
+                }
+            };
+            if (logSyncDataService == null) {
+                poCallback.run();
+            } else {
+                String logCode = callbackCodes.stream().sorted().findFirst().orElse("GR-PO-CANCEL");
+                logSyncDataService.logProcessVoid(context, logCode,
+                        "GRDocumentHandlerV2.afterInventoryCommitted.po", "GR-PO", poCallback, false);
+            }
         }
         super.afterInventoryCommitted(context, headers, result);
     }

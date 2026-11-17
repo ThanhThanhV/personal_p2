@@ -48,15 +48,17 @@ class GrPoResyncPostgresTest {
     void realResyncServiceStagesPoQuantityDateAndAllocationsThenRebuildsAllLaterBalances() throws Exception {
         InventoryDocumentPostgresTest.runFixture((sql, jdbc, rebuild) -> {
             InventoryDocumentPostgresTest.resyncSource(sql);
-            sql.execute("INSERT INTO fixture.inv_accounting(id,company_id,inv_transaction_id,type,amount,accounting,coa_id,sob_id)"
-                    + " VALUES(501,137,101,'DEBIT',200,'156',1,1),(502,137,101,'CREDIT',200,'331',1,1)");
+            sql.execute(
+                    "INSERT INTO fixture.inv_accounting(id,company_id,inv_transaction_id,type,amount,accounting,coa_id,sob_id)"
+                            + " VALUES(501,137,101,'DEBIT',200,'156',1,1),(502,137,101,'CREDIT',200,'331',1,1)");
             GrPoMigrationReferenceSupport reference = mock(GrPoMigrationReferenceSupport.class);
             Map<String, Object> row = comparison(jdbc);
             when(reference.compare(eq(CONTEXT), anyList())).thenReturn(
                     new GrPoMigrationReferenceSupport.Comparison(List.of(row), List.of(), List.of()));
             InventoryResyncReplayService replay = replay(jdbc, rebuild, jdbc);
             GrPoMigrationService service = new GrPoMigrationService(jdbc, mock(ExecuteErpMdService.class),
-                    mock(PoReceivingBalanceService.class), mock(RedisLockService.class), mock(AccountUsageValidator.class),
+                    mock(PoReceivingBalanceService.class), mock(RedisLockService.class),
+                    mock(AccountUsageValidator.class),
                     mock(LogSyncDataService.class), reference, replay, mock(InventoryResyncLockService.class), null);
             TransactionTemplate transaction = transaction(jdbc);
             Map<String, Object> preview = transaction.execute(status -> service.resync(CONTEXT,
@@ -76,7 +78,8 @@ class GrPoResyncPostgresTest {
             assertThat(jdbc.queryForObject("SELECT quantity FROM scm_inv_service.inv_transaction WHERE id=101",
                     Map.of(), BigDecimal.class)).isEqualByComparingTo("12");
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_transaction"
-                    + " WHERE inv_transaction_id=101 AND lot_id=500 AND quantity=12", Map.of(), Integer.class)).isEqualTo(1);
+                            + " WHERE inv_transaction_id=101 AND lot_id=500 AND quantity=12", Map.of(),
+                    Integer.class)).isEqualTo(1);
             assertThat(jdbc.queryForObject("SELECT on_hand FROM scm_inv_service.item_warehouse WHERE company_id=137",
                     Map.of(), BigDecimal.class)).isEqualByComparingTo("18");
             assertThat(jdbc.queryForObject("SELECT available FROM scm_inv_service.item_site WHERE company_id=137",
@@ -109,7 +112,8 @@ class GrPoResyncPostgresTest {
                                     + " VALUES(700,137,:code)", Map.of("code", code));
                         } else {
                             jdbc.update("INSERT INTO scm_inv_service.lot_master(id,company_id,item_id,code,quantity,"
-                                    + "available,unit_cost,total_amount) VALUES(700,137,21,:code,7,7,1,7)", Map.of("code", code));
+                                            + "available,unit_cost,total_amount) VALUES(700,137,21,:code,7,7,1,7)",
+                                    Map.of("code", code));
                         }
                     }
                     return jdbc.update(statement, params);
@@ -126,13 +130,14 @@ class GrPoResyncPostgresTest {
                 }
             };
             transaction(jdbc).executeWithoutResult(status -> replay(jdbc, rebuild, duringMerge)
-                    .replay(CONTEXT, List.of(20L), false, () -> { }));
+                    .replay(CONTEXT, List.of(20L), false, () -> {
+                    }));
             assertThat(occupied).isTrue();
             assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.lot_master WHERE id=500",
-                    Map.of(), String.class)).isEqualTo("LOT_ITEM_00000002");
+                    Map.of(), String.class)).isEqualTo("LOT_ITEM_20261001_00000002");
             assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service."
-                    + (catalog ? "lot_catalog" : "lot_master") + " WHERE id=700",
-                    Map.of(), String.class)).isEqualTo("LOT_ITEM_00000001");
+                            + (catalog ? "lot_catalog" : "lot_master") + " WHERE id=700",
+                    Map.of(), String.class)).isEqualTo("LOT_ITEM_20261001_00000001");
         });
     }
 
@@ -147,7 +152,8 @@ class GrPoResyncPostgresTest {
                     + " VALUES(401,137,4,20,30,40,500,'EA',2,20,20,'source','PAIR'),"
                     + "(402,137,4,20,31,41,502,'EA',2,20,20,'target','PAIR')");
             transaction(jdbc).executeWithoutResult(status -> replay(jdbc, rebuild, jdbc)
-                    .replay(CONTEXT, List.of(20L), false, () -> { }));
+                    .replay(CONTEXT, List.of(20L), false, () -> {
+                    }));
             assertThat(jdbc.queryForObject("SELECT available FROM scm_inv_service.lot_master WHERE id=502",
                     Map.of(), BigDecimal.class)).isEqualByComparingTo("2");
             assertThat(jdbc.queryForObject("SELECT on_hand FROM scm_inv_service.item_warehouse WHERE warehouse_id=40",
@@ -181,7 +187,8 @@ class GrPoResyncPostgresTest {
             InventoryDocumentPostgresTest.resyncSource(sql);
             sql.execute("DELETE FROM fixture.inv_accounting WHERE id=304");
             assertThatThrownBy(() -> transaction(jdbc).executeWithoutResult(status -> replay(jdbc, rebuild, jdbc)
-                    .replay(CONTEXT, List.of(20L), true, () -> { })))
+                    .replay(CONTEXT, List.of(20L), true, () -> {
+                    })))
                     .isInstanceOfSatisfying(InventoryWorkspaceValidationException.class, failure ->
                             assertThat(failure.getReport().toString()).contains("inv_accounting", "GI-3", "ITEM"));
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_master WHERE company_id=137",
@@ -198,12 +205,14 @@ class GrPoResyncPostgresTest {
             sql.execute("INSERT INTO fixture.inv_header(id,company_id,code,transaction,trans_type,status,trans_date)"
                     + " VALUES(5,137,'GI-PENDING','GI','GI',2,'2026-10-05')");
             sql.execute("INSERT INTO fixture.inv_transaction(id,company_id,inv_header_id,item_id,site_id,warehouse_id,"
-                    + "lot_id,unit,quantity,unit_cost,total_amount,status) VALUES(105,137,5,20,30,40,500,'EA',1,999,999,2)");
+                    +
+                    "lot_id,unit,quantity,unit_cost,total_amount,status) VALUES(105,137,5,20,30,40,500,'EA',1,999,999,2)");
             sql.execute("INSERT INTO fixture.lot_transaction(id,company_id,inv_header_id,inv_transaction_id,item_id,"
                     + "site_id,warehouse_id,lot_id,unit,quantity,unit_cost,unit_cost_at_time,status)"
                     + " VALUES(205,137,5,105,20,30,40,500,'EA',1,999,999,2)");
             transaction(jdbc).executeWithoutResult(status -> replay(jdbc, rebuild, jdbc)
-                    .replay(CONTEXT, List.of(20L), false, () -> { }));
+                    .replay(CONTEXT, List.of(20L), false, () -> {
+                    }));
             assertThat(jdbc.queryForObject("SELECT total_amount FROM scm_inv_service.inv_transaction WHERE id=105",
                     Map.of(), BigDecimal.class)).isEqualByComparingTo("999");
             assertThat(jdbc.queryForObject("SELECT unit_cost FROM scm_inv_service.lot_transaction WHERE id=205",
@@ -230,7 +239,8 @@ class GrPoResyncPostgresTest {
                 + " FROM scm_inv_service.inv_transaction t JOIN scm_inv_service.inv_header h ON h.id=t.inv_header_id"
                 + " WHERE t.id=101", Map.of());
         Map<String, Object> row = new HashMap<>();
-        for (String key : List.of("item_id", "site_id", "warehouse_id", "quantity", "unit", "unit_cost", "total_amount")) {
+        for (String key : List.of("item_id", "site_id", "warehouse_id", "quantity", "unit", "unit_cost",
+                "total_amount")) {
             row.put("inv_" + key, current.get(key));
             row.put("source_" + key, current.get(key));
         }

@@ -73,7 +73,9 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
     @Override
     @Transactional(readOnly = true)
     public void checkValidate(RequestContext context, InvHeader header) {
-        if (header == null) throw new BusinessException(ValidationCode.inv_header_validate_not_found);
+        if (header == null) {
+            throw new BusinessException(ValidationCode.inv_header_validate_not_found);
+        }
         List<InvHeaderDTO> headers = List.of(MapperUtils.copy(header, new InvHeaderDTO()));
         checkOpenPeriods(context, headers);
         CancellationSourceData source = sourceLoader.load(context, headers, false);
@@ -92,7 +94,8 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
         DocumentResult creation = prepareCreation(context, headers, action, true);
         saveCreationDetails(context, creation);
         transactionRepo.flush();
-        headerWriter().saveAll(context, creation.getHeaders().stream().map(header -> InvHeaderWriter.toDTO(header, true)).toList());
+        headerWriter().saveAll(context,
+                creation.getHeaders().stream().map(header -> InvHeaderWriter.toDTO(header, true)).toList());
     }
 
     /**
@@ -146,15 +149,13 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
         checkOpenPeriods(context, headers);
         CancellationSourceData source = sourceLoader.load(context, headers);
 
-        // Repost của job giá kỳ giữ ngoại lệ đối soát nguồn; vẫn phải qua planner tồn/WAC trước khi ghi.
-        if (!"repost".equalsIgnoreCase(action)) {
-            validate(context, source, true);
-
-            if (validateReplay) {
-                // Dùng ngày, lượng và giá của chính phiếu nguồn để mô phỏng movement đảo trước mọi lần ghi.
-                // calculate chỉ sửa bản sao master/history; planner đọc cùng timeline/WAC như lúc duyệt.
-                planWriter.validate(context, calculate(context, source));
-            }
+        // Hủy/repost đều phải bắt lỗi nguồn và timeline trước khi tạo mã hoặc ghi chi tiết.
+        // Ngoại lệ mã tham chiếu của job giá kỳ không phải quyền bỏ kiểm tồn/lô/AP/WAC.
+        validate(context, source, true);
+        if (validateReplay) {
+            // Dùng ngày, lượng và giá của chính phiếu nguồn để mô phỏng movement đảo trước mọi lần ghi.
+            // calculate chỉ sửa bản sao master/history; planner đọc cùng timeline/WAC như lúc duyệt.
+            planWriter.validate(context, calculate(context, source));
         }
 
         DocumentResult creation = new DocumentResult();
@@ -192,9 +193,11 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
     public void approved(RequestContext context, List<InvHeaderDTO> cancelHeaders) {
         checkHeaders(cancelHeaders);
         lockManager.lockHeaders(context, cancelHeaders);
-        if (cancelHeaders.stream().allMatch(InvHeaderDTO::isNew))
+        if (cancelHeaders.stream().allMatch(InvHeaderDTO::isNew)) {
             lockManager.ensureNewApprovable(context, cancelHeaders);
-        else lockManager.ensureApprovable(context, cancelHeaders);
+        } else {
+            lockManager.ensureApprovable(context, cancelHeaders);
+        }
         for (InvHeaderDTO header : cancelHeaders) {
             if (!ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(header.getRefType())
                     || !getType().equalsIgnoreCase(header.getTransaction())) {
@@ -213,9 +216,12 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
         serialFacade.reverseDocuments(context, cancelHeaders);
         boolean skipGl = CancellationExecutionContext.skipGl();
         planWriter.write(context, cancelHeaders, calculated, (ctx, headers, result) -> {
-            if (skipGl) CancellationExecutionContext.withoutGl(
-                    () -> afterInventoryCommitted(ctx, headers, result));
-            else afterInventoryCommitted(ctx, headers, result);
+            if (skipGl) {
+                CancellationExecutionContext.withoutGl(
+                        () -> afterInventoryCommitted(ctx, headers, result));
+            } else {
+                afterInventoryCommitted(ctx, headers, result);
+            }
         });
     }
 
@@ -235,20 +241,27 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
 
     protected void afterInventoryCommitted(RequestContext context, List<InvHeaderDTO> headers,
                                            DocumentResult result) {
-        if (!CancellationExecutionContext.skipGl())
+        if (!CancellationExecutionContext.skipGl()) {
             headers.forEach(header -> integrationService.syncCancelErpGL(context, header));
+        }
     }
 
     private void saveCreationDetails(RequestContext context, DocumentResult result) {
         accountUsageValidator.validateEntities(
                 context, result.getAccountings(), "CancelDocumentV2.create");
         transactionRepo.saveAll(result.getTransactions());
-        if (!result.getAccountings().isEmpty()) accountingRepo.saveAll(result.getAccountings());
-        if (!result.getLotTransactions().isEmpty()) lotTransactionRepo.saveAll(result.getLotTransactions());
+        if (!result.getAccountings().isEmpty()) {
+            accountingRepo.saveAll(result.getAccountings());
+        }
+        if (!result.getLotTransactions().isEmpty()) {
+            lotTransactionRepo.saveAll(result.getLotTransactions());
+        }
     }
 
     private void checkHeaders(List<InvHeaderDTO> headers) {
-        if (headers == null || headers.isEmpty()) throw new BusinessException(ValidationCode.request_required);
+        if (headers == null || headers.isEmpty()) {
+            throw new BusinessException(ValidationCode.request_required);
+        }
     }
 
     /**

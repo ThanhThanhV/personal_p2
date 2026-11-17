@@ -126,7 +126,7 @@ class WacFullWorkspaceTest {
             }
             JsonNode rows = new ObjectMapper().readTree(payload.toString());
             return rows.size() == 1 && rows.get(0).path("id").asLong() == 500L
-                    && "LOT_ITEM_00000001".equals(rows.get(0).path("code").asText());
+                    && "LOT_ITEM_20261001_00000001".equals(rows.get(0).path("code").asText());
         } catch (JsonProcessingException failure) {
             throw new AssertionError(failure);
         }

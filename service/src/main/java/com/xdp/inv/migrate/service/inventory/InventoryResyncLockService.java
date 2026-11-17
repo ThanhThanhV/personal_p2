@@ -20,6 +20,10 @@ public class InventoryResyncLockService {
     private final RedisLockService locks;
 
     public void acquire(RequestContext context, Map<Long, String> items) {
+        locks.acquireItemLocksUntilTransactionCompletion(keys(context, items));
+    }
+
+    public List<String> keys(RequestContext context, Map<Long, String> items) {
         Long companyId = context.getCompanyId();
         Map<String, Object> params = Map.of("companyId", companyId,
                 "resyncItemIds", InventoryResyncScope.bindIds(items.keySet()));
@@ -78,7 +82,7 @@ public class InventoryResyncLockService {
         for (Map<String, Object> lot : lots) {
             keys.add(RedisLockService.LockKeyBuilder.lot(companyId, id(lot.get("id"))));
         }
-        locks.acquireItemLocksUntilTransactionCompletion(new ArrayList<>(keys));
+        return new ArrayList<>(keys);
     }
 
     private Long id(Object value) {

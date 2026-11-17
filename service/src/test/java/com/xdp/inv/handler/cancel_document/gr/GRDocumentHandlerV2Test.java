@@ -18,6 +18,31 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.*;
 
 class GRDocumentHandlerV2Test {
+    @Test
+    void poCallbackFailureIsRecordedWithoutPropagatingAfterInventoryCommit() {
+        GRDocumentHandlerV2 handler = new GRDocumentHandlerV2(mock(com.xdp.inv.service.GrPoRefService.class));
+        com.xdp.scm_po.sdk.api.SharedGrHeaderAPI grApi = mock(com.xdp.scm_po.sdk.api.SharedGrHeaderAPI.class);
+        com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI usageApi = mock(com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI.class);
+        com.xdp.inv.service.PoReceivingBalanceService balances = mock(com.xdp.inv.service.PoReceivingBalanceService.class);
+        com.xdp.inv.service.LogSyncDataService logs = mock(com.xdp.inv.service.LogSyncDataService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(handler, "integrationService",
+                mock(com.xdp.inv.integration.IntegrationService.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(handler, "grHeaderApi", grApi);
+        org.springframework.test.util.ReflectionTestUtils.setField(handler, "refUsagePoApi", usageApi);
+        org.springframework.test.util.ReflectionTestUtils.setField(handler, "receivingBalanceService", balances);
+        org.springframework.test.util.ReflectionTestUtils.setField(handler, "logSyncDataService", logs);
+        RequestContext context = RequestContext.of(137L, "test");
+        com.xdp.inv.handler.cancel_document.DocumentResult result = new com.xdp.inv.handler.cancel_document.DocumentResult();
+        result.getPoRefUsages().add(com.xdp.scm_po.sdk.dto.RefUsagePoDTO.builder()
+                .sourceCode("GR-OLD").targetCode("INV-1").build());
+        when(grApi.getByCodes(context, Set.of("GR-OLD"))).thenReturn(List.of());
+        InvHeaderDTO legacy = InvHeaderDTO.builder().code("GR-OLD").application("scm-po-service")
+                .transaction("GR").transType("GR-PO").data(Map.of()).build();
+        handler.afterInventoryCommitted(context, List.of(legacy), result);
+        verify(logs).logProcessVoid(eq(context), eq("GR-OLD"),
+                eq("GRDocumentHandlerV2.afterInventoryCommitted.po"), eq("GR-PO"), any(), eq(false));
+    }
+
     @Test void cancelMixedSourcesOnlyCancelsAutoGrAndReleasesExactReceiptUsage() {
         com.xdp.inv.service.GrPoRefService references = mock(com.xdp.inv.service.GrPoRefService.class);
         GRDocumentHandlerV2 handler = new GRDocumentHandlerV2(references);

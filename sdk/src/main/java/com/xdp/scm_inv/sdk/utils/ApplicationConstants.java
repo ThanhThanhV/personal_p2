@@ -1768,6 +1768,8 @@ public class ApplicationConstants extends Constants {
                 "inv_header.stock_history.source_invalid"),
         inv_header_duplicate_item_storage("8423", "inv_header.validate.duplicate_item_storage",
                 "inv_header.validate.duplicate_item_storage"),
+        inv_header_backdated_replay_retry_invalid("8424", "inv_header.backdated_replay.retry_invalid",
+                "inv_header.backdated_replay.retry_invalid"),
         inv_header_cancel_negative_warehouse("8404", "inv_header.cancel.negative_warehouse",
                 "inv_header.cancel.negative_warehouse"),
         inv_header_cancel_reserved_warehouse("8405", "inv_header.cancel.reserved_warehouse",
