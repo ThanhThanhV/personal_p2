@@ -243,6 +243,29 @@ public class RedisLockService {
         }
     }
 
+    /** Worker nền nhường writer đang bận, không giữ một phần khóa trong lúc chờ. */
+    public void tryItemLocksUntilTransactionCompletion(List<String> keys) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()
+                || !TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Item lock requires an active transaction");
+        }
+        List<String> sortedKeys = keys.stream().distinct().sorted().toList();
+        List<RLock> acquired = new ArrayList<>();
+        try {
+            for (String key : sortedKeys) {
+                RLock lock = redissonClient.getLock(key);
+                if (!lock.tryLock()) {
+                    throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_lock_timeout);
+                }
+                acquired.add(lock);
+            }
+        } catch (RuntimeException failure) {
+            releaseReverse(acquired);
+            throw failure;
+        }
+        registerTransactionUnlock(acquired);
+    }
+
     private void releaseReverse(List<RLock> acquired) {
         List<RLock> reverse = new ArrayList<>(acquired);
         Collections.reverse(reverse);
