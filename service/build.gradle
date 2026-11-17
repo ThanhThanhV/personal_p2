@@ -83,13 +83,13 @@ bootBuildImage {
     // runImage = 'paketobuildpacks/run-jammy-tiny'
     imageName = "${System.env.NATIVE_IMAGE ?: 'registry.xdp.vn:5000/scm-po-service:qas-native-1.0.0'}"
     environment = [
-            'BP_NATIVE_IMAGE'                : 'true',
-            'BP_JVM_VERSION'                 : '21',
-            'BP_NATIVE_IMAGE_BUILD_ARGUMENTS': '--initialize-at-build-time=org.apache.commons.logging.LogFactory ' +
-                    '--initialize-at-run-time=org.springframework.boot.context.logging.LoggingApplicationListener ' +
-                    '-H:IncludeLocales=en,vi,lo ' +
-                    '-H:IncludeResourceBundles=message ' +
-                    '-H:IncludeResourceBundles=language/message '
+        'BP_NATIVE_IMAGE'                : 'true',
+        'BP_JVM_VERSION'                 : '21',
+        'BP_NATIVE_IMAGE_BUILD_ARGUMENTS': '--initialize-at-build-time=org.apache.commons.logging.LogFactory ' +
+            '--initialize-at-run-time=org.springframework.boot.context.logging.LoggingApplicationListener ' +
+            '-H:IncludeLocales=en,vi,lo ' +
+            '-H:IncludeResourceBundles=message ' +
+            '-H:IncludeResourceBundles=language/message '
     ]
     createdDate = (new Date()).toInstant().toString()
 }
