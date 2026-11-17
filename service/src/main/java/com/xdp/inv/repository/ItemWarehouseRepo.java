@@ -236,20 +236,29 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             Pageable pageable
     );
      */
+
     @Query("""
             SELECT lot FROM LotMaster lot
-            WHERE lot.companyId=:companyId AND lot.status=:status AND lot.available>0
-              AND :uid IS NOT NULL
-              AND (:itemId IS NULL OR lot.itemId=:itemId)
-              AND (:siteId IS NULL OR lot.siteId=:siteId)
-              AND (:warehouseId IS NULL OR lot.warehouseId=:warehouseId)
-              AND (:locationId IS NULL OR lot.locationId=:locationId)
-            ORDER BY lot.itemId,lot.warehouseId,lot.locationId,lot.id
+            WHERE lot.companyId = :companyId
+              AND lot.status = :status
+              AND lot.available > 0
+              AND :uid <> ''
+              AND (-1L = :itemId OR lot.itemId = :itemId)
+              AND (-1L = :siteId OR lot.siteId = :siteId)
+              AND (-1L = :warehouseId OR lot.warehouseId = :warehouseId)
+              AND (-1L = :locationId OR lot.locationId = :locationId)
+            ORDER BY lot.itemId, lot.warehouseId, lot.locationId, lot.id
             """)
-    List<LotMaster> findTransferSourceCandidates(@Param("companyId") Long companyId,
-            @Param("uid") String uid, @Param("itemId") Long itemId, @Param("siteId") Long siteId,
-            @Param("warehouseId") Long warehouseId, @Param("locationId") Long locationId,
-            @Param("status") Integer status, Pageable pageable);
+    List<LotMaster> findTransferSourceCandidates(
+            @Param("companyId") Long companyId,
+            @Param("uid") String uid,
+            @Param("itemId") Long itemId,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
 
     @Query("""
             SELECT
