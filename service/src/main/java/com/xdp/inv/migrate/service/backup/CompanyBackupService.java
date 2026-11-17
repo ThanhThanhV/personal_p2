@@ -296,8 +296,8 @@ public class CompanyBackupService {
             throw new IllegalArgumentException("Identity của cột " + tableName + "." + columnName
                     + " không hợp lệ. Chưa xóa dữ liệu.");
         }
-        if (!sqlType.matches(
-                "(?i)[a-z][a-z0-9_]*(?:\\s*\\([a-z0-9_,. ]{1,64}\\))?(?:\\s+[a-z][a-z0-9_]*){0,5}(?:\\[\\])?")) {
+        if (!sqlType.matches("(?i)[a-z][a-z0-9_]*(?:\\s*\\([a-z0-9_,. ]{1,64}\\))?"
+                + "(?:\\s+[a-z][a-z0-9_]*(?:\\s*\\([a-z0-9_,. ]{1,64}\\))?)*(?:\\[\\])?")) {
             throw new IllegalArgumentException("Kiểu cột " + tableName + "." + columnName
                     + " không được phép tự tạo. Chưa xóa dữ liệu.");
         }
