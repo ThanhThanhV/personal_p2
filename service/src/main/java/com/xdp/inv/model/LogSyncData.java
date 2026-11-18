@@ -5,12 +5,15 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import io.hypersistence.utils.hibernate.type.json.JsonType;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.Type;
 
 import java.time.Instant;
+import java.util.Map;
 
 @Entity
 @Setter
@@ -68,6 +71,13 @@ public class LogSyncData extends PersistableEntity<Long> {
     String stackTrace;
 
     String state;
+
+    @Column(name = "replay_key", length = 100)
+    String replayKey;
+
+    @Type(JsonType.class)
+    @Column(name = "replay_payload", columnDefinition = "jsonb")
+    Map<String, Object> replayPayload;
 
     @PostPersist
     void markPersisted() {
