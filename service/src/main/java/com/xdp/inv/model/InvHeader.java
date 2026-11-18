@@ -1,6 +1,7 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.inv.dto.response.StockLimitResult;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -61,6 +62,9 @@ import java.util.Optional;
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvHeader extends PersistableEntity<Long> {
+
+    @Transient
+    StockLimitResult stockLimit;
 
     /**
      * Marker cho nhánh GI được duyệt trước Picking: release khác với posting.
@@ -311,7 +315,7 @@ public class InvHeader extends PersistableEntity<Long> {
     }
 
     public static InvHeader of(RequestContext context, InvHeaderDTO dto) {
-        String transType = dto.getTransType().toUpperCase();
+        String transType = dto.getTransType() != null ? dto.getTransType().toUpperCase() : null;
         String transaction = resolveTransaction(transType, dto.getTransaction());
         dto.setTransaction(transaction);
 

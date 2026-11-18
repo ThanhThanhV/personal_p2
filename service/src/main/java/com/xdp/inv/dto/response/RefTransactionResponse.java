@@ -7,6 +7,7 @@ import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.xdp.inv.service.LotAssignmentPolicyService.ReceiptCatalogs;
 import com.xdp.inv.service.PackagingResolverService.Snapshot;
+import com.xdp.inv.service.StockLimitService.Check;
 import com.xdp.inv.utils.ValidateUtils.ItemStorageDuplicates;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
@@ -40,6 +41,10 @@ public class RefTransactionResponse {
     @Schema(hidden = true)
     @Builder.Default
     ItemStorageDuplicates itemStorageDuplicates = new ItemStorageDuplicates();
+
+    @JsonIgnore
+    @Schema(hidden = true)
+    Check stockLimitCheck;
 
     @JsonIgnore
     @Builder.Default

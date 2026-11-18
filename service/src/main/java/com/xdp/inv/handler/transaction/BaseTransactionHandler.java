@@ -189,6 +189,10 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             handler.processDelete(context, invHeader, deleteIds, refResponse, infoMessages);
         }
 
+        // StockLimitService: chuẩn bị context và nạp dữ liệu kiểm tra tồn Min/Max
+        StaticContextAccessor.getBean(StockLimitService.class).prepareSave(
+                context, invHeader, refResponse, idCollector.getRecordIds(), deleteIds);
+
         // 6, Xu ly nghiep vu (validate, tinh toan, cap nhap refResponse)
         handler.processBusiness(context, invHeader, request, refResponse, infoMessages);
 

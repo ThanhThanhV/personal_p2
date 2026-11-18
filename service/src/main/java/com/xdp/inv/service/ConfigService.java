@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.dto.response.StockLimitResult;
 import com.xdp.inv.model.Config;
 import com.xdp.inv.repository.ConfigRepo;
 import com.xdp.inv.utils.helper.ConfigUtils;
@@ -19,6 +20,7 @@ public class ConfigService {
 
     private final static String ITEM_SITE = "item_site";
     private final static String SCALE = "scale";
+    private final static String STOCK_LIMIT = "stock_limit";
 
 
     private final ConfigRepo repo;
@@ -65,6 +67,33 @@ public class ConfigService {
         return new ScaleConfig(
                 Math.max(0, ConfigUtils.getInt(configParams, "scale", 0)),
                 Math.max(0, ConfigUtils.getInt(configParams, "ex", 3)));
+    }
+
+    public StockLimitResult.Mode stockLimitMode(RequestContext context) {
+        return repo.findTopByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
+                context.getCompanyId(), STOCK_LIMIT, ApplicationConstants.STATUS_ACTIVE)
+                .map(config -> {
+                    Object mode = config.getConfig() == null ? null : config.getConfig().get("mode");
+                    try {
+                        return mode == null ? StockLimitResult.Mode.WARN
+                                : StockLimitResult.Mode.valueOf(mode.toString().toUpperCase(java.util.Locale.ROOT));
+                    } catch (IllegalArgumentException ex) {
+                        return StockLimitResult.Mode.WARN;
+                    }
+                }).orElse(StockLimitResult.Mode.WARN);
+    }
+
+    public StockLimitResult.Mode saveStockLimitMode(RequestContext context, StockLimitResult.Mode mode) {
+        if (mode == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+        }
+        Config config = repo.findTopByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
+                context.getCompanyId(), STOCK_LIMIT, ApplicationConstants.STATUS_ACTIVE)
+                .orElseGet(() -> Config.builder().companyId(context.getCompanyId()).type(STOCK_LIMIT)
+                        .status(ApplicationConstants.STATUS_ACTIVE).build());
+        config.setConfig(Map.of("mode", mode.name()));
+        repo.save(config);
+        return mode;
     }
 
     public record ScaleConfig(int amountScale, int quantityScale) {}

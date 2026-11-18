@@ -116,6 +116,14 @@ public class GiImportHandler extends AbstractImportHandler {
         }
 
         ItemDTO itemDTO = response.getItemDTOMap().get(transaction.getItemCode());
+        if (response.getStockLimitCheck() != null && itemDTO != null && baseQuantity.signum() > 0) {
+            try {
+                response.getStockLimitCheck().minimum(transaction, itemDTO, baseQuantity);
+            } catch (BusinessException e) {
+                errors.addTransactionText(checkId, "quantity", e.getMessage());
+                return;
+            }
+        }
 
         // Lay du lieu tai khoan
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, header.getTransCode());

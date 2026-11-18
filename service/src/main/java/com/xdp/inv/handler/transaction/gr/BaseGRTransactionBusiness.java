@@ -4,6 +4,7 @@ import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
+import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.LotAssignmentPolicyService;
@@ -139,6 +140,11 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         }
         ValidateUtils.resolveWarehouseOrLocation(context, record, refResponse, showError, infoMessages, checkId, "location", null);
         entityReferenceResolver().resolve(record, refResponse);
+
+        BigDecimal baseQuantity = BaseTransactionHandler.convertToBaseQuantity(itemDTO, record.getUnit(), record.getQuantity());
+        if (refResponse.getStockLimitCheck() != null && baseQuantity.signum() > 0) {
+            refResponse.getStockLimitCheck().maximum(record, itemDTO, baseQuantity);
+        }
 
         BusinessException lotPolicyError = lotAssignmentPolicyService()
                 .applyDraftPolicy(itemDTO, header.getTransDate(), record, refResponse.getReceiptCatalogs());
