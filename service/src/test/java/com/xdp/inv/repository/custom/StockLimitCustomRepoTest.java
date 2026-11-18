@@ -98,7 +98,9 @@ class StockLimitCustomRepoTest {
 
         ArgumentCaptor<String> transferSql = ArgumentCaptor.forClass(String.class);
         verify(jdbc, org.mockito.Mockito.times(2)).query(transferSql.capture(), anyMap(), any(RowMapper.class));
-        assertThat(transferSql.getValue()).contains("lot_transaction");
-        assertThat(transferSql.getValue()).contains("target.company_id=t.company_id");
+        assertThat(transferSql.getValue()).contains("inv_transaction");
+        assertThat(transferSql.getValue()).doesNotContain("lot_transaction");
+        assertThat(transferSql.getValue()).contains("t.site_id IS DISTINCT FROM t.to_site_id",
+                "t.warehouse_id IS DISTINCT FROM t.to_warehouse_id", "t.company_id=:cid", "t.inv_header_id=:id");
     }
 }

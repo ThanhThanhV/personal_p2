@@ -18,8 +18,6 @@ import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.md.sdk.dto.ItemExchangeDTO;
-import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.LotTransactionTransferDTO;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -205,27 +203,65 @@ class StockLimitServiceTest {
 
     @Test
     void locationTransferWithinSameWarehouseDoesNotReduceWarehouseTotal() {
-        LotTransactionDTO transfer = LotTransactionDTO.builder().id(2L).itemCode("A")
-                .siteCode("S").warehouseCode("W").unit("EA").quantity(new BigDecimal("95"))
-                .lotTransactionTransferDTO(LotTransactionTransferDTO.builder()
-                        .itemCode("A").siteCode("S").warehouseCode("W").build()).build();
+        InvTransactionDTO transfer = transfer(2L, "95", "W");
         assertThat(service.check(context, List.of(transfer), Limit.MIN).getViolations()).isEmpty();
     }
 
     @Test
-    void excludesTransferTargetAndChecksOnlySource() {
-        InvHeader header = header(); header.setTransaction("TRN");
+    void transferV2CannotBypassMinAtSave() {
         RefTransactionResponse refs = new RefTransactionResponse();
-        refs.getLotTransactionDTOMap().put(1L, LotTransactionDTO.builder().id(1L).refType("source")
-                .itemCode("A").siteCode("S").warehouseCode("W").unit("EA")
-                .quantity(new BigDecimal("45")).build());
-        refs.getLotTransactionDTOMap().put(2L, LotTransactionDTO.builder().id(2L).refType("target")
-                .itemCode("A").siteCode("S").warehouseCode("W2").unit("EA")
-                .quantity(new BigDecimal("45")).build());
         refs.getItemDTOMap().put("A", item);
-        service.prepareSave(context, header, refs, Set.of(1L, 2L), Set.of());
-        refs.getStockLimitCheck().minimum(refs.getLotTransactionDTOMap().get(1L), item, new BigDecimal("45"));
-        assertThat(header.getStockLimit().getViolations()).isEmpty();
+        InvHeader header = InvHeader.builder().id(5L).transaction("TRANSFER").build();
+        service.prepareSave(context, header, refs, Set.of(2L), Set.of());
+        assertThat(refs.getStockLimitCheck()).isNotNull();
+        assertThatThrownBy(() -> refs.getStockLimitCheck().minimum(transfer(2L, "95", "W2"), item,
+                new BigDecimal("95"))).isInstanceOf(BusinessException.class);
+        verify(repo).documentLines(context, 5L, true);
+        verifyNoInteractions(catalog);
+    }
+
+    @Test
+    void transferV2ChecksPersistedSourceOnSubmission() {
+        InvHeader header = InvHeader.builder().id(5L).transaction("TRANSFER").build();
+        when(repo.documentLines(context, 5L, true)).thenReturn(List.of(transfer(1L, "95", "W2")));
+        assertThatThrownBy(() -> service.validateDocument(context, header)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void transferV2EditReplacesDocumentLineRatherThanAddingLotDemandTwice() {
+        InvHeader header = InvHeader.builder().id(5L).transaction("TRANSFER").build();
+        when(repo.documentLines(context, 5L, true)).thenReturn(List.of(transfer(1L, "80", "W2")));
+        StockLimitResult result = service.document(context, header, List.of(transfer(1L, "89", "W2")), Set.of());
+        assertThat(result.isBlocked()).isFalse();
+        assertThat(service.document(context, header, List.of(transfer(1L, "90", "W2")), Set.of())
+                .isBlocked()).isTrue();
+    }
+
+    @Test
+    void transferV2DeleteRemovesSourceDemand() {
+        InvHeader header = InvHeader.builder().id(5L).transaction("TRANSFER").build();
+        when(repo.documentLines(context, 5L, true)).thenReturn(List.of(transfer(1L, "95", "W2")));
+        assertThat(service.document(context, header, List.of(), Set.of(1L)).getViolations()).isEmpty();
+    }
+
+    @Test
+    void deprecatedTrnIsNotAValidationEntryPoint() {
+        assertThat(StockLimitService.applies(InvHeader.builder().transaction("TRN").build())).isFalse();
+    }
+
+    @Test
+    void missingItemCannotProduceSuccessfulMinOrMaxPreflight() {
+        when(catalog.items(eq(context), any())).thenReturn(Map.of());
+        assertThatThrownBy(() -> service.check(context, List.of(line(2L, "1")), Limit.MIN))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.check(context, List.of(line(2L, "1")), Limit.MAX))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    private InvTransactionDTO transfer(Long id, String quantity, String destination) {
+        return InvTransactionDTO.builder().id(id).checkId(id).itemCode("A").siteCode("S")
+                .warehouseCode("W").toSiteCode("S").toWarehouseCode(destination)
+                .unit("EA").quantity(new BigDecimal(quantity)).build();
     }
 
     @Test

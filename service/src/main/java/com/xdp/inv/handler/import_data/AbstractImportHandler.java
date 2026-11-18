@@ -244,7 +244,11 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
         // Khoi tao va lay du lieu
         RefTransactionResponse response = initData(context, headers);
-        response.setStockLimitCheck(StaticContextAccessor.getBean(StockLimitService.class).prepare(context, response));
+        // Import chỉ có header hoặc không nạp được Item chưa cần đọc cấu hình/tồn.
+        // Dòng thiếu Item vẫn bị validator nghiệp vụ trả lỗi như hiện có.
+        if (!response.getItemDTOMap().isEmpty()) {
+            response.setStockLimitCheck(StaticContextAccessor.getBean(StockLimitService.class).prepare(context, response));
+        }
 
         for (InvHeaderDTO header : headers) {
             // Header-only import duoc phep. Tung handler chi chan khi payload co

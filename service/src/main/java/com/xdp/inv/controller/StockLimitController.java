@@ -41,7 +41,7 @@ public class StockLimitController {
 
     @PostMapping("/preview")
     @Operation(summary = "Kiểm tra Min/Max trước khi lưu chứng từ, không ghi dữ liệu",
-            description = "Nhận payload InvRequest tương tự API lưu; tự động kiểm tra Min đối với GI/TRN và Max đối với GR. Trả về trạng thái blocked=true nếu vi phạm ở chế độ BLOCK, hoặc danh sách vi phạm để UI xác nhận lưu tiếp ở chế độ WARN.")
+            description = "Nhận payload InvRequest tương tự API lưu; tự động kiểm tra Min đối với GI/TRANSFER và Max đối với GR. Trả về trạng thái blocked=true nếu vi phạm ở chế độ BLOCK, hoặc danh sách vi phạm để UI xác nhận lưu tiếp ở chế độ WARN.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Thành công - Trả về kết quả kiểm tra Min/Max",
                     content = @Content(schema = @Schema(implementation = StockLimitResult.class))),
@@ -61,7 +61,7 @@ public class StockLimitController {
 
     @PostMapping("/validate-min")
     @Operation(summary = "Kiểm tra ngưỡng tồn kho tối thiểu (Min) trước khi lưu xuất/điều chuyển",
-            description = "Nhận payload InvRequest; kiểm tra ngưỡng Min cho xuất kho (GI) và điều chuyển kho nguồn (TRN). Trả về vi phạm mà không ghi dữ liệu vào database.")
+            description = "Nhận payload InvRequest; kiểm tra ngưỡng Min cho xuất kho (GI) và điều chuyển kho nguồn (TRANSFER). Trả về vi phạm mà không ghi dữ liệu vào database.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Thành công - Trả về kết quả kiểm tra Min",
                     content = @Content(schema = @Schema(implementation = StockLimitResult.class))),

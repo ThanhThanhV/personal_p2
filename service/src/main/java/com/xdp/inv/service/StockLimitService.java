@@ -15,9 +15,9 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.md.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransferType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.UnitConverter;
 import java.math.BigDecimal;
@@ -44,7 +44,7 @@ public class StockLimitService {
 
     public static boolean applies(InvHeader header) {
         return (TransactionType.GI.getValue().equals(header.getTransaction())
-                || TransactionType.TRN.getValue().equals(header.getTransaction())
+                || TransactionType.TRANSFER.getValue().equals(header.getTransaction())
                 || TransactionType.GR.getValue().equals(header.getTransaction()))
                 && !ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(header.getRefType());
     }
@@ -59,6 +59,7 @@ public class StockLimitService {
         Limit limit = TransactionType.GR.getValue().equals(header.getTransaction()) ? Limit.MAX : Limit.MIN;
         StockLimitResult result = document(context, header, null, null, limit);
         result.requireAllowed();
+        header.setStockLimit(result);
     }
 
     @Transactional(readOnly = true)
@@ -108,7 +109,7 @@ public class StockLimitService {
         }
         if (codes.isEmpty()) return check;
         if (refs.getItemWarehouseDTOMap() != null && !refs.getItemWarehouseDTOMap().isEmpty()) {
-            for (var stock : refs.getItemWarehouseDTOMap().values()) {
+            for (ItemWarehouseDTO stock : refs.getItemWarehouseDTOMap().values()) {
                 if (stock != null) {
                     check.addStock(
                             BaseTransactionDTO.builder().itemCode(stock.getItemCode()).siteCode(stock.getSiteCode())
@@ -133,7 +134,7 @@ public class StockLimitService {
         // Chỉ cộng lượng các dòng giữ nguyên, dùng lại Item đã nạp của các hàng đang sửa.
         if (header.getId() != null) {
             for (BaseTransactionDTO line : repo.documentLines(context, header.getId(),
-                    TransactionType.TRN.getValue().equals(header.getTransaction()))) {
+                    TransactionType.TRANSFER.getValue().equals(header.getTransaction()))) {
                 if ((edited == null || !edited.contains(line.getId())) && (deleted == null || !deleted.contains(line.getId()))) {
                     check.seed(line, refs.getItemDTOMap().get(line.getItemCode()));
                 }
@@ -175,7 +176,9 @@ public class StockLimitService {
         }
 
         public void seed(BaseTransactionDTO line, ItemDTO item) {
-            if (line != null && item != null && item.getMinOnHand() != null && item.getMinOnHand() >= 0 && line.getQuantity() != null && line.getQuantity().signum() > 0) {
+            if (line != null && !sameWarehouseTransfer(line) && item != null
+                    && item.getMinOnHand() != null && item.getMinOnHand() >= 0
+                    && line.getQuantity() != null && line.getQuantity().signum() > 0) {
                 demand.merge(bucket(line), baseQuantity(item, line), BigDecimal::add);
             }
         }
@@ -238,7 +241,7 @@ public class StockLimitService {
         Map<Long, BaseTransactionDTO> lines = new LinkedHashMap<>();
         if (header.getId() != null) {
             for (BaseTransactionDTO line : repo.documentLines(context, header.getId(),
-                    TransactionType.TRN.getValue().equals(header.getTransaction()))) {
+                    TransactionType.TRANSFER.getValue().equals(header.getTransaction()))) {
                 lines.put(line.getId(), line);
             }
         }
@@ -269,9 +272,10 @@ public class StockLimitService {
         }
         Set<String> codes = new HashSet<>();
         for (BaseTransactionDTO line : lines) {
-            if (line.getItemCode() != null && !line.getItemCode().isBlank()) {
-                codes.add(line.getItemCode());
+            if (line == null || line.getItemCode() == null || line.getItemCode().isBlank()) {
+                throw invalid();
             }
+            codes.add(line.getItemCode());
         }
         if (codes.isEmpty()) {
             return new StockLimitResult(mode, List.of());
@@ -288,7 +292,7 @@ public class StockLimitService {
             }
             ItemDTO item = items.get(line.getItemCode());
             if (item == null) {
-                continue;
+                throw invalid();
             }
             Integer threshold = limit == Limit.MIN ? item.getMinOnHand() : item.getMaxOnHand();
             if (threshold == null || threshold < 0) {
@@ -346,17 +350,19 @@ public class StockLimitService {
     }
 
     private static boolean sameWarehouseTransfer(BaseTransactionDTO line) {
-        if (!(line instanceof LotTransactionDTO transfer) || transfer.getLotTransactionTransferDTO() == null) {
+        if (!(line instanceof InvTransactionDTO transfer)) {
             return false;
         }
-        String lineWarehouse = line.getWarehouseCode() != null ? line.getWarehouseCode() : line.getLocationCode();
-        String targetWarehouse = transfer.getLotTransactionTransferDTO().getWarehouseCode() != null
-                ? transfer.getLotTransactionTransferDTO().getWarehouseCode()
-                : transfer.getLotTransactionTransferDTO().getLocationCode();
-        return lineWarehouse != null && Objects.equals(lineWarehouse, targetWarehouse)
-                && Objects.equals(line.getSiteCode(), transfer.getLotTransactionTransferDTO().getSiteCode())
-                && (transfer.getLotTransactionTransferDTO().getItemCode() == null
-                    || Objects.equals(line.getItemCode(), transfer.getLotTransactionTransferDTO().getItemCode()));
+        // TRANSFER V2 dùng cùng Item ở hai vế. Chỉ đổi vị trí trong cùng kho không giảm tồn tổng kho.
+        boolean sameWarehouse = transfer.getWarehouseId() != null && transfer.getToWarehouseId() != null
+                ? Objects.equals(transfer.getWarehouseId(), transfer.getToWarehouseId())
+                : transfer.getWarehouseCode() != null && !transfer.getWarehouseCode().isBlank()
+                    && Objects.equals(transfer.getWarehouseCode(), transfer.getToWarehouseCode());
+        boolean sameSite = transfer.getSiteId() != null && transfer.getToSiteId() != null
+                ? Objects.equals(transfer.getSiteId(), transfer.getToSiteId())
+                : transfer.getSiteCode() != null && !transfer.getSiteCode().isBlank()
+                    && Objects.equals(transfer.getSiteCode(), transfer.getToSiteCode());
+        return sameWarehouse && sameSite;
     }
 
     private static BigDecimal baseQuantity(ItemDTO item, BaseTransactionDTO line) {
