@@ -168,6 +168,10 @@ public class InvHeaderService {
         return StaticContextAccessor.getBean(LotTransactionService.class);
     }
 
+    private StockLimitService getStockLimitService() {
+        return StaticContextAccessor.getBean(StockLimitService.class);
+    }
+
     private InvTransactionService getItemTransactionService() {
         return StaticContextAccessor.getBean(InvTransactionService.class);
     }
@@ -330,7 +334,9 @@ public class InvHeaderService {
         dto.setTotalAmount(header.getTotalAmount());
         serialFacade.create(context, dto);
 
-        return new InvResponse().buildInfoResponse(dto, infoMessages);
+        InvResponse response = new InvResponse().buildInfoResponse(dto, infoMessages);
+        response.setStockLimit(header.getStockLimit());
+        return response;
     }
 
     /**
@@ -502,7 +508,9 @@ public class InvHeaderService {
         headerWriter.update(context, entity);
         dto.setTotalAmount(entity.getTotalAmount());
         serialFacade.update(context, dto);
-        return new InvResponse().buildInfoResponse(dto, infoMessages);
+        InvResponse response = new InvResponse().buildInfoResponse(dto, infoMessages);
+        response.setStockLimit(entity.getStockLimit());
+        return response;
     }
 
     /**
@@ -966,6 +974,7 @@ public class InvHeaderService {
     }
 
     public InvHeader startRequest(RequestContext context, Long id) {
+        getStockLimitService().validateDocument(context, id);
         return headerWorkflowHandler.start(context, id);
     }
 
@@ -974,6 +983,9 @@ public class InvHeaderService {
     }
 
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
+        if (ApplicationConstants.STATUS_APPROVED.equals(status) && request != null && request.getRootId() != null) {
+            getStockLimitService().validateDocument(context, request.getRootId());
+        }
         headerWorkflowHandler.finish(context, status, request);
     }
 

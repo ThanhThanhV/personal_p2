@@ -244,6 +244,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
         // Khoi tao va lay du lieu
         RefTransactionResponse response = initData(context, headers);
+        response.setStockLimitCheck(StaticContextAccessor.getBean(StockLimitService.class).prepare(context, response));
 
         for (InvHeaderDTO header : headers) {
             // Header-only import duoc phep. Tung handler chi chan khi payload co
@@ -333,7 +334,11 @@ public abstract class AbstractImportHandler implements ImportHandler {
             return ImportResult.errors(successCount, errors);
         }
 
-        return ImportResult.success(successCount);
+        ImportResult result = ImportResult.success(successCount);
+        if (response.getStockLimitCheck() != null) {
+            result.setStockLimit(response.getStockLimitCheck().result());
+        }
+        return result;
     }
 
     /**

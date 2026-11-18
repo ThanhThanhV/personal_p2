@@ -178,6 +178,12 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         request.setQuantity(baseQuantity);
         request.setUnit(baseUnit);
 
+        boolean diffWarehouse = !Objects.equals(request.getWarehouseId(), request.getToWarehouseId())
+                || !Objects.equals(request.getSiteId(), request.getToSiteId());
+        if (refs.getStockLimitCheck() != null && diffWarehouse && baseQuantity.signum() > 0) {
+            refs.getStockLimitCheck().minimum(request, item, baseQuantity);
+        }
+
         // Item quản lý lô luôn phải chọn lô nguồn. Phương pháp giá chỉ quyết định
         // thứ tự phân bổ tự động khi item không quản lý lô.
         boolean specific = requiresSpecificLot(
