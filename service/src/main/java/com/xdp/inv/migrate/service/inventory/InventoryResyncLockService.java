@@ -28,6 +28,10 @@ public class InventoryResyncLockService {
 
     /** Giai đoạn 2: bản cũ đọc danh mục Kho, giữ để đối chiếu namespace khóa.
     public void acquire(RequestContext context, Map<Long, String> items) {
+        locks.acquireItemLocksUntilTransactionCompletion(keys(context, items));
+    }
+
+    public List<String> keys(RequestContext context, Map<Long, String> items) {
         Long companyId = context.getCompanyId();
         Map<String, Object> params = Map.of("companyId", companyId,
                 "resyncItemIds", InventoryResyncScope.bindIds(items.keySet()));
@@ -86,9 +90,53 @@ public class InventoryResyncLockService {
         for (Map<String, Object> lot : lots) {
             keys.add(RedisLockService.LockKeyBuilder.lot(companyId, id(lot.get("id"))));
         }
-        locks.acquireItemLocksUntilTransactionCompletion(new ArrayList<>(keys));
+        return new ArrayList<>(keys);
     }
     */
+
+    /** Trả namespace lock để revalue giữ cùng khóa trong chặng publication. */
+    public List<String> keys(RequestContext context, Map<Long, String> items) {
+        Long companyId = context.getCompanyId();
+        Map<String, Object> params = Map.of("companyId", companyId,
+                "resyncItemIds", InventoryResyncScope.bindIds(items.keySet()));
+        Set<String> keys = new TreeSet<>();
+        for (Map.Entry<Long, String> item : items.entrySet()) {
+            keys.add(RedisLockService.LockKeyBuilder.itemId(companyId, item.getKey()));
+            keys.add(RedisLockService.LockKeyBuilder.itemSite(companyId, item.getKey(), 0L));
+        }
+        List<Map<String, Object>> dimensions = jdbc.queryForList("""
+                WITH dimensions AS (
+                  SELECT item_id,site_id,warehouse_id,location_id FROM scm_inv_service.item_warehouse
+                    WHERE company_id=:companyId AND item_id = ANY(CAST(:resyncItemIds AS bigint[]))
+                  UNION SELECT item_id,site_id,warehouse_id,location_id FROM scm_inv_service.inv_transaction
+                    WHERE company_id=:companyId AND item_id = ANY(CAST(:resyncItemIds AS bigint[])) AND status<>0
+                  UNION SELECT item_id,site_id,warehouse_id,location_id FROM scm_inv_service.lot_transaction
+                    WHERE company_id=:companyId AND item_id = ANY(CAST(:resyncItemIds AS bigint[])) AND status<>0
+                ) SELECT * FROM dimensions
+                """, params);
+        for (Map<String, Object> dimension : dimensions) {
+            Long itemId = id(dimension.get("item_id"));
+            Long siteId = id(dimension.get("site_id"));
+            Long warehouseId = id(dimension.get("warehouse_id"));
+            if (itemId == null || siteId == null || warehouseId == null) {
+                continue;
+            }
+            keys.add(RedisLockService.LockKeyBuilder.itemSite(companyId, itemId, siteId));
+            keys.add(RedisLockService.LockKeyBuilder.itemWarehouse(companyId, itemId, siteId, warehouseId,
+                    id(dimension.get("location_id"))));
+        }
+        List<Map<String, Object>> lots = jdbc.queryForList("""
+                SELECT id FROM scm_inv_service.lot_master WHERE company_id=:companyId
+                  AND item_id = ANY(CAST(:resyncItemIds AS bigint[]))
+                UNION SELECT lot_id FROM scm_inv_service.lot_transaction
+                  WHERE company_id=:companyId AND item_id = ANY(CAST(:resyncItemIds AS bigint[]))
+                    AND lot_id>0 AND status<>0
+                """, params);
+        for (Map<String, Object> lot : lots) {
+            keys.add(RedisLockService.LockKeyBuilder.lot(companyId, id(lot.get("id"))));
+        }
+        return new ArrayList<>(keys);
+    }
 
     public void acquire(RequestContext context, Map<Long, String> items) {
         Long companyId = context.getCompanyId();
