@@ -160,6 +160,30 @@ class StockLimitServiceTest {
     }
 
     @Test
+    void nullMaxOnHandSkipsCheck() {
+        item.setMaxOnHand(null);
+        assertThat(service.check(context, List.of(line(2L, "500")), Limit.MAX).getViolations()).isEmpty();
+    }
+
+    @Test
+    void nullThresholdInPrepareSaveSkipsCheck() {
+        item.setMinOnHand(null);
+        item.setMaxOnHand(null);
+        RefTransactionResponse refs = new RefTransactionResponse();
+        refs.getInvTransactionDTOMap().put(2L, InvTransactionDTO.builder()
+                .id(2L).itemCode("A").siteCode("S").warehouseCode("W").unit("EA")
+                .quantity(new BigDecimal("95")).build());
+        refs.getItemDTOMap().put("A", item);
+        InvHeader header = header();
+        service.prepareSave(context, header, refs, Set.of(2L), Set.of());
+
+        refs.getStockLimitCheck().minimum(refs.getInvTransactionDTOMap().get(2L), item, new BigDecimal("95"));
+        refs.getStockLimitCheck().maximum(refs.getInvTransactionDTOMap().get(2L), item, new BigDecimal("95"));
+        assertThat(refs.getStockLimitCheck().result().getViolations()).isEmpty();
+        assertThatCode(() -> refs.getStockLimitCheck().result().requireAllowed()).doesNotThrowAnyException();
+    }
+
+    @Test
     void zeroThresholdIsAnExplicitThreshold() {
         item.setMinOnHand(0);
         assertThat(service.check(context, List.of(line(2L, "100")), Limit.MIN).isBlocked()).isTrue();

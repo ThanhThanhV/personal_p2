@@ -168,13 +168,14 @@ public class StockLimitService {
         public void addStock(BaseTransactionDTO stock, Map<String, ItemDTO> items) {
             if (stock == null || stock.getItemCode() == null || items == null) return;
             ItemDTO item = items.get(stock.getItemCode());
-            if (item != null && (item.getMinOnHand() != null || item.getMaxOnHand() != null)) {
+            if (item != null && ((item.getMinOnHand() != null && item.getMinOnHand() >= 0)
+                    || (item.getMaxOnHand() != null && item.getMaxOnHand() >= 0))) {
                 onHand.merge(bucket(stock), baseQuantity(item, stock), BigDecimal::add);
             }
         }
 
         public void seed(BaseTransactionDTO line, ItemDTO item) {
-            if (line != null && item != null && item.getMinOnHand() != null && line.getQuantity() != null && line.getQuantity().signum() > 0) {
+            if (line != null && item != null && item.getMinOnHand() != null && item.getMinOnHand() >= 0 && line.getQuantity() != null && line.getQuantity().signum() > 0) {
                 demand.merge(bucket(line), baseQuantity(item, line), BigDecimal::add);
             }
         }
@@ -286,16 +287,19 @@ public class StockLimitService {
                 continue;
             }
             ItemDTO item = items.get(line.getItemCode());
-            String warehouseCode = line.getWarehouseCode() != null && !line.getWarehouseCode().isBlank()
-                    ? line.getWarehouseCode() : line.getLocationCode();
-            if (item == null || line.getSiteCode() == null || line.getSiteCode().isBlank()
-                    || warehouseCode == null || warehouseCode.isBlank()
-                    || line.getQuantity() == null || line.getQuantity().signum() <= 0) {
-                throw invalid();
+            if (item == null) {
+                continue;
             }
             Integer threshold = limit == Limit.MIN ? item.getMinOnHand() : item.getMaxOnHand();
             if (threshold == null || threshold < 0) {
                 continue;
+            }
+            String warehouseCode = line.getWarehouseCode() != null && !line.getWarehouseCode().isBlank()
+                    ? line.getWarehouseCode() : line.getLocationCode();
+            if (line.getSiteCode() == null || line.getSiteCode().isBlank()
+                    || warehouseCode == null || warehouseCode.isBlank()
+                    || line.getQuantity() == null || line.getQuantity().signum() <= 0) {
+                throw invalid();
             }
             Bucket bucket = bucket(line);
             first.putIfAbsent(bucket, line);
