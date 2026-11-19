@@ -30,7 +30,7 @@ public class ImportResult {
     ImportErrors errors;
 
     @Setter
-    @Schema(description = "Kết quả kiểm tra tồn kho Min/Max (nếu có cảnh báo ở chế độ WARNING)", nullable = true)
+    @Schema(description = "Kết quả kiểm tra tồn kho Min/Max (nếu có cảnh báo ở chế độ WARN)", nullable = true)
     StockLimitResult stockLimit;
 
     public static ImportResult success(int count) {

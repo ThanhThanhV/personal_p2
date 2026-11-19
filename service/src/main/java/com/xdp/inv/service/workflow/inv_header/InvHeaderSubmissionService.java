@@ -1,5 +1,8 @@
 package com.xdp.inv.service.workflow.inv_header;
 
+import com.xdp.inv.service.StockLimitService;
+import com.xdp.inv.repository.custom.StockLimitHistoryCustomRepo;
+
 import com.xdp.inv.handler.transaction.adjust.AdjustAuditTransactionBusiness;
 import com.xdp.inv.handler.transaction.gi.material.GIMaterialTransactionHandler;
 import com.xdp.inv.handler.transaction.gr.material.GRMaterialTransactionHandler;
@@ -83,6 +86,8 @@ public class InvHeaderSubmissionService {
     private final HistoricalStockValidator historicalStockValidator;
     private final InventoryDocumentValidator inventoryDocumentValidator;
 
+    private final StockLimitService stockLimits;
+
     /**
      * Chạy trong transaction đã có; mọi validation/claim/workflow phải xong trước writer.update ở cuối hàm.
      */
@@ -106,6 +111,10 @@ public class InvHeaderSubmissionService {
             invHeader.setTransDate(InventoryTransactionTime.fillMidnight(
                     invHeader.getTransDate(), Instant.now(), invHeader.getTransaction()));
         }
+
+        // Kiểm ngưỡng hiện tại và ghi lịch sử trong transaction; lỗi bước sau rollback cùng phiếu.
+        stockLimits.validateDocument(context, invHeader);
+        stockLimits.record(context, invHeader, StockLimitHistoryCustomRepo.SUBMIT);
 
         // Kiểm lại toàn phiếu GR: catalog/binding/phạm vi lô thủ công và chốt HSD trước snapshot WMS,
         // serial/workflow và lần ghi Header PENDING cuối; không dồn lỗi đến callback finish-request.

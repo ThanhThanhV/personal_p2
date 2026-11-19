@@ -1,5 +1,12 @@
 package com.xdp.inv.handler.sync.gr;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.mockito.MockedStatic;
+import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.inv.dto.response.StockLimitResult.Mode;
+import com.xdp.inv.dto.response.StockLimitResult;
+import com.xdp.inv.service.StockLimitService;
 import com.xdp.inv.config.JsonObjectConfig;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.MdInventoryCatalog;
@@ -46,6 +53,21 @@ import static org.mockito.Mockito.*;
 
 // Kiểm tra routing thực tế; chỉ thay biên lưu DB, master data và gửi GL.
 class GrPoSyncStatusTest {
+    private MockedStatic<StaticContextAccessor> stockBeans;
+
+    @BeforeEach
+    void configureStockLimitBoundary() {
+        StockLimitService stock = mock(StockLimitService.class);
+        when(stock.check(any(), any(), any())).thenReturn(new StockLimitResult(Mode.WARN, List.of()));
+        stockBeans = mockStatic(StaticContextAccessor.class);
+        stockBeans.when(() -> StaticContextAccessor.getBean(StockLimitService.class)).thenReturn(stock);
+    }
+
+    @AfterEach
+    void closeStockLimitBoundary() {
+        stockBeans.close();
+    }
+
     @BeforeAll
     static void configureSourceDateMapping() {
         // Unit test không khởi tạo Spring; dùng đúng codec runtime để đọc NSX/HSD dạng timestamp.

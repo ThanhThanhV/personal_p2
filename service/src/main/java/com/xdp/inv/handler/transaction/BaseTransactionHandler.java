@@ -1,5 +1,7 @@
 package com.xdp.inv.handler.transaction;
 
+import com.xdp.inv.repository.custom.StockLimitHistoryCustomRepo;
+
 import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.md.sdk.dto.SiteDTO;
@@ -204,6 +206,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
         // 7, Luu batch toan bo du lieu
         persistAll(context, invHeader, refResponse, deleteIds);
+        StaticContextAccessor.getBean(StockLimitService.class).record(context, invHeader, StockLimitHistoryCustomRepo.SAVE);
 
         return infoMessages;
     }

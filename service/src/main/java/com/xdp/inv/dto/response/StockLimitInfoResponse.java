@@ -10,9 +10,9 @@ import lombok.NoArgsConstructor;
  */
 @Getter
 @NoArgsConstructor(force = true)
-@Schema(description = "Phản hồi kết quả xử lý chứng từ kèm thông tin kiểm tra tồn kho Min/Max")
+@Schema(description = "Kết quả lưu dòng: cảnh báo WARN độc lập với map lỗi nghiệp vụ")
 public class StockLimitInfoResponse extends InfoResponse {
-    @Schema(description = "Kết quả kiểm tra Min/Max (chế độ và danh sách vi phạm)")
+    @Schema(description = "Cảnh báo Min/Max tổng hợp; WARN không đặt error=true")
     private final StockLimitResult stockLimit;
 
     public StockLimitInfoResponse(StockLimitResult stockLimit) {

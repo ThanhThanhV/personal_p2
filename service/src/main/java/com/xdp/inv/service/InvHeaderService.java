@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.repository.custom.StockLimitHistoryCustomRepo;
+
 import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.projection.InvHeaderProjection;
@@ -500,12 +502,19 @@ public class InvHeaderService {
         }
         receiptExpiryService.validateDraft(context, entity, Boolean.TRUE.equals(dto.getRefreshExpiryPolicy()), false);
 
+        if (!hasDetailWork(request.getItem())) {
+            getStockLimitService().validateDocument(context, entity);
+        }
+
         // Lưu riêng header vẫn phải tái kiểm dữ liệu DO/SO hiện tại của toàn bộ dòng đã lưu.
         if (giDoReferences.supportsDoReference(context, entity) && !hasDetailWork(request.getItem())) {
             giDoReferences.validateDoReference(context, entity);
         }
 
         headerWriter.update(context, entity);
+        if (!hasDetailWork(request.getItem())) {
+            getStockLimitService().record(context, entity, StockLimitHistoryCustomRepo.SAVE);
+        }
         dto.setTotalAmount(entity.getTotalAmount());
         serialFacade.update(context, dto);
         InvResponse response = new InvResponse().buildInfoResponse(dto, infoMessages);
@@ -974,7 +983,6 @@ public class InvHeaderService {
     }
 
     public InvHeader startRequest(RequestContext context, Long id) {
-        getStockLimitService().validateDocument(context, id);
         return headerWorkflowHandler.start(context, id);
     }
 
@@ -983,9 +991,6 @@ public class InvHeaderService {
     }
 
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
-        if (ApplicationConstants.STATUS_APPROVED.equals(status) && request != null && request.getRootId() != null) {
-            getStockLimitService().validateDocument(context, request.getRootId());
-        }
         headerWorkflowHandler.finish(context, status, request);
     }
 

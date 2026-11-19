@@ -563,6 +563,9 @@ public class InvHeaderController {
             operationId = "importInventoryDocuments",
             summary = "Import phiếu kho",
             description = "Hỗ trợ GR, GI, TRANSFER, GI-MATERIAL, GR-MATERIAL và GR-PROD. "
+                    + "Min/Max tính tổng tồn toàn công ty ở cấp kho: GI kiểm tồn sau xuất < Min, GR kiểm tồn sau nhập > Max. "
+                    + "Bằng ngưỡng được phép; TRANSFER nội bộ không làm giảm tổng tồn công ty. "
+                    + "BLOCK trả lỗi quantity theo checkId, WARN cho phép lưu kèm data.stockLimit. "
                     + "Các luồng sản xuất được khóa theo lệnh sản xuất, đối soát MRP và kiểm tra "
                     + "số lượng khả dụng trước khi ghi dữ liệu. Mỗi phiếu kiểm trùng hàng/site/kho/vị trí riêng; "
                     + "dòng trùng nhận errors.transactions theo checkId gốc, field=item. success=false không ghi "
