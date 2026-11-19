@@ -299,7 +299,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
             transaction.setWarehouseCode(warehouse.getCode());
             transaction.setItemCode(item.getCode());
             // Chặn trong vòng đối soát ID hiện hữu, trước build lô, tính tồn và đồng bộ kế toán.
-            if (!duplicates.add(transaction)) {
+            if (!Boolean.TRUE.equals(transaction.getIsDiscountItem()) && !duplicates.add(transaction)) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_duplicate_item_storage,
                         ValidateUtils.ItemStorageDuplicates.messageArgs(headerCode, transaction));
             }
