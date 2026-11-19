@@ -3,7 +3,7 @@ package com.xdp.inv.migrate.service.inventory;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy;
+import org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.dto.projection.InventoryDocumentViolation;
 import com.xdp.inv.repository.ConfigRepo;
@@ -152,7 +152,7 @@ class InventoryDocumentGuardPostgresTest {
             factoryBean.setJpaPropertyMap(Map.of(
                     "hibernate.default_schema", schema,
                     "hibernate.hbm2ddl.auto", "none",
-                    "hibernate.physical_naming_strategy", CamelCaseToUnderscoresNamingStrategy.class.getName()));
+                    "hibernate.physical_naming_strategy", PhysicalNamingStrategySnakeCaseImpl.class.getName()));
             factoryBean.afterPropertiesSet();
             try {
                 EntityManagerFactory factory = factoryBean.getObject();

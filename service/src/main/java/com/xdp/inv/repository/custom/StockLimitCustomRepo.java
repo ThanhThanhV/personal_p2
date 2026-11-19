@@ -3,6 +3,7 @@ package com.xdp.inv.repository.custom;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
@@ -26,33 +27,21 @@ public class StockLimitCustomRepo {
 
     public List<BaseTransactionDTO> stock(RequestContext context, Set<String> itemCodes,
                                            Set<String> siteCodes, Set<String> warehouseCodes) {
-        if (itemCodes == null || warehouseCodes == null
-                || itemCodes.isEmpty() || warehouseCodes.isEmpty()) {
-            return List.of();
-        }
-        boolean hasSites = siteCodes != null && !siteCodes.isEmpty();
-        String siteFilter = hasSites ? " AND s.code IN (:sites)" : "";
+        if (itemCodes == null || itemCodes.isEmpty()) return List.of();
         Map<String, Object> params = new HashMap<>();
         params.put("cid", context.getCompanyId());
         params.put("codes", itemCodes);
-        params.put("warehouses", warehouseCodes);
-        if (hasSites) {
-            params.put("sites", siteCodes);
-        }
+        // Hạn mức khai báo ở Item: tổng tất cả kho trong company, không lọc kho/vị trí trên phiếu.
         String sql = """
-                SELECT i.code item_code, s.code site_code, w.code warehouse_code, iw.unit,
+                SELECT i.code item_code, iw.unit,
                        SUM(iw.on_hand) quantity
                 FROM %s.item_warehouse iw
                 JOIN %s.item i ON i.id=iw.item_id AND i.company_id=iw.company_id
-                JOIN %s.site s ON s.id=iw.site_id AND s.company_id=iw.company_id
-                JOIN %s.warehouse w ON w.id=iw.warehouse_id AND w.company_id=iw.company_id
                 WHERE iw.company_id=:cid AND iw.status=1 AND i.code IN (:codes)
-                  AND w.code IN (:warehouses)%s
-                GROUP BY i.code,s.code,w.code,iw.unit
-                """.formatted(dbSchema, dbSchema, dbSchema, dbSchema, siteFilter);
+                GROUP BY i.code,iw.unit
+                """.formatted(dbSchema, dbSchema);
         return jdbc.query(sql, params, (rs, index) ->
                 BaseTransactionDTO.builder().itemCode(rs.getString("item_code"))
-                        .siteCode(rs.getString("site_code")).warehouseCode(rs.getString("warehouse_code"))
                         .unit(rs.getString("unit"))
                         .quantity(rs.getBigDecimal("quantity") != null ? rs.getBigDecimal("quantity") : BigDecimal.ZERO)
                         .build());
@@ -88,6 +77,7 @@ public class StockLimitCustomRepo {
                         .siteId(rs.getObject("site_id", Long.class)).warehouseId(rs.getObject("warehouse_id", Long.class))
                         .toSiteId(rs.getObject("to_site_id", Long.class))
                         .toWarehouseId(rs.getObject("to_warehouse_id", Long.class))
+                        .transaction(transfer ? TransactionType.TRANSFER.getValue() : null)
                         .toSiteCode(rs.getString("to_site_code")).toWarehouseCode(rs.getString("to_warehouse_code"))
                         .itemCode(rs.getString("item_code")).siteCode(rs.getString("site_code"))
                         .warehouseCode(rs.getString("warehouse_code")).unit(rs.getString("unit"))

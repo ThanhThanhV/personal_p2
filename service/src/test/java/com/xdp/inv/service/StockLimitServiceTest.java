@@ -9,8 +9,12 @@ import com.xdp.inv.dto.response.StockLimitResult.Mode;
 import com.xdp.inv.dto.response.StockLimitResult;
 import com.xdp.scm_inv.sdk.client.MdCatalogClient;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.integration.MdItemExchangeService;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.custom.StockLimitCustomRepo;
+import com.xdp.inv.repository.custom.StockLimitHistoryCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
@@ -48,7 +52,11 @@ class StockLimitServiceTest {
     private final StockLimitCustomRepo repo = mock(StockLimitCustomRepo.class);
     private final MdCatalogClient catalog = mock(MdCatalogClient.class);
     private final ConfigService config = mock(ConfigService.class);
-    private final StockLimitService service = new StockLimitService(repo, catalog, config, mock(InvHeaderRepo.class));
+    private final StockLimitHistoryCustomRepo history = mock(StockLimitHistoryCustomRepo.class);
+    private final MdInventoryCatalog exchangeCatalog = mock(MdInventoryCatalog.class);
+    private final ScmProperties properties = new ScmProperties();
+    private final MdItemExchangeService exchanges = new MdItemExchangeService(exchangeCatalog, properties);
+    private final StockLimitService service = new StockLimitService(repo, catalog, config, mock(InvHeaderRepo.class), history, exchanges);
     private ItemDTO item;
     private MockedStatic<MessageContext> messages;
 
@@ -70,7 +78,7 @@ class StockLimitServiceTest {
     void closeMessages() { messages.close(); }
 
     @ParameterizedTest
-    @CsvSource({"89,false", "90,true", "91,true"})
+    @CsvSource({"89,false", "90,false", "91,true"})
     void minimumBoundary(String quantity, boolean blocked) {
         StockLimitResult result = service.check(context, List.of(line(2L, quantity)), Limit.MIN);
         assertThat(result.isBlocked()).isEqualTo(blocked);
@@ -117,8 +125,8 @@ class StockLimitServiceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"99,false", "100,true", "101,true"})
-    void maximumUsesCurrentStock(String onHand, boolean blocked) {
+    @CsvSource({"49,false", "50,false", "51,true"})
+    void maximumUsesProjectedStock(String onHand, boolean blocked) {
         when(repo.stock(eq(context), any(), any(), any())).thenReturn(List.of(line(1L, onHand)));
         StockLimitResult result = service.check(context, List.of(line(2L, "50")), Limit.MAX);
         assertThat(result.isBlocked()).isEqualTo(blocked);
@@ -130,25 +138,25 @@ class StockLimitServiceTest {
         assertThat(result.isBlocked()).isTrue();
         assertThat(result.getViolations()).singleElement()
                 .satisfies(violation -> assertThat(violation.quantity()).isEqualByComparingTo("91"));
-        verify(repo).stock(context, Set.of("A"), Set.of("S"), Set.of("W"));
+        verify(repo).stock(context, Set.of("A"), Set.of(), Set.of());
         verify(catalog).items(context, Set.of("A"));
     }
 
     @Test
     void convertsStockAndDemandToBaseUnit() {
-        item.setExchanges(List.of(ItemExchangeDTO.builder().fromUnit("BOX").toUnit("EA")
+        item.setExchanges(List.of(ItemExchangeDTO.builder().status(1).fromUnit("BOX").toUnit("EA")
                 .rate(BigDecimal.TEN).build()));
         BaseTransactionDTO stock = line(1L, "10"); stock.setUnit("BOX");
         BaseTransactionDTO demand = line(2L, "9"); demand.setUnit("BOX");
         when(repo.stock(eq(context), any(), any(), any())).thenReturn(List.of(stock));
-        assertThat(service.check(context, List.of(demand), Limit.MIN).isBlocked()).isTrue();
+        assertThat(service.check(context, List.of(demand), Limit.MIN).isBlocked()).isFalse();
     }
 
     @Test
-    void doesNotBorrowStockFromAnotherWarehouse() {
+    void aggregatesStockAcrossWarehouses() {
         BaseTransactionDTO other = line(1L, "1000"); other.setWarehouseCode("OTHER");
         when(repo.stock(eq(context), any(), any(), any())).thenReturn(List.of(other));
-        assertThat(service.check(context, List.of(line(2L, "1")), Limit.MIN).isBlocked()).isTrue();
+        assertThat(service.check(context, List.of(line(2L, "1")), Limit.MIN).isBlocked()).isFalse();
     }
 
     @Test
@@ -184,7 +192,7 @@ class StockLimitServiceTest {
     @Test
     void zeroThresholdIsAnExplicitThreshold() {
         item.setMinOnHand(0);
-        assertThat(service.check(context, List.of(line(2L, "100")), Limit.MIN).isBlocked()).isTrue();
+        assertThat(service.check(context, List.of(line(2L, "101")), Limit.MIN).isBlocked()).isTrue();
     }
 
     @Test
@@ -208,23 +216,23 @@ class StockLimitServiceTest {
     }
 
     @Test
-    void transferV2CannotBypassMinAtSave() {
+    void transferV2DoesNotReduceCompanyTotalAtSave() {
         RefTransactionResponse refs = new RefTransactionResponse();
         refs.getItemDTOMap().put("A", item);
         InvHeader header = InvHeader.builder().id(5L).transaction("TRANSFER").build();
         service.prepareSave(context, header, refs, Set.of(2L), Set.of());
         assertThat(refs.getStockLimitCheck()).isNotNull();
-        assertThatThrownBy(() -> refs.getStockLimitCheck().minimum(transfer(2L, "95", "W2"), item,
-                new BigDecimal("95"))).isInstanceOf(BusinessException.class);
+        assertThatCode(() -> refs.getStockLimitCheck().minimum(transfer(2L, "95", "W2"), item,
+                new BigDecimal("95"))).doesNotThrowAnyException();
         verify(repo).documentLines(context, 5L, true);
         verifyNoInteractions(catalog);
     }
 
     @Test
-    void transferV2ChecksPersistedSourceOnSubmission() {
+    void transferV2DoesNotReduceCompanyTotalOnSubmission() {
         InvHeader header = InvHeader.builder().id(5L).transaction("TRANSFER").build();
         when(repo.documentLines(context, 5L, true)).thenReturn(List.of(transfer(1L, "95", "W2")));
-        assertThatThrownBy(() -> service.validateDocument(context, header)).isInstanceOf(BusinessException.class);
+        assertThatCode(() -> service.validateDocument(context, header)).doesNotThrowAnyException();
     }
 
     @Test
@@ -234,7 +242,7 @@ class StockLimitServiceTest {
         StockLimitResult result = service.document(context, header, List.of(transfer(1L, "89", "W2")), Set.of());
         assertThat(result.isBlocked()).isFalse();
         assertThat(service.document(context, header, List.of(transfer(1L, "90", "W2")), Set.of())
-                .isBlocked()).isTrue();
+                .isBlocked()).isFalse();
     }
 
     @Test
@@ -259,7 +267,7 @@ class StockLimitServiceTest {
     }
 
     private InvTransactionDTO transfer(Long id, String quantity, String destination) {
-        return InvTransactionDTO.builder().id(id).checkId(id).itemCode("A").siteCode("S")
+        return InvTransactionDTO.builder().transaction("TRANSFER").id(id).checkId(id).itemCode("A").siteCode("S")
                 .warehouseCode("W").toSiteCode("S").toWarehouseCode(destination)
                 .unit("EA").quantity(new BigDecimal(quantity)).build();
     }
@@ -279,11 +287,12 @@ class StockLimitServiceTest {
     }
 
     @Test
-    void unrelatedWarehouseWithMissingConversionDoesNotAffectRequestedBucket() {
+    void allWarehousesRequireValidConversionForCompanyTotal() {
         BaseTransactionDTO unrelated = line(1L, "5");
         unrelated.setWarehouseCode("OTHER"); unrelated.setUnit("UNKNOWN");
         when(repo.stock(eq(context), any(), any(), any())).thenReturn(List.of(line(2L, "100"), unrelated));
-        assertThat(service.check(context, List.of(line(3L, "1")), Limit.MIN).isBlocked()).isFalse();
+        assertThatThrownBy(() -> service.check(context, List.of(line(3L, "1")), Limit.MIN))
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -345,11 +354,11 @@ class StockLimitServiceTest {
     }
 
     @Test
-    void checkSupportsLocationCodeWhenWarehouseCodeNull() {
+    void locationCannotReplaceWarehouseCode() {
         BaseTransactionDTO lineWithLocation = BaseTransactionDTO.builder().id(2L).checkId(2L)
                 .itemCode("A").siteCode("S").locationCode("W").unit("EA").quantity(new BigDecimal("95")).build();
-        StockLimitResult result = service.check(context, List.of(lineWithLocation), Limit.MIN);
-        assertThat(result.isBlocked()).isTrue();
+        assertThatThrownBy(() -> service.check(context, List.of(lineWithLocation), Limit.MIN))
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -396,6 +405,103 @@ class StockLimitServiceTest {
                 .thenReturn(List.of(line(1L, "120")));
 
         assertThatThrownBy(() -> service.validateDocument(context, grHeader))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"100,false", "150,true"})
+    void companyTotalMatchesMultipleWarehouseExample(int minimum, boolean blocked) {
+        item.setMinOnHand(minimum);
+        BaseTransactionDTO stockA = line(1L, "150");
+        BaseTransactionDTO stockX = line(2L, "200"); stockX.setWarehouseCode("X"); stockX.setSiteCode("S2");
+        BaseTransactionDTO stockOther = line(3L, "50"); stockOther.setWarehouseCode("OTHER");
+        BaseTransactionDTO issueX = line(5L, "200"); issueX.setWarehouseCode("X"); issueX.setSiteCode("S2");
+        when(repo.stock(eq(context), any(), any(), any())).thenReturn(List.of(stockA, stockX, stockOther));
+        StockLimitResult result = service.check(context, List.of(line(4L, "100"), issueX), Limit.MIN);
+        assertThat(result.isBlocked()).isEqualTo(blocked);
+        if (blocked) assertThat(result.getViolations()).singleElement().satisfies(v -> {
+            assertThat(v.onHand()).isEqualByComparingTo("400");
+            assertThat(v.quantity()).isEqualByComparingTo("300");
+            assertThat(v.afterQuantity()).isEqualByComparingTo("100");
+        });
+    }
+
+    @Test
+    void inlineMaximumAccumulatesRowsAndPreservesWarningTotals() {
+        when(config.stockLimitMode(context)).thenReturn(Mode.WARN);
+        when(repo.stock(eq(context), any(), any(), any())).thenReturn(List.of(line(1L, "50")));
+        RefTransactionResponse refs = new RefTransactionResponse(); refs.getItemDTOMap().put("A", item);
+        StockLimitService.Check check = service.prepare(context, refs);
+        check.maximum(line(2L, "30"), item, new BigDecimal("30"));
+        check.maximum(line(3L, "30"), item, new BigDecimal("30"));
+        check.maximum(line(4L, "10"), item, BigDecimal.TEN);
+        assertThat(check.result().isBlocked()).isFalse();
+        assertThat(check.result().getViolations()).singleElement().satisfies(v -> {
+            assertThat(v.quantity()).isEqualByComparingTo("70");
+            assertThat(v.afterQuantity()).isEqualByComparingTo("120");
+        });
+    }
+
+    @Test
+    void eachCheckReadsCurrentThresholdStockAndMode() {
+        item.setMinOnHand(100);
+        when(repo.stock(eq(context), any(), any(), any())).thenReturn(List.of(line(1L, "400")));
+        assertThat(service.check(context, List.of(line(2L, "300")), Limit.MIN).isBlocked()).isFalse();
+        item.setMinOnHand(150);
+        assertThat(service.check(context, List.of(line(2L, "300")), Limit.MIN).isBlocked()).isTrue();
+        when(config.stockLimitMode(context)).thenReturn(Mode.WARN);
+        assertThat(service.check(context, List.of(line(2L, "300")), Limit.MIN).isBlocked()).isFalse();
+        when(repo.stock(eq(context), any(), any(), any())).thenReturn(List.of(line(1L, "500")));
+        assertThat(service.check(context, List.of(line(2L, "300")), Limit.MIN).getViolations()).isEmpty();
+    }
+
+    @Test
+    void saveMaximumIncludesUnchangedReceiptRows() {
+        when(config.stockLimitMode(context)).thenReturn(Mode.WARN);
+        when(repo.stock(eq(context), any(), any(), any())).thenReturn(List.of(line(1L, "50")));
+        when(repo.documentLines(context, 5L, false)).thenReturn(List.of(line(2L, "30"), line(3L, "50")));
+        RefTransactionResponse refs = new RefTransactionResponse(); refs.getItemDTOMap().put("A", item);
+        InvHeader header = InvHeader.builder().id(5L).transaction("GR").build();
+        service.prepareSave(context, header, refs, Set.of(3L), Set.of());
+        refs.getStockLimitCheck().maximum(line(3L, "40"), item, new BigDecimal("40"));
+        assertThat(header.getStockLimit().getViolations()).singleElement().satisfies(v -> {
+            assertThat(v.quantity()).isEqualByComparingTo("70");
+            assertThat(v.afterQuantity()).isEqualByComparingTo("120");
+        });
+    }
+
+    @Test
+    void previewDoesNotWriteHistoryAndSnapshotKeepsOldThreshold() {
+        StockLimitResult result = service.check(context, List.of(line(2L, "89")), Limit.MIN);
+        verifyNoInteractions(history);
+        item.setMinOnHand(20);
+        assertThat(result.getObservations()).singleElement().satisfies(row -> {
+            assertThat(row.minOnHand()).isEqualTo(10);
+            assertThat(row.maxOnHand()).isEqualTo(100);
+            assertThat(row.violated()).isFalse();
+            assertThat(row.afterQuantity()).isEqualByComparingTo("11");
+        });
+        InvHeader saved = header(); saved.setStockLimit(result);
+        service.record(context, saved, StockLimitHistoryCustomRepo.SAVE);
+        verify(history).append(context, List.of(5L), saved.getCode(), StockLimitHistoryCustomRepo.SAVE, result);
+        assertThat(new ObjectMapper().valueToTree(result).has("observations")).isFalse();
+        assertThat(new ObjectMapper().valueToTree(result).has("checkedAt")).isFalse();
+    }
+
+    @Test
+    void minimumUsesTenantBidirectionalPolicyWithoutAnotherMdLookup() {
+        properties.getItemExchange().setBidirectionalEnabled(true);
+        properties.getItemExchange().setUseCompanies(Set.of(137L));
+        item.setMinOnHand(5);
+        item.setExchanges(List.of(ItemExchangeDTO.builder().status(1).fromUnit("EA").toUnit("BOX")
+                .rate(new BigDecimal("0.1")).build()));
+        BaseTransactionDTO stock = line(1L, "2"); stock.setUnit("BOX");
+        BaseTransactionDTO demand = line(2L, "1"); demand.setUnit("BOX");
+        when(repo.stock(eq(context), any(), any(), any())).thenReturn(List.of(stock));
+        assertThat(service.check(context, List.of(demand), Limit.MIN).isBlocked()).isFalse();
+        verifyNoInteractions(exchangeCatalog);
+        properties.getItemExchange().setBidirectionalEnabled(false);
+        assertThatThrownBy(() -> service.check(context, List.of(demand), Limit.MIN))
                 .isInstanceOf(BusinessException.class);
     }
 

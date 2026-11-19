@@ -25,15 +25,13 @@ import static org.mockito.Mockito.when;
 class StockLimitCustomRepoTest {
 
     @Test
-    void stockReturnsEmptyWhenCodesOrWarehousesEmpty() {
+    void stockReturnsEmptyOnlyWhenItemCodesEmpty() {
         NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
         StockLimitCustomRepo repo = new StockLimitCustomRepo(jdbc);
         RequestContext context = RequestContext.of(137L, "tester");
 
         assertThat(repo.stock(context, Set.of(), Set.of("S1"), Set.of("W1"))).isEmpty();
-        assertThat(repo.stock(context, Set.of("A"), Set.of("S1"), Set.of())).isEmpty();
         assertThat(repo.stock(context, null, Set.of("S1"), Set.of("W1"))).isEmpty();
-        assertThat(repo.stock(context, Set.of("A"), Set.of("S1"), null)).isEmpty();
 
         verifyNoInteractions(jdbc);
     }
@@ -61,11 +59,10 @@ class StockLimitCustomRepoTest {
         verify(jdbc).query(sqlCaptor.capture(), paramsCaptor.capture(), any(RowMapper.class));
 
         assertThat(sqlCaptor.getValue()).contains("scm_inv_test.item_warehouse");
-        assertThat(sqlCaptor.getValue()).contains("AND s.code IN (:sites)");
+        assertThat(sqlCaptor.getValue()).doesNotContain(":sites", ":warehouses", "location_id", "JOIN scm_inv_test.site", "JOIN scm_inv_test.warehouse");
         assertThat(paramsCaptor.getValue()).containsEntry("cid", 137L);
         assertThat(paramsCaptor.getValue().get("codes")).isEqualTo(Set.of("ITEM01"));
-        assertThat(paramsCaptor.getValue().get("warehouses")).isEqualTo(Set.of("WH01"));
-        assertThat(paramsCaptor.getValue().get("sites")).isEqualTo(Set.of("SITE01"));
+        assertThat(paramsCaptor.getValue()).doesNotContainKeys("warehouses", "sites");
     }
 
     @Test

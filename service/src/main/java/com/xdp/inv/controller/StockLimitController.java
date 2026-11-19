@@ -41,7 +41,7 @@ public class StockLimitController {
 
     @PostMapping("/preview")
     @Operation(summary = "Kiểm tra Min/Max trước khi lưu chứng từ, không ghi dữ liệu",
-            description = "Nhận payload InvRequest tương tự API lưu; tự động kiểm tra Min đối với GI/TRANSFER và Max đối với GR. Trả về trạng thái blocked=true nếu vi phạm ở chế độ BLOCK, hoặc danh sách vi phạm để UI xác nhận lưu tiếp ở chế độ WARN.")
+            description = "Tính tổng tồn trên toàn bộ kho của công ty, quy đổi về đơn vị gốc. GI vi phạm khi tổng tồn sau xuất < Min; GR vi phạm khi tổng tồn sau nhập > Max; bằng ngưỡng được phép. TRANSFER nội bộ không đổi tổng tồn công ty, kiểm đủ tồn kho nguồn giữ nguyên. BLOCK trả blocked=true, WARN trả cảnh báo cho UI; không ghi lịch sử hoặc giữ tồn.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Thành công - Trả về kết quả kiểm tra Min/Max",
                     content = @Content(schema = @Schema(implementation = StockLimitResult.class))),
@@ -61,7 +61,7 @@ public class StockLimitController {
 
     @PostMapping("/validate-min")
     @Operation(summary = "Kiểm tra ngưỡng tồn kho tối thiểu (Min) trước khi lưu xuất/điều chuyển",
-            description = "Nhận payload InvRequest; kiểm tra ngưỡng Min cho xuất kho (GI) và điều chuyển kho nguồn (TRANSFER). Trả về vi phạm mà không ghi dữ liệu vào database.")
+            description = "Payload InvRequest như API lưu, ghép dòng giữ nguyên/sửa/xóa của phiếu. Vi phạm GI khi tổng tồn toàn công ty trừ tổng xuất cùng hàng hóa < Min. TRANSFER nội bộ không giảm tổng tồn công ty. Hệ thống xác định nhánh theo loại giao dịch; không ghi dữ liệu và không bỏ qua kiểm lại khi lưu.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Thành công - Trả về kết quả kiểm tra Min",
                     content = @Content(schema = @Schema(implementation = StockLimitResult.class))),
@@ -81,7 +81,7 @@ public class StockLimitController {
 
     @PostMapping("/validate-max")
     @Operation(summary = "Kiểm tra ngưỡng tồn kho tối đa (Max) theo lô giao dịch",
-            description = "Nhận danh sách dòng giao dịch nhập kho/mua hàng (BaseTransactionDTO); kiểm tra ngưỡng Max phục vụ tích hợp tự động với phân hệ Đơn mua hàng (PO).")
+            description = "Cộng tổng lượng nhập cùng hàng hóa qua nhiều kho, quy đổi về đơn vị gốc. Vi phạm khi tổng tồn hiện tại toàn công ty cộng tổng nhập > Max; bằng Max được phép. Trả blocked/violations theo cấu hình WARN/BLOCK, không ghi dữ liệu.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Thành công - Trả về kết quả kiểm tra Max",
                     content = @Content(schema = @Schema(implementation = StockLimitResult.class))),
@@ -101,7 +101,7 @@ public class StockLimitController {
 
     @PostMapping("/context")
     @Operation(summary = "Nạp nhanh cấu hình chế độ kiểm soát và số dư tồn kho theo batch cho PO",
-            description = "Nạp chế độ kiểm soát (WARN/BLOCK) và số dư tồn kho on-hand theo điều kiện lọc ItemWarehouseSearch phục vụ phân hệ PO tính toán mà không cần gọi Master Data.")
+            description = "Lọc theo itemCodes và company từ header cid; trả tổng tồn theo hàng hóa/đơn vị của tất cả kho active. Không lọc siteCodes/warehouseCodes và không xuống cấp vị trí. PO tái sử dụng Item đã nạp để quy đổi, không ghi lịch sử ở endpoint này.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Thành công - Trả về snapshot chế độ và danh sách tồn kho",
                     content = @Content(schema = @Schema(implementation = StockLimitResult.Snapshot.class))),

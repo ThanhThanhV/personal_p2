@@ -1,5 +1,7 @@
 package com.xdp.inv.handler.import_data;
 
+import com.xdp.inv.repository.custom.StockLimitHistoryCustomRepo;
+
 import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.md.sdk.dto.ItemDTO;
@@ -341,6 +343,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
         ImportResult result = ImportResult.success(successCount);
         if (response.getStockLimitCheck() != null) {
             result.setStockLimit(response.getStockLimitCheck().result());
+            StaticContextAccessor.getBean(StockLimitService.class).record(context,
+                    headers.stream().map(InvHeaderDTO::getId).toList(), null, StockLimitHistoryCustomRepo.IMPORT,
+                    response.getStockLimitCheck().result());
         }
         return result;
     }
