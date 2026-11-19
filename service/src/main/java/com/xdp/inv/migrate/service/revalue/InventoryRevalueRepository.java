@@ -17,6 +17,7 @@ import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.sql.Savepoint;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -287,6 +288,18 @@ class InventoryRevalueRepository {
                 """), Map.of("companyId", companyId), Long.class));
     }
 
+    void limitBackdatedPublicationTime() {
+        jdbc.getJdbcTemplate().execute("SET LOCAL lock_timeout='150ms'");
+        jdbc.getJdbcTemplate().execute("SET LOCAL statement_timeout='2s'");
+    }
+
+    boolean hasClosedSummary(long companyId, LocalDate month) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(sql("""
+                SELECT EXISTS (SELECT 1 FROM {{s}}.warehouse_monthly_summary
+                  WHERE company_id=:companyId AND month_date=:month AND status=1 AND closed IS TRUE)
+                """), Map.of("companyId", companyId, "month", month), Boolean.class));
+    }
+
     void publicationFence() {
         /* Redis bảo vệ writer stock hiện hữu. Fence SQL ngắn tại điểm publish còn chặn INSERT phantom
          * từ writer legacy không cùng namespace khóa. NOWAIT: gặp writer khác thì fail/recheck, không chờ vô hạn.
@@ -374,6 +387,10 @@ class InventoryRevalueRepository {
     }
 
     void write(RequestContext context, List<RevalueRows.Change> changes) {
+        write(context, changes, false);
+    }
+
+    void write(RequestContext context, List<RevalueRows.Change> changes, boolean repairTimeline) {
         /* Chỉ whitelist cột tiền/snapshot. Cùng một CTE ghi mọi nhóm bằng bind JSONB; row count/version
          * bắt buộc khớp trước khi chốt header. Không entity.save hoặc câu UPDATE theo từng movement. */
         StringBuilder statement = new StringBuilder("""
@@ -386,7 +403,15 @@ class InventoryRevalueRepository {
         for (Map.Entry<String, List<String>> entry : MONEY_FIELDS.entrySet()) {
             String table = entry.getKey();
             statement.append(",u").append(group++).append(" AS (UPDATE {{s}}.").append(table).append(" t SET ");
-            for (String column : entry.getValue()) {
+            List<String> columns = new ArrayList<>(entry.getValue());
+            if (repairTimeline) {
+                columns.addAll(switch (table) {
+                    case "item_site_history", "lot_history" -> List.of("available");
+                    case "item_warehouse_history" -> List.of("available", "on_hand");
+                    default -> List.of();
+                });
+            }
+            for (String column : columns) {
                 statement.append(column).append("=v.").append(column).append(',');
             }
             statement.append("update_by=:requester,modified_date=CURRENT_TIMESTAMP,version=COALESCE(t.version,0)+1 ")

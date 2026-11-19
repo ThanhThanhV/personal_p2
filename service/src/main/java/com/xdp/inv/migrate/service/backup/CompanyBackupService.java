@@ -115,7 +115,8 @@ public class CompanyBackupService {
             Map<String, Integer> deleted = new LinkedHashMap<>();
             for (String name : deleteOrder) {
                 try {
-                    deleted.put(name, jdbc.update("DELETE FROM " + tables.get(name).qualified() + " WHERE company_id=?", cid));
+                    deleted.put(name,
+                            jdbc.update("DELETE FROM " + tables.get(name).qualified() + " WHERE company_id=?", cid));
                 } catch (DataAccessException failure) {
                     throw databaseFailure("xóa dữ liệu cũ", name, null, failure);
                 }
@@ -203,9 +204,9 @@ public class CompanyBackupService {
 
     private String findIndexDefinition(String indexName) {
         List<String> definitions = jdbc.queryForList("""
-                SELECT pg_get_indexdef(i.indexrelid)
+                SELECT pg_get_indexdef(i.oid)
                 FROM pg_class i JOIN pg_namespace n ON n.oid=i.relnamespace
-                WHERE n.nspname=? AND i.relname=? AND i.relkind='i'
+                WHERE n.nspname=? AND i.relname=? AND i.relkind IN ('i','I')
                 """, String.class, SCHEMA, indexName);
         return definitions.isEmpty() ? null : definitions.getFirst();
     }
@@ -284,7 +285,8 @@ public class CompanyBackupService {
         validateIdentifier(columnName, "Tên cột");
         String encoded = value.asText("");
         int separator = encoded.lastIndexOf(':');
-        if (separator <= 0 || separator == encoded.length() - 1) {
+        // attidentity rỗng là cột thường; export lưu dạng "bigint:" chứ không phải metadata bị thiếu.
+        if (separator <= 0) {
             throw new IllegalArgumentException("Kiểu cột " + tableName + "." + columnName
                     + " trong manifest không hợp lệ. Chưa xóa dữ liệu.");
         }
@@ -294,7 +296,8 @@ public class CompanyBackupService {
             throw new IllegalArgumentException("Identity của cột " + tableName + "." + columnName
                     + " không hợp lệ. Chưa xóa dữ liệu.");
         }
-        if (!sqlType.matches("(?i)[a-z][a-z0-9_]*(?:\\s*\\([a-z0-9_,. ]{1,64}\\))?(?:\\s+[a-z][a-z0-9_]*){0,5}(?:\\[\\])?")) {
+        if (!sqlType.matches("(?i)[a-z][a-z0-9_]*(?:\\s*\\([a-z0-9_,. ]{1,64}\\))?"
+                + "(?:\\s+[a-z][a-z0-9_]*(?:\\s*\\([a-z0-9_,. ]{1,64}\\))?)*(?:\\[\\])?")) {
             throw new IllegalArgumentException("Kiểu cột " + tableName + "." + columnName
                     + " không được phép tự tạo. Chưa xóa dữ liệu.");
         }
@@ -321,7 +324,8 @@ public class CompanyBackupService {
         }
     }
 
-    private record ColumnDefinition(String sqlType, String identity) { }
+    private record ColumnDefinition(String sqlType, String identity) {
+    }
 
     private long exportTable(ZipOutputStream zip, Table table, long cid, long destination, long[] bytes,
                              ObjectNode descriptors, List<BackupIndex> indexes) {
@@ -346,7 +350,8 @@ public class CompanyBackupService {
                     writeLine(zip, CompanyBackupArchive.sqlLine(table, data.toString()), bytes);
                     count++;
                 } catch (IOException failure) {
-                    throw new UncheckedIOException("Không xuất được bảng " + table.name() + ", dòng " + (count + 1), failure);
+                    throw new UncheckedIOException("Không xuất được bảng " + table.name() + ", dòng " + (count + 1),
+                            failure);
                 }
             }
             if (opened) {
@@ -419,7 +424,8 @@ public class CompanyBackupService {
                 ORDER BY t.relname,a.attnum
                 """, rows -> {
             columns.computeIfAbsent(rows.getString("relname"), ignored -> JSON.createObjectNode())
-                    .put(rows.getString("attname"), rows.getString("column_type") + ":" + rows.getString("attidentity"));
+                    .put(rows.getString("attname"),
+                            rows.getString("column_type") + ":" + rows.getString("attidentity"));
         }, SCHEMA);
         Map<String, Table> tables = new LinkedHashMap<>();
         columns.forEach((name, types) -> {
@@ -428,7 +434,8 @@ public class CompanyBackupService {
             }
             String cidType = types.path("company_id").asText();
             if (!Set.of("bigint:", "integer:", "smallint:").contains(cidType)) {
-                throw new IllegalArgumentException("Cột company_id của bảng " + name + " có kiểu không hỗ trợ: " + cidType);
+                throw new IllegalArgumentException(
+                        "Cột company_id của bảng " + name + " có kiểu không hỗ trợ: " + cidType);
             }
             List<String> names = types.properties().stream().map(Map.Entry::getKey).toList();
             String sqlColumns = names.stream().map(CompanyBackupArchive::identifier).collect(Collectors.joining(","));
@@ -443,7 +450,7 @@ public class CompanyBackupService {
     private Map<String, List<BackupIndex>> indexes() {
         Map<String, List<BackupIndex>> result = new LinkedHashMap<>();
         List<Map<String, Object>> rows = jdbc.queryForList("""
-                SELECT t.relname table_name, i.relname index_name, pg_get_indexdef(i.indexrelid) definition
+                SELECT t.relname table_name, i.relname index_name, pg_get_indexdef(x.indexrelid) definition
                 FROM pg_index x JOIN pg_class t ON t.oid=x.indrelid
                 JOIN pg_namespace n ON n.oid=t.relnamespace
                 JOIN pg_class i ON i.oid=x.indexrelid
@@ -478,10 +485,12 @@ public class CompanyBackupService {
         }
     }
 
-    private record BackupIndex(String name, String definition) { }
+    private record BackupIndex(String name, String definition) {
+    }
 
     private record ForeignKey(String name, String childSchema, String child, String parent,
-                              String join, boolean deferOrder) { }
+                              String join, boolean deferOrder) {
+    }
 
     private List<ForeignKey> foreignKeys() {
         return jdbc.query("""
@@ -524,7 +533,8 @@ public class CompanyBackupService {
 
     private void lockAndCheckScope(long cid, Map<String, Table> tables, List<ForeignKey> keys) {
         // Khóa theo thứ tự cố định. Giữ cả bảng tham chiếu để không phát sinh dòng ngoài CID giữa check và DELETE.
-        Set<String> locks = tables.values().stream().map(Table::qualified).collect(Collectors.toCollection(TreeSet::new));
+        Set<String> locks =
+                tables.values().stream().map(Table::qualified).collect(Collectors.toCollection(TreeSet::new));
         keys.stream().filter(key -> tables.containsKey(key.parent()))
                 .forEach(key -> locks.add(qualifiedName(key.childSchema(), key.child())));
         try {
@@ -580,12 +590,14 @@ public class CompanyBackupService {
             }
         }
         for (ForeignKey key : keys) {
-            if (!SCHEMA.equals(key.childSchema()) || !tables.containsKey(key.child()) || !tables.containsKey(key.parent())) {
+            if (!SCHEMA.equals(key.childSchema()) || !tables.containsKey(key.child()) ||
+                    !tables.containsKey(key.parent())) {
                 continue;
             }
-            Boolean crossTenant = jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM " + tables.get(key.child()).qualified()
-                    + " c JOIN " + tables.get(key.parent()).qualified() + " p ON " + key.join()
-                    + " WHERE c.company_id=? AND p.company_id IS DISTINCT FROM ?)", Boolean.class, cid, cid);
+            Boolean crossTenant =
+                    jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM " + tables.get(key.child()).qualified()
+                            + " c JOIN " + tables.get(key.parent()).qualified() + " p ON " + key.join()
+                            + " WHERE c.company_id=? AND p.company_id IS DISTINCT FROM ?)", Boolean.class, cid, cid);
             if (Boolean.TRUE.equals(crossTenant)) {
                 throw new IllegalArgumentException("Dữ liệu backup tham chiếu công ty khác qua khóa ngoại " + key.name()
                         + " ở bảng " + key.child() + ". Restore được hoàn tác.");
@@ -595,7 +607,8 @@ public class CompanyBackupService {
 
     private static void writeLine(ZipOutputStream zip, String line, long[] bytes) throws IOException {
         byte[] content = line.getBytes(StandardCharsets.UTF_8);
-        if (line.length() > CompanyBackupArchive.MAX_LINE || (bytes[0] += content.length + 1L) > CompanyBackupArchive.MAX_EXPANDED) {
+        if (line.length() > CompanyBackupArchive.MAX_LINE ||
+                (bytes[0] += content.length + 1L) > CompanyBackupArchive.MAX_EXPANDED) {
             throw new IllegalArgumentException("Backup vượt giới hạn kích thước có thể restore.");
         }
         zip.write(content);
