@@ -1,5 +1,6 @@
 package com.xdp.inv.service.workflow.inv_header;
 
+import com.xdp.inv.service.StockLimitService;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import com.xdp.md.sdk.dto.ItemDTO;
@@ -86,7 +87,7 @@ class InvHeaderSubmissionManualLotTest {
         InvHeaderSubmissionService submission = new InvHeaderSubmissionService(documents, validator,
                 snapshots, resources, headerWriter, transactions, null, support, serials, null,
                 grPoRefs, receiptValidation, workflow, null, null, null, null, null,
-                mock(HistoricalStockValidator.class), mock(InventoryDocumentValidator.class));
+                mock(HistoricalStockValidator.class), mock(InventoryDocumentValidator.class), mock(StockLimitService.class));
 
         assertThatThrownBy(() -> submission.submit(context, 100L))
                 .isInstanceOfSatisfying(BusinessException.class, failure -> {

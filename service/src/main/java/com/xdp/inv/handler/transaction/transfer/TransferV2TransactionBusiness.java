@@ -172,6 +172,7 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
                     ApplicationConstants.ValidationCode.transaction_validate_not_found_quantity_exchange);
             return;
         }
+        request.setTransaction(header.getTransaction());
         request.setBaseQuantity(baseQuantity);
         request.setRate(conversion.rate());
         request.setUnitBase(baseUnit);

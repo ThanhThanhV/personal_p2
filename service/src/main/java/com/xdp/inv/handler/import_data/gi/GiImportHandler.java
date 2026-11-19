@@ -110,8 +110,8 @@ public class GiImportHandler extends AbstractImportHandler {
             }
         }
 
-        // Co loi thi dung lai
-        if (errors.hasError()) {
+        // Dòng đã lỗi tồn/lô thì dừng; lỗi dòng trước không che lỗi Min của dòng hiện tại.
+        if (errors.getTransactions().containsKey(checkId)) {
             return;
         }
 
@@ -123,6 +123,11 @@ public class GiImportHandler extends AbstractImportHandler {
                 errors.addTransactionText(checkId, "quantity", e.getMessage());
                 return;
             }
+        }
+
+        // Đã thu thập đủ lỗi Min theo dòng; file lỗi không cần gọi thêm biên kế toán.
+        if (errors.hasError()) {
+            return;
         }
 
         // Lay du lieu tai khoan

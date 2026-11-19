@@ -1,5 +1,6 @@
 package com.xdp.inv.service.workflow.inv_header;
 
+import com.xdp.inv.service.StockLimitService;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
 
 import com.xdp.inv.model.InvHeader;
@@ -49,7 +50,7 @@ class InvHeaderApprovalServiceTest {
     private final ObjectProvider<WmsGiExecutionPolicyService> policies = mock(ObjectProvider.class);
     private final HistoricalStockValidator historicalStock = mock(HistoricalStockValidator.class);
     private final InvHeaderApprovalService service = new InvHeaderApprovalService(documents, execution, posting,
-            resources, grPoRefs, writer, policies, historicalStock);
+            resources, grPoRefs, writer, policies, historicalStock, mock(StockLimitService.class));
     private final RequestContext context = RequestContext.of(137L, "tester");
 
     @ParameterizedTest
