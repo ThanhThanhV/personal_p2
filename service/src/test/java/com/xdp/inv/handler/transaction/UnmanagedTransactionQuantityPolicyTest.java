@@ -1,5 +1,12 @@
 package com.xdp.inv.handler.transaction;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.mockito.MockedStatic;
+import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.inv.dto.response.StockLimitResult.Mode;
+import com.xdp.inv.dto.response.StockLimitResult;
+import com.xdp.inv.service.StockLimitService;
 import org.mockito.Mockito;
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.md.sdk.dto.ItemDTO;
@@ -26,7 +33,30 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import static org.mockito.Mockito.mock;
+
+import static org.mockito.Mockito.mockStatic;
+
+import static org.mockito.Mockito.when;
+
+import static org.mockito.ArgumentMatchers.any;
+
 class UnmanagedTransactionQuantityPolicyTest {
+    private MockedStatic<StaticContextAccessor> stockBeans;
+
+    @BeforeEach
+    void configureStockLimitBoundary() {
+        StockLimitService stock = mock(StockLimitService.class);
+        when(stock.check(any(), any(), any())).thenReturn(new StockLimitResult(Mode.WARN, List.of()));
+        stockBeans = mockStatic(StaticContextAccessor.class);
+        stockBeans.when(() -> StaticContextAccessor.getBean(StockLimitService.class)).thenReturn(stock);
+    }
+
+    @AfterEach
+    void closeStockLimitBoundary() {
+        stockBeans.close();
+    }
+
     @ParameterizedTest
     @CsvSource({"GI,GI-MATERIAL,0.042", "GI,GI,0.585", "GR,GR,10.710", "GR,GR-PROD,0.5",
             "GR,GR-MATERIAL,0.5", "ADJ-IN,ADJ-IN,0.5", "ADJ-OUT,ADJ-OUT,0.5", "TRANSFER,TRANSFER,0.5"})

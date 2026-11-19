@@ -11,6 +11,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Configuration
 public class ThreadPoolConfig {
 
+    @Bean(name = "inventoryReplayPool", destroyMethod = "shutdown")
+    public ExecutorService inventoryReplayPool() {
+        // Pool đầy thì để job đã lưu chờ polling. Tuyệt đối không tính WAC trên thread phê duyệt.
+        return new ThreadPoolExecutor(1, 1, 0L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(32),
+                namedThreadFactory("inventory-replay"), new ThreadPoolExecutor.AbortPolicy());
+    }
+
     /*
      * IO Pool
      *

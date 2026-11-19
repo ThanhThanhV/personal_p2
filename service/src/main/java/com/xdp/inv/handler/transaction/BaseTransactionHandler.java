@@ -1,5 +1,7 @@
 package com.xdp.inv.handler.transaction;
 
+import com.xdp.inv.repository.custom.StockLimitHistoryCustomRepo;
+
 import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.md.sdk.dto.SiteDTO;
@@ -189,6 +191,10 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             handler.processDelete(context, invHeader, deleteIds, refResponse, infoMessages);
         }
 
+        // StockLimitService: chuẩn bị context và nạp dữ liệu kiểm tra tồn Min/Max
+        StaticContextAccessor.getBean(StockLimitService.class).prepareSave(
+                context, invHeader, refResponse, idCollector.getRecordIds(), deleteIds);
+
         // 6, Xu ly nghiep vu (validate, tinh toan, cap nhap refResponse)
         handler.processBusiness(context, invHeader, request, refResponse, infoMessages);
 
@@ -200,6 +206,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
         // 7, Luu batch toan bo du lieu
         persistAll(context, invHeader, refResponse, deleteIds);
+        StaticContextAccessor.getBean(StockLimitService.class).record(context, invHeader, StockLimitHistoryCustomRepo.SAVE);
 
         return infoMessages;
     }

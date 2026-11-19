@@ -172,11 +172,18 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
                     ApplicationConstants.ValidationCode.transaction_validate_not_found_quantity_exchange);
             return;
         }
+        request.setTransaction(header.getTransaction());
         request.setBaseQuantity(baseQuantity);
         request.setRate(conversion.rate());
         request.setUnitBase(baseUnit);
         request.setQuantity(baseQuantity);
         request.setUnit(baseUnit);
+
+        boolean diffWarehouse = !Objects.equals(request.getWarehouseId(), request.getToWarehouseId())
+                || !Objects.equals(request.getSiteId(), request.getToSiteId());
+        if (refs.getStockLimitCheck() != null && diffWarehouse && baseQuantity.signum() > 0) {
+            refs.getStockLimitCheck().minimum(request, item, baseQuantity);
+        }
 
         // Item quản lý lô luôn phải chọn lô nguồn. Phương pháp giá chỉ quyết định
         // thứ tự phân bổ tự động khi item không quản lý lô.

@@ -3,6 +3,12 @@ package com.xdp.inv.handler.import_data;
 import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
+import com.xdp.inv.dto.response.StockLimitResult.Mode;
+import com.xdp.inv.service.StockLimitService;
+import com.xdp.lib.utils.StaticContextAccessor;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
+import org.mockito.MockedStatic;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.integration.MdItemExchangeService;
@@ -30,12 +36,28 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 class ImportItemStorageDuplicateTest {
 
     private static final Instant DATE = Instant.parse("2026-10-31T01:00:00Z");
     private static final RequestContext CONTEXT = RequestContext.of(137L, "import-duplicate-test");
+
+    private MockedStatic<StaticContextAccessor> beans;
+
+    @BeforeEach
+    void configureStockLimitFixture() {
+        StockLimitService stockLimits = mock(StockLimitService.class);
+        when(stockLimits.prepare(any(), any())).thenAnswer(call -> new StockLimitService.Check(Mode.WARN, CONTEXT, mock(MdItemExchangeService.class)));
+        beans = mockStatic(StaticContextAccessor.class);
+        beans.when(() -> StaticContextAccessor.getBean(StockLimitService.class)).thenReturn(stockLimits);
+    }
+
+    @AfterEach
+    void closeBeans() {
+        beans.close();
+    }
 
     @ParameterizedTest
     @CsvSource({",,false", ",0,false", "40,40,false", ",40,true", "40,41,true"})

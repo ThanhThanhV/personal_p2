@@ -106,7 +106,71 @@ class CompanyBackupPostgresTest {
     }
 
     @Test
-    void remappedArchiveHasExecutableInsertAndRestoresForeignKeysPrecisionAndPartitionInOneTransaction() throws Exception {
+    void exportIncludesExactRegularAndPartitionedIndexDefinitionsWithoutChangingTenantData() throws Exception {
+        jdbc.execute("""
+                CREATE INDEX parent_label_idx ON scm_inv_service.parent (company_id, lower(label))
+                    WHERE label IS NOT NULL;
+                CREATE INDEX partitioned_company_day_idx ON scm_inv_service.partitioned (company_id, day);
+                """);
+        List<String> tables = List.of("child", "parent", "partitioned");
+        Map<String, TableSnapshot> source = snapshots(tables, SOURCE);
+        Map<String, TableSnapshot> target = snapshots(tables, TARGET);
+        Map<String, TableSnapshot> otherCompany = snapshots(tables, 2000L);
+
+        Map<String, String> entries = unzip(export(TARGET));
+
+        Map<String, Map<String, String>> expected = new LinkedHashMap<>();
+        jdbc.query("""
+                SELECT tablename,indexname,indexdef FROM pg_indexes
+                WHERE schemaname='scm_inv_service' AND tablename IN ('child','parent','partitioned')
+                ORDER BY tablename,indexname
+                """, row -> {
+            expected.computeIfAbsent(row.getString("tablename"), ignored -> new LinkedHashMap<>())
+                    .put(row.getString("indexname"), row.getString("indexdef"));
+        });
+        for (String table : tables) {
+            Map<String, String> actual = new LinkedHashMap<>();
+            CompanyBackupArchive.JSON.readTree(entries.get("manifest.json")).path("tables").path(table)
+                    .path("indexes").forEach(index -> actual.put(index.path("name").asText(),
+                            index.path("definition").asText()));
+            assertThat(actual).isEqualTo(expected.get(table));
+        }
+        assertThat(snapshots(tables, SOURCE)).isEqualTo(source);
+        assertThat(snapshots(tables, TARGET)).isEqualTo(target);
+        assertThat(snapshots(tables, 2000L)).isEqualTo(otherCompany);
+    }
+
+    @Test
+    void restoreRecognizesAnExistingPartitionedIndexAndRecreatesAMissingRegularIndex() throws Exception {
+        jdbc.execute("""
+                CREATE INDEX parent_label_idx ON scm_inv_service.parent (company_id, lower(label))
+                    WHERE label IS NOT NULL;
+                CREATE INDEX partitioned_company_day_idx ON scm_inv_service.partitioned (company_id, day);
+                """);
+        String definition = jdbc.queryForObject("SELECT indexdef FROM pg_indexes WHERE schemaname=? AND indexname=?",
+                String.class, SCHEMA, "parent_label_idx");
+        byte[] archive = export(TARGET);
+        jdbc.execute("DROP INDEX scm_inv_service.parent_label_idx");
+
+        assertThat(service.restoreCompany(TARGET, new ByteArrayInputStream(archive), KEY, true))
+                .containsEntry("applied", false);
+        assertThat(jdbc.queryForObject("SELECT to_regclass('scm_inv_service.parent_label_idx')", String.class))
+                .isNull();
+        assertOldTarget();
+
+        assertThat(service.restoreCompany(TARGET, new ByteArrayInputStream(archive), KEY, false))
+                .containsEntry("applied", true);
+        assertThat(jdbc.queryForObject("SELECT indexdef FROM pg_indexes WHERE schemaname=? AND indexname=?",
+                String.class, SCHEMA, "parent_label_idx")).isEqualTo(definition);
+        assertThat(jdbc.queryForObject("SELECT relkind::text FROM pg_class WHERE oid=?::regclass",
+                String.class, "scm_inv_service.partitioned_company_day_idx")).isEqualTo("I");
+        assertThat(jdbc.queryForObject("SELECT label FROM scm_inv_service.parent WHERE company_id=?",
+                String.class, TARGET)).isEqualTo(original);
+    }
+
+    @Test
+    void remappedArchiveHasExecutableInsertAndRestoresForeignKeysPrecisionAndPartitionInOneTransaction() throws
+            Exception {
         byte[] file = export(TARGET);
         Map<String, String> entries = unzip(file);
         assertThat(entries.keySet()).containsExactly("child.sql", "parent.sql", "partitioned.sql", "manifest.json");
@@ -118,18 +182,23 @@ class CompanyBackupPostgresTest {
 
         Map<String, Object> restored = service.restoreCompany(TARGET, new ByteArrayInputStream(file), KEY, false);
         assertThat(restored.get("companyId")).isEqualTo(TARGET);
-        assertThat(jdbc.queryForObject("SELECT label FROM scm_inv_service.parent WHERE company_id=?", String.class, TARGET))
+        assertThat(jdbc.queryForObject("SELECT label FROM scm_inv_service.parent WHERE company_id=?", String.class,
+                TARGET))
                 .isEqualTo(original);
-        assertThat(jdbc.queryForObject("SELECT amount::text FROM scm_inv_service.child WHERE company_id=?", String.class, TARGET))
+        assertThat(
+                jdbc.queryForObject("SELECT amount::text FROM scm_inv_service.child WHERE company_id=?", String.class,
+                        TARGET))
                 .isEqualTo("1.123456789123");
-        assertThat(jdbc.queryForObject("SELECT id FROM scm_inv_service.partitioned WHERE company_id=?", Long.class, TARGET))
+        assertThat(jdbc.queryForObject("SELECT id FROM scm_inv_service.partitioned WHERE company_id=?", Long.class,
+                TARGET))
                 .isEqualTo(7L);
         assertThat(jdbc.queryForList("SELECT company_id FROM scm_inv_service.parent ORDER BY company_id", Long.class))
                 .containsExactly(TARGET, 2000L, SOURCE);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM scm_inv_service.global_only", Long.class)).isEqualTo(1L);
         jdbc.update("DELETE FROM scm_inv_service.child WHERE company_id=?", TARGET);
         jdbc.execute(entries.get("child.sql").strip());
-        assertThat(jdbc.queryForObject("SELECT parent_id FROM scm_inv_service.child WHERE company_id=?", Long.class, TARGET))
+        assertThat(jdbc.queryForObject("SELECT parent_id FROM scm_inv_service.child WHERE company_id=?", Long.class,
+                TARGET))
                 .isEqualTo(9L);
     }
 
@@ -142,7 +211,8 @@ class CompanyBackupPostgresTest {
         assertOldTarget();
 
         Map<String, String> wrongManifest = unzip(export(TARGET));
-        wrongManifest.computeIfPresent("manifest.json", (name, data) -> data.replace("\"companyId\":1997", "\"companyId\":2000"));
+        wrongManifest.computeIfPresent("manifest.json",
+                (name, data) -> data.replace("\"companyId\":1997", "\"companyId\":2000"));
         assertThatThrownBy(() -> restore(wrongManifest)).hasMessageContaining("CID không khớp tại manifest.json");
         assertOldTarget();
     }
@@ -222,7 +292,8 @@ class CompanyBackupPostgresTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.applied").value(true))
                 .andExpect(jsonPath("$.message").value("Đã khôi phục 3 dòng trong 3 bảng cho công ty 1997."));
-        assertThat(jdbc.queryForObject("SELECT label FROM scm_inv_service.parent WHERE company_id=?", String.class, TARGET))
+        assertThat(jdbc.queryForObject("SELECT label FROM scm_inv_service.parent WHERE company_id=?", String.class,
+                TARGET))
                 .isEqualTo(original);
     }
 
@@ -312,6 +383,23 @@ class CompanyBackupPostgresTest {
     }
 
     @Test
+    void restoreKeepsAdditionalDestinationColumnsAndOtherCompanyData() throws Exception {
+        byte[] archive = export(TARGET);
+        jdbc.execute("ALTER TABLE scm_inv_service.parent ADD COLUMN destination_note text");
+        jdbc.update("UPDATE scm_inv_service.parent SET destination_note='keep other company' WHERE company_id=2000");
+
+        assertThat(service.restoreCompany(TARGET, new ByteArrayInputStream(archive), KEY, true))
+                .containsEntry("applied", false);
+        assertOldTarget();
+        assertThat(service.restoreCompany(TARGET, new ByteArrayInputStream(archive), KEY, false))
+                .containsEntry("applied", true);
+        assertThat(jdbc.queryForObject("SELECT destination_note FROM scm_inv_service.parent WHERE company_id=2000",
+                String.class)).isEqualTo("keep other company");
+        assertThat(jdbc.queryForObject("SELECT label FROM scm_inv_service.parent WHERE company_id=?",
+                String.class, TARGET)).isEqualTo(original);
+    }
+
+    @Test
     void roundTrips96TablesAndComparesEveryRowAcrossCompanies() throws Exception {
         jdbc.execute("""
                 DO $fixture$
@@ -354,19 +442,21 @@ class CompanyBackupPostgresTest {
         Map<String, TableSnapshot> otherCompany = snapshots(tables, 2000L);
         byte[] archive = export(TARGET);
 
-        jdbc.execute("ALTER TABLE scm_inv_service.backup_scale_093 ADD COLUMN new_column text");
+        // Chỉ khác kiểu cột đã có trong backup mới là schema không tương thích;
+        // cột dư ở đích được giữ theo contract restore, không dùng nó làm fixture lỗi.
+        jdbc.execute("ALTER TABLE scm_inv_service.parent ALTER COLUMN label TYPE varchar(200)");
         assertThatThrownBy(() -> service.restoreCompany(TARGET, new ByteArrayInputStream(archive), KEY, false))
-                .hasMessageContaining("backup_scale_093", "khác schema đích", "Chưa xóa dữ liệu");
-        jdbc.execute("ALTER TABLE scm_inv_service.backup_scale_093 DROP COLUMN new_column");
+                .hasMessageContaining("parent", "khác schema đích", "Chưa xóa dữ liệu");
+        jdbc.execute("ALTER TABLE scm_inv_service.parent ALTER COLUMN label TYPE text");
         assertThat(snapshots(tables, TARGET)).isEqualTo(oldTarget);
 
         Map<String, Object> checked = service.restoreCompany(TARGET, new ByteArrayInputStream(archive), KEY, true);
-        assertThat(checked).containsEntry("totalTables", 90).containsEntry("totalRows", 54_003L)
+        assertThat(checked).containsEntry("totalTables", 93).containsEntry("totalRows", 54_003L)
                 .containsEntry("applied", false);
         assertThat(snapshots(tables, TARGET)).isEqualTo(oldTarget);
 
         Map<String, Object> restored = service.restoreCompany(TARGET, new ByteArrayInputStream(archive), KEY, false);
-        assertThat(restored).containsEntry("totalTables", 90).containsEntry("totalRows", 54_003L)
+        assertThat(restored).containsEntry("totalTables", 93).containsEntry("totalRows", 54_003L)
                 .containsEntry("applied", true);
         assertThat(snapshots(tables, TARGET)).isEqualTo(source);
         assertThat(snapshots(tables, SOURCE)).isEqualTo(source);
@@ -378,17 +468,20 @@ class CompanyBackupPostgresTest {
         for (String table : tables) {
             String qualified = CompanyBackupArchive.qualifiedName(SCHEMA, table);
             result.put(table, jdbc.queryForObject("""
-                    SELECT count(*), md5(jsonb_agg(to_jsonb(t) - 'company_id' ORDER BY id)::text)
-                    FROM %s t WHERE company_id=?
-                    """.formatted(qualified), (row, index) -> new TableSnapshot(row.getLong(1), row.getString(2)), cid));
+                            SELECT count(*), md5(jsonb_agg(to_jsonb(t) - 'company_id' ORDER BY id)::text)
+                            FROM %s t WHERE company_id=?
+                            """.formatted(qualified), (row, index) -> new TableSnapshot(row.getLong(1), row.getString(2)),
+                    cid));
         }
         return result;
     }
 
-    private record TableSnapshot(long rows, String digest) { }
+    private record TableSnapshot(long rows, String digest) {
+    }
 
     private void assertOldTarget() {
-        assertThat(jdbc.queryForObject("SELECT label FROM scm_inv_service.parent WHERE company_id=?", String.class, TARGET))
+        assertThat(jdbc.queryForObject("SELECT label FROM scm_inv_service.parent WHERE company_id=?", String.class,
+                TARGET))
                 .isEqualTo("old");
         assertThat(jdbc.queryForList("SELECT id FROM scm_inv_service.child WHERE company_id=?", Long.class, TARGET))
                 .isEqualTo(List.of(50L));
@@ -409,7 +502,8 @@ class CompanyBackupPostgresTest {
             LocalFileHeader entry;
             while ((entry = zip.getNextEntry()) != null) {
                 assertThat(entry.getEncryptionMethod()).isEqualTo(EncryptionMethod.AES);
-                assertThat(entry.getAesExtraDataRecord().getAesKeyStrength()).isEqualTo(AesKeyStrength.KEY_STRENGTH_256);
+                assertThat(entry.getAesExtraDataRecord().getAesKeyStrength()).isEqualTo(
+                        AesKeyStrength.KEY_STRENGTH_256);
                 entries.put(entry.getFileName(), new String(zip.readAllBytes(), StandardCharsets.UTF_8));
             }
         }

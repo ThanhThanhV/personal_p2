@@ -1,5 +1,7 @@
 package com.xdp.inv.handler.import_data;
 
+import com.xdp.inv.repository.custom.StockLimitHistoryCustomRepo;
+
 import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.md.sdk.dto.ItemDTO;
@@ -244,6 +246,11 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
         // Khoi tao va lay du lieu
         RefTransactionResponse response = initData(context, headers);
+        // Import chỉ có header hoặc không nạp được Item chưa cần đọc cấu hình/tồn.
+        // Dòng thiếu Item vẫn bị validator nghiệp vụ trả lỗi như hiện có.
+        if (!response.getItemDTOMap().isEmpty()) {
+            response.setStockLimitCheck(StaticContextAccessor.getBean(StockLimitService.class).prepare(context, response));
+        }
 
         for (InvHeaderDTO header : headers) {
             // Header-only import duoc phep. Tung handler chi chan khi payload co
@@ -333,7 +340,14 @@ public abstract class AbstractImportHandler implements ImportHandler {
             return ImportResult.errors(successCount, errors);
         }
 
-        return ImportResult.success(successCount);
+        ImportResult result = ImportResult.success(successCount);
+        if (response.getStockLimitCheck() != null) {
+            result.setStockLimit(response.getStockLimitCheck().result());
+            StaticContextAccessor.getBean(StockLimitService.class).record(context,
+                    headers.stream().map(InvHeaderDTO::getId).toList(), null, StockLimitHistoryCustomRepo.IMPORT,
+                    response.getStockLimitCheck().result());
+        }
+        return result;
     }
 
     /**

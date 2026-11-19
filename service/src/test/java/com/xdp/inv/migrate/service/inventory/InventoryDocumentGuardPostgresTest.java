@@ -3,7 +3,7 @@ package com.xdp.inv.migrate.service.inventory;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy;
+import org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.dto.projection.InventoryDocumentViolation;
 import com.xdp.inv.repository.ConfigRepo;
@@ -35,6 +35,7 @@ import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -152,7 +153,7 @@ class InventoryDocumentGuardPostgresTest {
             factoryBean.setJpaPropertyMap(Map.of(
                     "hibernate.default_schema", schema,
                     "hibernate.hbm2ddl.auto", "none",
-                    "hibernate.physical_naming_strategy", CamelCaseToUnderscoresNamingStrategy.class.getName()));
+                    "hibernate.physical_naming_strategy", PhysicalNamingStrategySnakeCaseImpl.class.getName()));
             factoryBean.afterPropertiesSet();
             try {
                 EntityManagerFactory factory = factoryBean.getObject();
@@ -232,6 +233,26 @@ class InventoryDocumentGuardPostgresTest {
             line(sql, 102, 1, 30, 40, "NULL", "1");
             assertCode(() -> validator.validate(CONTEXT, Document.of(header)),
                     ValidationCode.inv_header_duplicate_item_storage);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {5, 2, 1})
+    void cancellationPreservesLegacyDuplicateLinesAtCreateSubmitAndApproval(int status) throws Exception {
+        runFixture((sql, jdbc, ignored) -> {
+            stock(sql, 0, "0");
+            line(sql, 101, 1, 30, 40, "NULL", "10");
+            line(sql, 102, 1, 30, 40, "0", "20");
+            InvHeader header = InvHeader.builder().id(1L).companyId(137L).code("CANCEL-1").transaction("GR")
+                    .refType("DOCUMENT-CANCEL").status(status).build();
+            InventoryDocumentValidator validator = validator(jdbc, true);
+            assertThatCode(() -> validator.validate(CONTEXT, Document.of(header))).doesNotThrowAnyException();
+            // Phiếu nhập thông thường vẫn chặn đúng bucket NULL/0 trùng; không gộp hoặc bỏ dòng nguồn.
+            header.setRefType(null);
+            assertCode(() -> validator.validate(CONTEXT, Document.of(header)),
+                    ValidationCode.inv_header_duplicate_item_storage);
+            assertThat(jdbc.queryForObject("SELECT SUM(quantity) FROM scm_inv_service.inv_transaction",
+                    Map.of(), BigDecimal.class)).isEqualByComparingTo("30");
         });
     }
 

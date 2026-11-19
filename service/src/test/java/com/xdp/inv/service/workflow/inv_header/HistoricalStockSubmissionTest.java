@@ -1,5 +1,6 @@
 package com.xdp.inv.service.workflow.inv_header;
 
+import com.xdp.inv.service.StockLimitService;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.serial.orchestration.SerialFacade;
@@ -57,7 +58,7 @@ class HistoricalStockSubmissionTest {
                 mock(InvHeaderWorkflowResources.class), mock(InvHeaderWriter.class), mock(InvTransactionRepo.class),
                 null, support, mock(SerialFacade.class), null, mock(GrPoRefService.class),
                 mock(ReceiptExpiryService.class), mock(WorkflowService.class), null, null, null, null, null,
-                mock(HistoricalStockValidator.class), mock(InventoryDocumentValidator.class));
+                mock(HistoricalStockValidator.class), mock(InventoryDocumentValidator.class), mock(StockLimitService.class));
 
         try (MockedStatic<Instant> clock = mockStatic(Instant.class, CALLS_REAL_METHODS)) {
             clock.when(Instant::now).thenReturn(now);
@@ -89,7 +90,7 @@ class HistoricalStockSubmissionTest {
                 mock(InvHeaderSubmissionValidator.class), mock(InvHeaderWorkflowSnapshotService.class),
                 mock(InvHeaderWorkflowResources.class), writer, mock(InvTransactionRepo.class), null,
                 mock(SupportService.class), serials, null, mock(GrPoRefService.class),
-                mock(ReceiptExpiryService.class), workflow, null, null, null, null, null, historical, inventory);
+                mock(ReceiptExpiryService.class), workflow, null, null, null, null, null, historical, inventory, mock(StockLimitService.class));
         assertThatThrownBy(() -> service.submit(context, 100L)).isSameAs(failure);
         verifyNoInteractions(serials, workflow, writer, historical);
     }
@@ -115,7 +116,7 @@ class HistoricalStockSubmissionTest {
         InvHeaderSubmissionService service = new InvHeaderSubmissionService(documents, validator,
                 mock(InvHeaderWorkflowSnapshotService.class), resources, writer, rows, null,
                 mock(SupportService.class), serials, null, grPo, mock(ReceiptExpiryService.class), workflow,
-                null, null, null, null, null, historical, mock(InventoryDocumentValidator.class));
+                null, null, null, null, null, historical, mock(InventoryDocumentValidator.class), mock(StockLimitService.class));
         assertThatThrownBy(() -> service.submit(context, 100L)).isSameAs(failure);
         verify(validator).validateTransaction(context, header);
         verify(rows).flush();

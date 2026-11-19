@@ -42,7 +42,9 @@ import static com.xdp.inv.migrate.service.revalue.RevalueRows.id;
 import static com.xdp.inv.migrate.service.revalue.RevalueRows.number;
 import static com.xdp.inv.migrate.service.revalue.RevalueRows.text;
 
-/** Use case check/apply dùng chung kế hoạch; chỉ điểm publish sau fence mới có quyền ghi tiền. */
+/**
+ * Use case check/apply dùng chung kế hoạch; chỉ điểm publish sau fence mới có quyền ghi tiền.
+ */
 @Service
 @RequiredArgsConstructor
 @RegisterReflectionForBinding({InventoryRevalueResult.class, Difference.class, SourceReconciliation.class})
@@ -69,15 +71,19 @@ public class InventoryRevalueService {
         RevalueRows snapshot = repository.snapshot(context.getCompanyId(), protectedItems);
         locks.acquireItemLocksUntilTransactionCompletion(snapshot.all("inv_header").stream().map(header ->
                 RedisLockService.LockKeyBuilder.invHeader(context.getCompanyId(), id(header))).sorted().toList());
-        Map<Long, String> items = snapshot.all("item").stream().collect(Collectors.toMap(RevalueRows::id, row -> text(row, "code")));
+        Map<Long, String> items =
+                snapshot.all("item").stream().collect(Collectors.toMap(RevalueRows::id, row -> text(row, "code")));
         stockLocks.acquire(context, items);
         snapshot = repository.snapshot(context.getCompanyId(), protectedItems);
         RevalueRows source = snapshot;
-        ObjectNode root = source.all("inv_transaction").stream().filter(line -> protectedItems.contains(number(line, "item_id")))
-                .filter(line -> number(line, "status") != 0 && number(snapshotHeader(source, line), "status") == 1)
-                .filter(line -> !snapshotHeader(source, line).path("canceled").asBoolean(false))
-                .findFirst().orElseThrow(() ->
-                        error("PROJECTION_SOURCE", "inv_transaction", null, "Nhóm đã revalue không còn nguồn đã duyệt để dựng checkpoint."));
+        ObjectNode root =
+                source.all("inv_transaction").stream().filter(line -> protectedItems.contains(number(line, "item_id")))
+                        .filter(line -> number(line, "status") != 0 &&
+                                number(snapshotHeader(source, line), "status") == 1)
+                        .filter(line -> !snapshotHeader(source, line).path("canceled").asBoolean(false))
+                        .findFirst().orElseThrow(() ->
+                                error("PROJECTION_SOURCE", "inv_transaction", null,
+                                        "Nhóm đã revalue không còn nguồn đã duyệt để dựng checkpoint."));
         InventoryRevalueRequest request = new InventoryRevalueRequest();
         Document document = new Document();
         document.setCode(text(snapshot.get("inv_header", number(root, "inv_header_id")), "code"));
@@ -94,7 +100,8 @@ public class InventoryRevalueService {
         List<RevalueRows.Change> changes = snapshot.changes();
         for (RevalueRows.Change change : changes) {
             boolean moneyChange = !"warehouse_monthly_summary".equals(change.table())
-                    && (!"inv_transaction".equals(change.table()) || change.fields().size() != 1 || !change.fields().has("data"));
+                    && (!"inv_transaction".equals(change.table()) || change.fields().size() != 1 ||
+                    !change.fields().has("data"));
             if (moneyChange) {
                 throw error("REVALUE_REQUIRED", change.table(), change.before(),
                         "Nguồn/giá lịch sử của hàng đã revalue có chênh lệch. Chạy inventory/revalue check trước; "
@@ -102,16 +109,87 @@ public class InventoryRevalueService {
             }
         }
         repository.publicationFence();
-        if (!originalDigest.equals(fingerprint(repository.snapshot(context.getCompanyId(), protectedItems), semantic))) {
-            throw error("PLAN_STALE", "warehouse_monthly_summary", null, "Nguồn thay đổi khi dựng checkpoint; chạy lại job sau khi writer hoàn tất.");
+        if (!originalDigest.equals(
+                fingerprint(repository.snapshot(context.getCompanyId(), protectedItems), semantic))) {
+            throw error("PLAN_STALE", "warehouse_monthly_summary", null,
+                    "Nguồn thay đổi khi dựng checkpoint; chạy lại job sau khi writer hoàn tất.");
         }
-        repository.write(context, changes.stream().filter(change -> "warehouse_monthly_summary".equals(change.table())).toList());
+        repository.write(context,
+                changes.stream().filter(change -> "warehouse_monthly_summary".equals(change.table())).toList());
         return Set.copyOf(protectedItems);
     }
 
     private ObjectNode snapshotHeader(RevalueRows snapshot, ObjectNode line) {
         return snapshot.find("inv_header", number(line, "inv_header_id"));
     }
+
+    /**
+     * Sau commit ghi sổ: chỉ tính lại từ chứng từ thật, giữ lượng nguồn và snapshot giá kỳ.
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> replayBackdated(RequestContext context, long logId, Set<Long> itemIds,
+                                               boolean refreshSummaries) {
+        if (itemIds.isEmpty() || itemIds.stream().anyMatch(item -> item == null || item <= 0)) {
+            throw new IllegalArgumentException("Thiếu nhóm hàng cần tính lại lịch sử");
+        }
+        valuationLock(context);
+        repository.lockCompany(context.getCompanyId());
+        RevalueRows snapshot = repository.snapshot(context.getCompanyId(), itemIds);
+        // Kỳ có thể được chốt trong lúc job đang chờ, kể cả khi hàng mới chưa có dòng tổng hợp riêng.
+        LocalDate currentMonth = LocalDate.now(InventoryRevalueCalculator.ZONE).withDayOfMonth(1);
+        boolean rebuildSummaries =
+                refreshSummaries || repository.hasClosedSummary(context.getCompanyId(), currentMonth);
+        ObjectNode command = JSON.createObjectNode().put("operation", "BACKDATED_POSTING")
+                .put("logId", logId).put("refreshSummaries", rebuildSummaries);
+        String before = fingerprint(snapshot, command);
+        InventoryRevalueCalculator.Calculation result =
+                new InventoryRevalueCalculator(snapshot, itemIds).calculateBackdated(rebuildSummaries);
+        List<RevalueRows.Change> changes = snapshot.changes();
+        Set<Long> glHeaders = new HashSet<>();
+        for (RevalueRows.Change change : changes) {
+            if ("inv_header".equals(change.table())) {
+                glHeaders.add(change.id());
+            } else if ("inv_transaction".equals(change.table()) && change.fields().has("total_amount")) {
+                glHeaders.add(number(change.before(), "inv_header_id"));
+            } else if ("inv_accounting".equals(change.table())) {
+                ObjectNode line = snapshot.get("inv_transaction", number(change.before(), "inv_transaction_id"));
+                glHeaders.add(number(line, "inv_header_id"));
+            }
+        }
+        RevalueRows completed = snapshot;
+        List<String> glDocuments =
+                glHeaders.stream().map(headerId -> text(completed.get("inv_header", headerId), "code"))
+                        .sorted().toList();
+        Map<String, Object> outcome = Map.of("movements", result.movements(), "changedRows", changes.size(),
+                "refreshSummaries", rebuildSummaries, "glStatus", glDocuments.isEmpty() ? "NOT_REQUIRED" : "DEFERRED",
+                "glDocuments", glDocuments, "glMessage", glDocuments.isEmpty()
+                        ? "Giá trị hạch toán phiếu không đổi."
+                        : "Đã cập nhật kế toán Kho; cần đồng bộ lại GL bên ERP cho các phiếu được liệt kê.");
+        if (!repository.auditReady()) {
+            throw error("AUDIT_SCHEMA_MISSING", "inventory_revaluation_run", null,
+                    "Thiếu bảng audit định giá lại. Cần triển khai Flyway trước khi chạy lại lịch sử.");
+        }
+        // Tính toán từ snapshot trước. Chỉ giữ khóa writer ở chặng đối chiếu lại và ghi batch.
+        Map<Long, String> items = snapshot.all("item").stream()
+                .filter(item -> itemIds.contains(id(item)))
+                .collect(Collectors.toMap(RevalueRows::id, item -> text(item, "code")));
+        List<String> publishKeys = new ArrayList<>(stockLocks.keys(context, items));
+        snapshot.all("inv_header").forEach(header ->
+                publishKeys.add(RedisLockService.LockKeyBuilder.invHeader(context.getCompanyId(), id(header))));
+        repository.limitBackdatedPublicationTime();
+        locks.tryItemLocksUntilTransactionCompletion(publishKeys);
+        repository.publicationFence();
+        if (!before.equals(fingerprint(repository.snapshot(context.getCompanyId(), itemIds), command))
+                || !rebuildSummaries && repository.hasClosedSummary(context.getCompanyId(), currentMonth)) {
+            throw error("PLAN_STALE", "inventory", null,
+                    "Có giao dịch mới trong lúc tính lại. Toàn bộ thay đổi được hoàn tác; chạy lại yêu cầu.");
+        }
+        repository.audit(context, SnowflakeId.getInstance().nextId(), "backdate:" + logId,
+                digest(command.toString()), before, command, JSON.valueToTree(outcome), changes);
+        repository.write(context, changes, true);
+        return outcome;
+    }
+
 
     @Transactional(rollbackFor = Exception.class)
     public InventoryRevalueResult revalue(RequestContext context, InventoryRevalueRequest request) {
@@ -171,8 +249,9 @@ public class InventoryRevalueService {
                         "Nguồn đã thay đổi sau check (phiếu/giá/trạng thái/lô/cấu hình/checkpoint). "
                                 + "Chưa ghi dữ liệu; chạy check lại để nhận digest và version mới.");
             }
-            InventoryRevalueCalculator.Calculation calculation = new InventoryRevalueCalculator(snapshot, items.keySet())
-                    .calculate(request);
+            InventoryRevalueCalculator.Calculation calculation =
+                    new InventoryRevalueCalculator(snapshot, items.keySet())
+                            .calculate(request);
             periods.validate(context, calculation.dates());
             List<RevalueRows.Change> changes = snapshot.changes();
             Map<String, Long> counts = changes.stream().collect(Collectors.groupingBy(RevalueRows.Change::table,
@@ -234,9 +313,10 @@ public class InventoryRevalueService {
             case "23505" -> "Trùng định danh hoặc checkpoint/audit đã tồn tại. Đối soát dữ liệu trước khi check lại.";
             case "23503", "23514", "23502" -> "Dữ liệu không thỏa ràng buộc tham chiếu/giá trị bắt buộc của schema. "
                     + "Cần đối soát schema và nguồn; không bỏ ràng buộc để chạy tiếp.";
-            case "42P01", "42703"
-                    -> "Thiếu bảng/cột hoặc partition phục vụ ghi dữ liệu. Kiểm tra Flyway và partition trước khi check lại.";
-            default -> "Schema, trigger hoặc ràng buộc DB từ chối ghi. Đối soát log vận hành theo requestId trước khi thử lại.";
+            case "42P01", "42703" ->
+                    "Thiếu bảng/cột hoặc partition phục vụ ghi dữ liệu. Kiểm tra Flyway và partition trước khi check lại.";
+            default ->
+                    "Schema, trigger hoặc ràng buộc DB từ chối ghi. Đối soát log vận hành theo requestId trước khi thử lại.";
         };
         // Chỉ phân loại SQLSTATE cho người dùng; giữ nguyên cause cho vận hành, không trả SQL/thông tin kết nối.
         return error("DATABASE_CONFLICT", "inventory", null,
@@ -259,12 +339,14 @@ public class InventoryRevalueService {
         for (Document document : request.getDocuments()) {
             if (document == null || document.getCode() == null || document.getCode().isBlank()
                     || !codes.add(document.getCode()) || document.getItems() == null || document.getItems().isEmpty()) {
-                throw error("ROOT_DUPLICATE_OR_EMPTY", "request", null, "Mã phiếu trống/trùng hoặc chưa chọn dòng cần xử lý.");
+                throw error("ROOT_DUPLICATE_OR_EMPTY", "request", null,
+                        "Mã phiếu trống/trùng hoặc chưa chọn dòng cần xử lý.");
             }
             for (Line line : document.getItems()) {
                 if (line == null || line.getTransactionId() == null || line.getTransactionId() <= 0
                         || !transactions.add(line.getTransactionId())) {
-                    throw error("LINE_DUPLICATE_OR_EMPTY", "request", null, "transactionId phải dương và không trùng toàn request.");
+                    throw error("LINE_DUPLICATE_OR_EMPTY", "request", null,
+                            "transactionId phải dương và không trùng toàn request.");
                 }
             }
         }
@@ -273,7 +355,8 @@ public class InventoryRevalueService {
         }
         if (Boolean.FALSE.equals(request.getCheck()) && (request.getRequestId() == null
                 || !request.getRequestId().matches("[A-Za-z0-9._:-]{1,100}")
-                || request.getExpectedPlanDigest() == null || !request.getExpectedPlanDigest().matches("[a-f0-9]{64}"))) {
+                || request.getExpectedPlanDigest() == null ||
+                !request.getExpectedPlanDigest().matches("[a-f0-9]{64}"))) {
             throw error("CHECK_REQUIRED", "request", null,
                     "Ghi thật yêu cầu requestId (1-100 chữ/số ._:-) và expectedPlanDigest nhận từ check gần nhất.");
         }
@@ -282,16 +365,20 @@ public class InventoryRevalueService {
     private void valuationLock(RequestContext context) {
         // Cùng tên RLock mà WAC/job tháng đang giữ xuyên dải tháng. Lấy Redis trước advisory SQL
         // để không tạo chu kỳ: job giữ Redis chờ PG trong khi command giữ PG chờ Redis.
-        locks.acquireItemLocksUntilTransactionCompletion(List.of("lock:inventory-valuation:company:" + context.getCompanyId()));
+        locks.acquireItemLocksUntilTransactionCompletion(
+                List.of("lock:inventory-valuation:company:" + context.getCompanyId()));
     }
 
     private ObjectNode semanticRequest(InventoryRevalueRequest request) {
         ObjectNode result = JSON.createObjectNode().put("reason", request.getReason());
         ArrayNode documents = result.putArray("documents");
-        for (Document document : request.getDocuments().stream().sorted(Comparator.comparing(Document::getCode)).toList()) {
-            ObjectNode target = documents.addObject().put("code", document.getCode()).put("action", document.getAction());
+        for (Document document : request.getDocuments().stream().sorted(Comparator.comparing(Document::getCode))
+                .toList()) {
+            ObjectNode target =
+                    documents.addObject().put("code", document.getCode()).put("action", document.getAction());
             ArrayNode lines = target.putArray("items");
-            for (Line line : document.getItems().stream().sorted(Comparator.comparing(Line::getTransactionId)).toList()) {
+            for (Line line : document.getItems().stream().sorted(Comparator.comparing(Line::getTransactionId))
+                    .toList()) {
                 ObjectNode entry = lines.addObject().put("transactionId", line.getTransactionId());
                 if (line.getNewUnitCost() != null) {
                     entry.put("newUnitCost", line.getNewUnitCost().stripTrailingZeros().toPlainString());
@@ -311,7 +398,8 @@ public class InventoryRevalueService {
                 "lot_transaction", "inv_accounting", "lot_master", "lot_history", "item_site", "item_site_history",
                 "item_warehouse", "item_warehouse_history", "warehouse_monthly_summary"))) {
             hasher.update(table.getBytes(StandardCharsets.UTF_8));
-            for (ObjectNode row : snapshot.all(table).stream().sorted(Comparator.comparingLong(RevalueRows::id)).toList()) {
+            for (ObjectNode row : snapshot.all(table).stream().sorted(Comparator.comparingLong(RevalueRows::id))
+                    .toList()) {
                 // Hash tăng dần, không nhân đôi toàn bộ snapshot bằng StringBuilder trong heap.
                 hasher.update(row.toString().getBytes(StandardCharsets.UTF_8));
             }
@@ -323,7 +411,8 @@ public class InventoryRevalueService {
         ObjectNode before = JSON.createObjectNode();
         change.fields().fieldNames().forEachRemaining(field -> before.set(field, change.before().has(field)
                 ? change.before().get(field) : JSON.nullNode()));
-        return new Difference(change.table(), change.id(), RevalueRows.fields(before), RevalueRows.fields(change.fields()));
+        return new Difference(change.table(), change.id(), RevalueRows.fields(before),
+                RevalueRows.fields(change.fields()));
     }
 
     private String digest(String source) {

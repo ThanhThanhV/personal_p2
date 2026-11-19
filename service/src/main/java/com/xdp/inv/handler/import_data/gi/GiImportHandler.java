@@ -110,12 +110,25 @@ public class GiImportHandler extends AbstractImportHandler {
             }
         }
 
-        // Co loi thi dung lai
-        if (errors.hasError()) {
+        // Dòng đã lỗi tồn/lô thì dừng; lỗi dòng trước không che lỗi Min của dòng hiện tại.
+        if (errors.getTransactions().containsKey(checkId)) {
             return;
         }
 
         ItemDTO itemDTO = response.getItemDTOMap().get(transaction.getItemCode());
+        if (response.getStockLimitCheck() != null && itemDTO != null && baseQuantity.signum() > 0) {
+            try {
+                response.getStockLimitCheck().minimum(transaction, itemDTO, baseQuantity);
+            } catch (BusinessException e) {
+                errors.addTransactionText(checkId, "quantity", e.getMessage());
+                return;
+            }
+        }
+
+        // Đã thu thập đủ lỗi Min theo dòng; file lỗi không cần gọi thêm biên kế toán.
+        if (errors.hasError()) {
+            return;
+        }
 
         // Lay du lieu tai khoan
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, header.getTransCode());

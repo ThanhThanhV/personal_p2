@@ -50,7 +50,8 @@ final class CompanyBackupArchive {
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     private static final String SUFFIX = "', 'base64'), 'UTF8')::jsonb) r;";
 
-    private CompanyBackupArchive() { }
+    private CompanyBackupArchive() {
+    }
 
     record Table(String name, String columns, Set<String> names, ObjectNode types) {
         String qualified() {
@@ -230,7 +231,17 @@ final class CompanyBackupArchive {
         if (!tables.keySet().containsAll(files)) {
             throw new IllegalArgumentException("ZIP chứa bảng ngoài schema hiện tại. Chưa xóa dữ liệu.");
         }
-        if (!descriptors.isObject() || descriptors.size() != files.size()) {
+        if (!descriptors.isObject()) {
+            throw new IllegalArgumentException("Danh sách bảng trong manifest không khớp schema đích. "
+                    + "Chưa xóa dữ liệu.");
+        }
+        List<String> missing = descriptors.properties().stream().map(Map.Entry::getKey)
+                .filter(table -> !files.contains(table)).sorted().toList();
+        if (!missing.isEmpty()) {
+            throw new IllegalArgumentException("ZIP không có đủ bộ bảng trong manifest. Thiếu file: " + missing
+                    + ". Chưa xóa dữ liệu.");
+        }
+        if (descriptors.size() != files.size()) {
             throw new IllegalArgumentException("Danh sách bảng trong manifest không khớp schema đích. "
                     + "Chưa xóa dữ liệu.");
         }

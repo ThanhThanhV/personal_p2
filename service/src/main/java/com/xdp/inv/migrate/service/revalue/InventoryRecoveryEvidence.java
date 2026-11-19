@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -15,11 +16,46 @@ import static com.xdp.inv.migrate.service.revalue.RevalueRows.id;
 import static com.xdp.inv.migrate.service.revalue.RevalueRows.number;
 import static com.xdp.inv.migrate.service.revalue.RevalueRows.object;
 import static com.xdp.inv.migrate.service.revalue.RevalueRows.text;
+import static com.xdp.inv.migrate.service.revalue.RevalueMovementPolicy.warehouseKey;
 
 /** Adapter chỉ cho bằng chứng do rebuild sinh: nối ID và dựng movement ảo, không tạo/sửa phân bổ nguồn. */
 final class InventoryRecoveryEvidence {
 
     private InventoryRecoveryEvidence() {
+    }
+
+    /** GR duyệt tay có thể chỉ lưu lot_id và lịch sử nhập. Dựng movement trong RAM khi hai nguồn khớp duy nhất. */
+    static ObjectNode postedReceiptAllocation(ObjectNode line, ObjectNode lot, List<ObjectNode> histories,
+                                              BigDecimal baseQuantity) {
+        return postedAllocation(line, lot, histories, baseQuantity, "INCREASE");
+    }
+
+    /** Hủy GR không sinh lot_transaction; chỉ dùng lịch sử đảo khớp duy nhất và có ref_id nguồn. */
+    static ObjectNode postedCancellationAllocation(ObjectNode line, ObjectNode lot, List<ObjectNode> histories,
+                                                   BigDecimal baseQuantity, boolean increase) {
+        if (number(line, "ref_id") <= 0) {
+            return null;
+        }
+        return postedAllocation(line, lot, histories, baseQuantity, increase ? "INCREASE" : "DECREASE");
+    }
+
+    private static ObjectNode postedAllocation(ObjectNode line, ObjectNode lot, List<ObjectNode> histories,
+                                               BigDecimal baseQuantity, String command) {
+        if (lot == null || histories.size() != 1) {
+            return null;
+        }
+        ObjectNode history = histories.getFirst();
+        BigDecimal historyQuantity = decimal(history, "quantity");
+        if (number(history, "inv_header_id") != number(line, "inv_header_id")
+                || number(history, "lot_id") != id(lot)
+                || !command.equalsIgnoreCase(text(history, "command"))
+                || !warehouseKey(line).equals(warehouseKey(history))
+                || !warehouseKey(line).equals(warehouseKey(lot))
+                || historyQuantity == null || historyQuantity.compareTo(baseQuantity) != 0) {
+            return null;
+        }
+        return line.deepCopy().put("id", -id(line)).put("inv_transaction_id", id(line))
+                .put("ref_type", "").put("ref_code", "");
     }
 
     static void prepare(RevalueRows rows, boolean rebuilding) {

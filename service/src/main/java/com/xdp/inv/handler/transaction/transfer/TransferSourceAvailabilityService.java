@@ -205,10 +205,12 @@ public class TransferSourceAvailabilityService {
 
         // EXISTS lô khả dụng trong query cũ khiến tập nguồn cuối cùng chính là các bucket lô này.
         // Đọc ứng viên chưa LIMIT; áp quyền MD và quan hệ Site/Kho/vị trí trước distinct/limit.
-        List<LotMaster> candidates = itemWarehouseRepo.findTransferSourceCandidates(companyId,context.getRequester(),
-                selectedItem==null ? null:selectedItem.getId(), selectedSite==null ? null:selectedSite.getId(),
-                selectedWarehouse==null ? null:selectedWarehouse.getId(), selectedLocation==null ? null:selectedLocation.getId(),
+        List<LotMaster> candidates = itemWarehouseRepo.findTransferSourceCandidates(companyId, context.getRequester(),
+                selectedItem == null ? -1L : selectedItem.getId(), selectedSite == null ? -1L : selectedSite.getId(),
+                selectedWarehouse == null ? -1L : selectedWarehouse.getId(),
+                selectedLocation == null ? -1L : selectedLocation.getId(),
                 ApplicationConstants.STATUS_ACTIVE, Pageable.unpaged());
+
         if (candidates.isEmpty()) {
             return List.of();
         }
