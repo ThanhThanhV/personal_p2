@@ -235,6 +235,7 @@ public class ItemService {
                 ObjectUtils.isNotEmpty(request.getCode()) ? request.getCode() : generateItemCode(context, request);
 
         // Validate Code format
+        CodeValidator.validateCatalogCode(code, null);
         code = CodeValidator.validateAndNormalize(code);
         code = TextSanitizer.clean(code);
 
@@ -368,6 +369,8 @@ public class ItemService {
         acquireItemMutationLocks(context, identity.getId(), identity.getCode());
         Item existingItem = itemRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
+        CodeValidator.validateCatalogCode(request.getCode() == null ? existingItem.getCode() : request.getCode(),
+                existingItem.getCode());
         BigDecimal oldStandardCost = existingItem.getStandardCost();
         validate(context, request, existingItem);
         String oldUnit = existingItem.getUnit();
@@ -1565,6 +1568,7 @@ public class ItemService {
                 params.put("prefix", prefix);
                 request.setCode(CodeValidator.validateAndNormalize(supportService.generateCode(
                         context, ApplicationConstants.EntityType.item, null, params)));
+                CodeValidator.validateCatalogCode(request.getCode(), null);
                 generatedCodes.add(request.getCode());
             }
         }
@@ -1596,7 +1600,9 @@ public class ItemService {
         for (ItemRequest req : items) {
             String code = req.getCode();
 
-            String errorMsg = CodeValidator.checkValidate(code);
+            String errorMsg = CodeValidator.isValidCatalogCode(code,
+                    update && existItems.containsKey(code) ? existItems.get(code).getCode() : null)
+                    ? null : getMessage(ValidationCode.invalid_catalog_code);
 
             if (ObjectUtils.isNotEmpty(errorMsg)) {
                 errors.put(req.getId(), Map.of("code", errorMsg));
@@ -1941,6 +1947,11 @@ public class ItemService {
 
         if (!autoCode && code == null) {
             error.put("code", getMessage(ValidationCode.item_validate_required_code));
+        }
+
+        if (code != null && !CodeValidator.isValidCatalogCode(code,
+                update && existItems.containsKey(code) ? existItems.get(code).getCode() : null)) {
+            error.put("code", getMessage(ValidationCode.invalid_catalog_code));
         }
 
         if (!update && code != null && existItems.containsKey(code)) {

@@ -103,6 +103,7 @@ public class CategoryService {
     @Transactional
     public Category create(RequestContext context, CategoryRequest request) {
         valid(request);
+        CodeValidator.validateCatalogCode(request.getCode(), null);
         checkExists(context, request, true);
         Category category = repo.save(Category.of(context, request));
 
@@ -117,6 +118,7 @@ public class CategoryService {
         Category category = findById(context, id);
         request.setId(category.getId());
 
+        CodeValidator.validateCatalogCode(request.getCode(), category.getCode());
         valid(request);
         checkExists(context, request, false);
 
@@ -635,9 +637,14 @@ public class CategoryService {
         if (StringUtils.isEmpty(request.getCode())) {
             error.put("code", MessageContext.getMessage(ApplicationConstants.ValidationCode.category_code_required.getMsg()));
         } else {
-            if (forceUpdate && codeExist.contains(request.getCode())) {
+            if (!forceUpdate && codeExist.contains(request.getCode())) {
                 error.put("code", MessageContext.getMessage(ApplicationConstants.ValidationCode.category_type_code_exits.getMsg()));
             }
+        }
+        if (!CodeValidator.isValidCatalogCode(request.getCode(),
+                forceUpdate && codeExist.contains(request.getCode()) ? request.getCode() : null)) {
+            error.put("code",
+                    MessageContext.getMessage(ApplicationConstants.ValidationCode.invalid_catalog_code.getMsg()));
         }
         if (StringUtils.isEmpty(request.getName())) {
             error.put("name", MessageContext.getMessage(ApplicationConstants.ValidationCode.category_name_required.getMsg()));
