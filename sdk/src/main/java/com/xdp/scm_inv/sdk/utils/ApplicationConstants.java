@@ -1423,6 +1423,7 @@ public class ApplicationConstants extends Constants {
         invalid_data_type("1801", "common.validate.invalid.data_type", "common.validate.invalid.data_type"),
         invalid_code_utf_8("1802", "common.validate.invalid.code.utf_8", "common.validate.invalid.code.utf_8"),
         invalid_code_special("1803", "common.validate.invalid.code.special", "common.validate.invalid.code.special"),
+        invalid_catalog_code("1806", "common.validate.invalid.catalog_code", "common.validate.invalid.catalog_code"),
         invalid_code_format("11460", "common.validate.invalid.code.format", "common.validate.invalid.code.format"),
         invalid_unit_format("1804", "common.validate.invalid.unit.format", "common.validate.invalid.unit.format"),
         invalid_pricing_method_format("1805", "common.validate.invalid.pricing_method.format", "common.validate.invalid.pricing_method.format"),
@@ -1494,6 +1495,7 @@ public class ApplicationConstants extends Constants {
         lot_transaction_validate_not_equals_transfer_quantity("4204", "lot_transaction.validate.not_equals_transfer_quantity", "lot_transaction.validate.not_equals_transfer_quantity"),
         lot_transaction_validate_not_found_inv_transaction("4205", "lot_transaction.validate.not_found.inv_transaction", "lot_transaction.validate.not_found.inv_transaction"),
         lot_transaction_validate_not_found_transfer_pair("4206", "lot_transaction.validate.not_found.transfer_pair", "lot_transaction.validate.not_found.transfer_pair"),
+        lot_transaction_validate_quantity_invalid("4207", "lot_transaction.validate.quantity.invalid", "lot_transaction.validate.quantity.invalid"),
 
         // Item Warehouse
         item_warehouse_validate_not_found("5001", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
