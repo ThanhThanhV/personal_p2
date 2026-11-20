@@ -1,4 +1,5 @@
 package com.xdp.inv.service;
+import com.xdp.inv.repository.LogSyncDataRepo;
 
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.lib.dto.RequestContext;
@@ -50,7 +51,7 @@ class GrPoRefLockPostgresTest {
         dataSource.setConnectionProperties(connectionProperties);
         GrPoRefService service = new GrPoRefService(mock(SharedGrHeaderAPI.class),
                 mock(SharedGrTransactionAPI.class), mock(SharedRefUsagePoAPI.class),
-                mock(InvTransactionCustomRepo.class), dataSource);
+                mock(InvTransactionCustomRepo.class), dataSource, mock(LogSyncDataService.class), mock(LogSyncDataRepo.class));
         TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         transaction.setReadOnly(true);
         transaction.setTimeout(10);
