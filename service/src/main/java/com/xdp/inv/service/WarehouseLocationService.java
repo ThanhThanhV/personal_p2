@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
+
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.utils.StaticContextAccessor;
@@ -250,6 +252,7 @@ public class WarehouseLocationService {
 
     @Transactional
     public WarehouseLocation create(RequestContext context, WarehouseLocationDTO dto) {
+        CodeValidator.validateCatalogCode(dto.getCode(), null);
         valid(context, dto);
         if (dto.getParentId() != null) {
             WarehouseLocation parent = repo.findByCompanyIdAndId(context.getCompanyId(), dto.getParentId())
@@ -268,6 +271,7 @@ public class WarehouseLocationService {
     @Transactional
     public WarehouseLocation update(RequestContext context, Long id, WarehouseLocationDTO dto) {
         WarehouseLocation location = findById(context, id);
+        CodeValidator.validateCatalogCode(dto.getCode(), location.getCode());
         Long oldParentId = location.getParentId();
         String oldName = location.getName();
         String oldCode = location.getCode();
