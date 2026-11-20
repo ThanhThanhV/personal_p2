@@ -5,6 +5,7 @@ import com.xdp.inv.dto.response.LocationResolved;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+import com.xdp.md.sdk.dto.CategoryInfoDTO;
 import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import com.xdp.md.sdk.dto.SiteDTO;
@@ -234,13 +235,35 @@ public class MdInventoryCatalog {
         ValidateUtils.requireActiveInventoryItems(ids, validationItemsByIds(context, ids));
     }
 
-    /** Bổ sung quy đổi cho batch Item đã nạp, không đọc lại metadata Item. */
+    /**
+     * Bổ sung quy đổi và tài khoản nhóm trên cùng batch Item dùng khi lưu/import.
+     */
     public void loadExchanges(RequestContext context, Collection<ItemDTO> items) {
-        Set<Long> ids = items.stream().map(ItemDTO::getId).collect(Collectors.toSet());
+        Set<Long> groupIds = new HashSet<>();
+        // Gom nhóm ngay lượt thu ID quy đổi có sẵn; không quét lại Item để lấy goodsGroupId.
+        Set<Long> ids = items.stream().map(item -> {
+            Long groupId = item.getGoodsGroupId();
+            if (groupId != null && groupId > 0) {
+                groupIds.add(groupId);
+            }
+            return item.getId();
+        }).collect(Collectors.toSet());
         Map<Long, List<ItemExchangeDTO>> exchanges = batches(ids, ITEM_LIMIT,
-                batch -> itemSharedService.findExchangeMapByItemIds(context.getCompanyId(), context.getRequester(), batch));
+                batch -> itemSharedService.findExchangeMapByItemIds(context.getCompanyId(), context.getRequester(),
+                        batch));
+        Map<Long, CategoryDetailsDTO> groups = categoriesByIds(context, groupIds);
         for (ItemDTO item : items) {
             item.setExchanges(exchanges.getOrDefault(item.getId(), List.of()));
+            CategoryDetailsDTO group = groups.get(item.getGoodsGroupId());
+            if (group == null) {
+                continue;
+            }
+            // MD trả tài khoản trong info của nhóm; gán cùng cấp ItemDTO như luồng Kho cũ.
+            // Tái dùng vòng gán quy đổi, không gọi API/query trong vòng xử lý từng Item.
+            CategoryInfoDTO info = group.getInfo();
+            item.setAccountId(info == null ? null : info.getAccountId());
+            item.setRevenueAccount(info == null ? null : info.getRevenueAccount());
+            item.setCogsAccount(info == null ? null : info.getCogsAccount());
         }
     }
 
