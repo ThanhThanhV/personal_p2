@@ -1489,7 +1489,7 @@ public class ApplicationConstants extends Constants {
         lot_transaction_validate_not_found_lot_target("4102", "lot_transaction.validate.not_found.lot_target", "lot_transaction.validate.not_found.lot_target"),
         lot_transaction_validate_insufficient_availability("4200", "lot_transaction.validate.insufficient_availability", "lot_transaction.validate.insufficient_availability"),
         lot_transaction_validate_insufficient_availability_detail("4201", "lot_transaction.validate.insufficient_availability_detail", "lot_transaction.validate.insufficient_availability_detail"),
-        lot_transaction_validate_transfer_availability_conflicts("4299", "lot_transaction.validate.transfer_availability_conflicts", "lot_transaction.validate.transfer_availability_conflicts"),
+        lot_transaction_validate_transfer_availability_conflicts("4299", "lot_transaction.validate.transfer_availability_title", "lot_transaction.validate.transfer_availability_conflicts"),
         lot_transaction_validate_invalid_transfer_pair("4202", "lot_transaction.validate.invalid_transfer_pair", "lot_transaction.validate.invalid_transfer_pair"),
         lot_transaction_validate_duplicate_transfer_ref_code("4203", "lot_transaction.validate.duplicate_transfer_ref_code", "lot_transaction.validate.duplicate_transfer_ref_code"),
         lot_transaction_validate_not_equals_transfer_quantity("4204", "lot_transaction.validate.not_equals_transfer_quantity", "lot_transaction.validate.not_equals_transfer_quantity"),
@@ -1850,9 +1850,10 @@ public class ApplicationConstants extends Constants {
         inv_accounting_validate_not_found_account_credit("9201", "inv_accounting.validate.not_found.account.credit", "inv_accounting.validate.not_found.account.credit"),
         inv_accounting_validate_not_found_account_debit("9202", "inv_accounting.validate.not_found.account.debit", "inv_accounting.validate.not_found.account.debit"),
         inv_accounting_import_validate_not_found_account("9203", "inv_accounting.import.validate.not_found.account", "inv_accounting.import.validate.not_found.account"),
-        inv_accounting_validate_invalid_transfer_pair("9204", "inv_accounting.validate.invalid.transfer_pair", "inv_accounting.validate.invalid.transfer_pair"),
+        inv_accounting_validate_invalid_transfer_pair("9204", "inv_accounting.validate.transfer_pair_title", "inv_accounting.validate.invalid.transfer_pair"),
         inv_accounting_validate_not_found_account_code("9205", "inv_accounting.validate.not_found.account.code", "inv_accounting.validate.not_found.account.code"),
         inv_accounting_account_not_postable("9206", "inv_accounting.account.not_postable", "inv_accounting.account.not_postable"),
+        inv_accounting_validate_invalid_transfer_amount("9207", "inv_accounting.validate.transfer_amount_title", "inv_accounting.validate.invalid.transfer_amount"),
 
         // Inv Audit
         inv_audit_validate_not_found("10000", "inv_audit.validate.not_found", "inv_audit.validate.not_found"),
