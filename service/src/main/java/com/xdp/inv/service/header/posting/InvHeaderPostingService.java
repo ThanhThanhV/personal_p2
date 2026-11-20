@@ -244,7 +244,7 @@ public class InvHeaderPostingService {
             hasError = true;
             logSyncData.setStatus(ApplicationConstants.STATUS_INACTIVE);
             logSyncData.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
-            logSyncData.setMessageError(e.getMessage());
+            logSyncData.setMessageError(LogSyncDataService.errorMessage(e));
             logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
             log.error("---> InvHeaderService.post() ---> Error: {}", e.getMessage(), e);
             // Truyền lỗi về biên transaction để không commit dở dữ liệu kho.
@@ -319,7 +319,7 @@ public class InvHeaderPostingService {
             hasError = true;
             logSyncData.setStatus(ApplicationConstants.STATUS_INACTIVE);
             logSyncData.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
-            logSyncData.setMessageError(e.getMessage());
+            logSyncData.setMessageError(LogSyncDataService.errorMessage(e));
             logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
             log.error("---> InvHeaderService.processCalculationOnlyForPos() ---> Error: {}", e.getMessage(), e);
             throw e;
