@@ -59,6 +59,10 @@
   },
   "bundles": [
     {
+      "name": "language.message",
+      "locales": ["en", "vi", "lo"]
+    },
+    {
       "name": "messages",
       "locales": ["en", "vi"]
     }

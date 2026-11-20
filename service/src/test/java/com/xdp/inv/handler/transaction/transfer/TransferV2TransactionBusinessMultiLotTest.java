@@ -145,6 +145,8 @@ class TransferV2TransactionBusinessMultiLotTest {
                 .stock(true).lotManaged(false).pricingMethod(pricingMethod).build();
         item.setLotManaged(false);
         List<LotMaster> lots = List.of(
+                lot(99L, "LOT-ZERO", "0", "999", "2025-11-01T00:00:00Z"),
+                lot(100L, "LOT-HELD", "10", "999", "2025-12-01T00:00:00Z"),
                 lot(101L, "LOT-1", "10", "100", "2026-01-01T00:00:00Z"),
                 lot(102L, "LOT-2", "15", "200", "2026-02-01T00:00:00Z"),
                 lot(103L, "LOT-3", "30", "300", "2026-03-01T00:00:00Z")
@@ -163,6 +165,7 @@ class TransferV2TransactionBusinessMultiLotTest {
                 .itemId(100L).siteId(10L).warehouseId(110L).unit("EA")
                 .available(new BigDecimal("50")).onHand(new BigDecimal("50")).build());
 
+        refs.getTransferPendingQuantityByLot().put(100L, BigDecimal.TEN);
         when(lotRepo.findAvailableLotsForTransferV2(
                 1L, 100L, "EA", 10L, 110L, null, 1)).thenReturn(lots);
         when(packaging.resolve(any(), any(), any())).thenReturn(null);
