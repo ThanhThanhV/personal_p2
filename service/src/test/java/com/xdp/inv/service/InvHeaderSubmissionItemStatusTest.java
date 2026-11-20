@@ -103,6 +103,7 @@ class InvHeaderSubmissionItemStatusTest {
             beans.when(() -> StaticContextAccessor.getBean(MdItemExchangeService.class)).thenReturn(mdItemExchangeService);
             beans.when(() -> StaticContextAccessor.getBean(InvTransactionService.class)).thenReturn(transactions);
             beans.when(() -> StaticContextAccessor.getBean(InvAccountingRepo.class)).thenReturn(accounts);
+            beans.when(() -> StaticContextAccessor.getBean(SiteService.class)).thenReturn(mock(SiteService.class));
             assertThatCode(() -> workflow.submissionValidator().validateTransaction(context, header))
                     .doesNotThrowAnyException();
             for (String itemType : List.of("service", "asset")) {

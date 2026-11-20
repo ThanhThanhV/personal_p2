@@ -8,6 +8,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 
 import java.math.BigDecimal;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.function.Function;
 
 /**
  * Các bất biến dữ liệu bắt buộc trước khi ghi/gửi duyệt TRANSFER V2.
@@ -53,7 +55,8 @@ public final class TransferV2InvariantValidator {
         List<InvAccountingDTO> accountingRows = response.getInvAccountingDTOs();
         if (accountingRows == null || accountingRows.stream().anyMatch(Objects::isNull)
                 || accountingRows.stream().anyMatch(account -> account.getInvTransactionId() == null)) {
-            invalid(ApplicationConstants.ValidationCode.inv_accounting_validate_invalid_transfer_pair);
+            invalid(ApplicationConstants.ValidationCode.inv_accounting_validate_invalid_transfer_pair,
+                    TransferMessageContext.describe(null));
         }
         Map<Long, List<InvAccountingDTO>> accountsByTransaction = accountingRows.stream()
                 .filter(account -> account.getInvTransactionId() != null)
@@ -100,11 +103,11 @@ public final class TransferV2InvariantValidator {
                         || compare(source.getQuantity(), target.getQuantity()) != 0
                         || !Objects.equals(target.getLotId(), 0L)
                         || !matchesStorage(
-                                source.getSiteId(), source.getWarehouseId(), source.getLocationId(),
-                                transaction.getSiteId(), transaction.getWarehouseId(), transaction.getLocationId())
+                        source.getSiteId(), source.getWarehouseId(), source.getLocationId(),
+                        transaction.getSiteId(), transaction.getWarehouseId(), transaction.getLocationId())
                         || !matchesStorage(
-                                target.getSiteId(), target.getWarehouseId(), target.getLocationId(),
-                                transaction.getToSiteId(), transaction.getToWarehouseId(), transaction.getToLocationId())) {
+                        target.getSiteId(), target.getWarehouseId(), target.getLocationId(),
+                        transaction.getToSiteId(), transaction.getToWarehouseId(), transaction.getToLocationId())) {
                     invalid(ApplicationConstants.ValidationCode.lot_transaction_validate_invalid_transfer_pair);
                 }
             }
@@ -119,9 +122,12 @@ public final class TransferV2InvariantValidator {
                         transactionId);
             }
 
-            if (invalidAmount(transaction.getPricingMethod(), transaction.getTotalAmount())) {
-                invalid(ApplicationConstants.ValidationCode.inv_accounting_validate_invalid_transfer_pair,
-                        transactionId);
+            boolean allowsZeroValue = TransferAccountingPolicy.allowsZeroValue(
+                    transaction.getPricingMethod(), transaction.getSiteId(), transaction.getToSiteId(),
+                    response.getSiteDTOByIdMap());
+            if (invalidAmount(allowsZeroValue, transaction.getTotalAmount())) {
+                invalid(ApplicationConstants.ValidationCode.inv_accounting_validate_invalid_transfer_amount,
+                        TransferMessageContext.describe(transaction));
             }
             List<InvAccountingDTO> accounts = accountsByTransaction.getOrDefault(transactionId, List.of());
             boolean requiresPosting = TransferAccountingPolicy.requiresPosting(
@@ -130,7 +136,7 @@ public final class TransferV2InvariantValidator {
                 if (!accounts.isEmpty() || !isBlank(transaction.getDebit())
                         || !isBlank(transaction.getCredit())) {
                     invalid(ApplicationConstants.ValidationCode.inv_accounting_validate_invalid_transfer_pair,
-                            transactionId);
+                            TransferMessageContext.describe(transaction));
                 }
                 continue;
             }
@@ -144,7 +150,7 @@ public final class TransferV2InvariantValidator {
                     !Objects.equals(transactionId, account.getInvTransactionId())
                             || account.getLotTransactionId() != null
                             || isBlank(account.getAccounting())
-                            || invalidAmount(transaction.getPricingMethod(), account.getAmount())
+                            || invalidAmount(allowsZeroValue, account.getAmount())
                             || compare(account.getAmount(), transaction.getTotalAmount()) != 0)
                     || accounts.stream().filter(account ->
                             ApplicationConstants.AccountType.DEBIT.name()
@@ -159,7 +165,7 @@ public final class TransferV2InvariantValidator {
             if (accounts.size() != 2 || debitCount != 1 || creditCount != 1
                     || invalidAccountData) {
                 invalid(ApplicationConstants.ValidationCode.inv_accounting_validate_invalid_transfer_pair,
-                        transactionId);
+                        TransferMessageContext.describe(transaction));
             }
         }
     }
@@ -168,6 +174,16 @@ public final class TransferV2InvariantValidator {
             List<InvTransaction> transactions,
             List<LotTransaction> lotRows,
             List<InvAccounting> accountingRows
+    ) {
+        validatePersisted(transactions, lotRows, accountingRows, Map.of(), ignored -> null);
+    }
+
+    public static void validatePersisted(
+            List<InvTransaction> transactions,
+            List<LotTransaction> lotRows,
+            List<InvAccounting> accountingRows,
+            Map<Long, SiteDTO> sites,
+            Function<Long, InvTransactionDTO> detail
     ) {
         if (transactions == null || transactions.isEmpty()) {
             invalid(ApplicationConstants.ValidationCode.inv_header_validate_required_transaction);
@@ -189,7 +205,8 @@ public final class TransferV2InvariantValidator {
         }
         if (accountingRows.stream().anyMatch(Objects::isNull)
                 || accountingRows.stream().anyMatch(account -> account.getInvTransactionId() == null)) {
-            invalid(ApplicationConstants.ValidationCode.inv_accounting_validate_invalid_transfer_pair);
+            invalid(ApplicationConstants.ValidationCode.inv_accounting_validate_invalid_transfer_pair,
+                    TransferMessageContext.describe(null));
         }
         Map<Long, List<LotTransaction>> lotsByTransaction = lotRows.stream()
                 .collect(Collectors.groupingBy(LotTransaction::getInvTransactionId));
@@ -233,14 +250,14 @@ public final class TransferV2InvariantValidator {
                         || compare(sources.getFirst().getQuantity(), targets.getFirst().getQuantity()) != 0
                         || !Objects.equals(targets.getFirst().getLotId(), 0L)
                         || !matchesStorage(
-                                sources.getFirst().getSiteId(), sources.getFirst().getWarehouseId(),
-                                sources.getFirst().getLocationId(),
-                                transaction.getSiteId(), transaction.getWarehouseId(), transaction.getLocationId())
+                        sources.getFirst().getSiteId(), sources.getFirst().getWarehouseId(),
+                        sources.getFirst().getLocationId(),
+                        transaction.getSiteId(), transaction.getWarehouseId(), transaction.getLocationId())
                         || !matchesStorage(
-                                targets.getFirst().getSiteId(), targets.getFirst().getWarehouseId(),
-                                targets.getFirst().getLocationId(),
-                                transaction.getToSiteId(), transaction.getToWarehouseId(),
-                                transaction.getToLocationId())) {
+                        targets.getFirst().getSiteId(), targets.getFirst().getWarehouseId(),
+                        targets.getFirst().getLocationId(),
+                        transaction.getToSiteId(), transaction.getToWarehouseId(),
+                        transaction.getToLocationId())) {
                     invalid(ApplicationConstants.ValidationCode.lot_transaction_validate_invalid_transfer_pair);
                 }
             }
@@ -256,9 +273,11 @@ public final class TransferV2InvariantValidator {
                         transactionId);
             }
 
-            if (invalidAmount(transaction.getPricingMethod(), transaction.getTotalAmount())) {
-                invalid(ApplicationConstants.ValidationCode.inv_accounting_validate_invalid_transfer_pair,
-                        transactionId);
+            boolean allowsZeroValue = TransferAccountingPolicy.allowsZeroValue(
+                    transaction.getPricingMethod(), transaction.getSiteId(), transaction.getToSiteId(), sites);
+            if (invalidAmount(allowsZeroValue, transaction.getTotalAmount())) {
+                invalid(ApplicationConstants.ValidationCode.inv_accounting_validate_invalid_transfer_amount,
+                        TransferMessageContext.describe(detail.apply(transactionId)));
             }
             List<InvAccounting> accounts = accountsByTransaction.getOrDefault(transactionId, List.of());
             boolean requiresPosting = TransferAccountingPolicy.requiresPosting(
@@ -267,7 +286,7 @@ public final class TransferV2InvariantValidator {
                 if (!accounts.isEmpty() || !isBlank(transaction.getDebit())
                         || !isBlank(transaction.getCredit())) {
                     invalid(ApplicationConstants.ValidationCode.inv_accounting_validate_invalid_transfer_pair,
-                            transactionId);
+                            TransferMessageContext.describe(detail.apply(transactionId)));
                 }
                 continue;
             }
@@ -281,7 +300,7 @@ public final class TransferV2InvariantValidator {
                     !Objects.equals(transactionId, account.getInvTransactionId())
                             || account.getLotTransactionId() != null
                             || isBlank(account.getAccounting())
-                            || invalidAmount(transaction.getPricingMethod(), account.getAmount())
+                            || invalidAmount(allowsZeroValue, account.getAmount())
                             || compare(account.getAmount(), transaction.getTotalAmount()) != 0)
                     || accounts.stream().filter(account ->
                             ApplicationConstants.AccountType.DEBIT.name()
@@ -296,7 +315,7 @@ public final class TransferV2InvariantValidator {
             if (accounts.size() != 2 || debitCount != 1 || creditCount != 1
                     || invalidAccountData) {
                 invalid(ApplicationConstants.ValidationCode.inv_accounting_validate_invalid_transfer_pair,
-                        transactionId);
+                        TransferMessageContext.describe(detail.apply(transactionId)));
             }
         }
     }
@@ -305,13 +324,8 @@ public final class TransferV2InvariantValidator {
         return ApplicationConstants.TransferType.SOURCE.getValue().equals(row.getRefType());
     }
 
-    /** NO_COST cho phép giá trị điều chuyển bằng 0; các phương pháp khác phải có giá trị dương. */
-    private static boolean invalidAmount(String pricingMethod, BigDecimal amount) {
-        BigDecimal normalized = value(amount);
-        boolean noCost = ApplicationConstants.PricingMethod.NO_COST.getValue().equals(
-                ApplicationConstants.PricingMethod.canonicalValue(pricingMethod));
-        return normalized.compareTo(BigDecimal.ZERO) < 0
-                || (!noCost && normalized.compareTo(BigDecimal.ZERO) == 0);
+    private static boolean invalidAmount(boolean allowsZeroValue, BigDecimal amount) {
+        return amount == null || amount.signum() < 0 || (!allowsZeroValue && amount.signum() == 0);
     }
 
     private static boolean isTarget(LotTransactionDTO row) {

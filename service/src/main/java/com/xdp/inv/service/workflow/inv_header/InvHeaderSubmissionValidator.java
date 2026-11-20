@@ -17,6 +17,7 @@ import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.InvTransactionService;
+import com.xdp.inv.service.SiteService;
 import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.service.header.InvHeaderDocumentReader;
@@ -76,6 +77,7 @@ public class InvHeaderSubmissionValidator {
     private final ObjectProvider<InvAccountingRepo> invAccountingRepo;
     private final ObjectProvider<MdInventoryCatalog> mdCatalog;
     private final ObjectProvider<DocumentHandlerFactory> documentHandlerFactory;
+    private final ObjectProvider<SiteService> siteService;
 
     /**
      * Gom lượng vế nguồn theo lô và đơn vị chuẩn, đối chiếu pending/hold trước khi cho Transfer sang PENDING.
@@ -167,12 +169,30 @@ public class InvHeaderSubmissionValidator {
         // Chỉ tải phiếu gây thiếu khi có lỗi; không thêm query vào đường gửi duyệt thành công.
         TransferAvailabilityDiagnostics.validateSubmission(
                 context, invHeader, lotMasterMap, effectivePendingByLot,
-                currentQuantityByLot, lotTransactionRepo);
+                currentQuantityByLot, lotTransactionRepo,
+                lot -> transferDetails(context, invHeader.getId()).stream()
+                        .filter(row -> Objects.equals(row.getItemId(), lot.getItemId())
+                                && Objects.equals(row.getSiteId(), lot.getSiteId())
+                                && Objects.equals(row.getWarehouseId(), lot.getWarehouseId())
+                                && Objects.equals(normalizeLocation(row.getLocationId()),
+                                normalizeLocation(lot.getLocationId())))
+                        .findFirst().orElse(null));
         validateAggregatedLotAvailability(
                 lotMasterMap,
                 effectivePendingByLot,
                 currentQuantityByLot
         );
+    }
+
+    private static Long normalizeLocation(Long id) {
+        return id == null || id == 0L ? null : id;
+    }
+
+    private List<InvTransactionDTO> transferDetails(RequestContext context, Long headerId) {
+        try (Stream<InvTransactionDTO> rows = invTransactionRepo.findTransferByHeaderIds(
+                context.getCompanyId(), Set.of(headerId), TransactionType.TRANSFER.getValue())) {
+            return rows.toList();
+        }
     }
 
     /**
@@ -316,8 +336,15 @@ public class InvHeaderSubmissionValidator {
             if (TransactionType.TRANSFER.getValue().equals(trans)) {
                 Map<Long, ItemDTO> quantityItems = loadQuantityItems(context, invTransactions.stream()
                         .map(InvTransaction::getItemId), invHeader.getTransaction(), invHeader.getRefType());
+                Set<Long> transferSiteIds = new HashSet<>();
                 Set<Long> transactionIds = invTransactions.stream()
                         .peek(tx -> {
+                            if (tx.getSiteId() != null) {
+                                transferSiteIds.add(tx.getSiteId());
+                            }
+                            if (tx.getToSiteId() != null) {
+                                transferSiteIds.add(tx.getToSiteId());
+                            }
                             if (tx.getItemId() != null) {
                                 itemIds.add(tx.getItemId());
                             }
@@ -335,7 +362,11 @@ public class InvHeaderSubmissionValidator {
                 TransferV2InvariantValidator.validatePersisted(
                         invTransactions,
                         transferTransactions,
-                        accountingRows
+                        accountingRows,
+                        siteService.getObject().findMapByIds(context, transferSiteIds),
+                        transactionId -> transferDetails(context, headerId).stream()
+                                .filter(row -> Objects.equals(row.getId(), transactionId))
+                                .findFirst().orElse(null)
                 );
             }
         }
