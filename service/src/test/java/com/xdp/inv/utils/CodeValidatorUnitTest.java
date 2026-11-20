@@ -130,4 +130,11 @@ class CodeValidatorUnitTest {
         assertThat(CodeValidator.checkPricingMethodNotChanged("STANDARD_COST", "STANDARD_COST"))
                 .isNull();
     }
+
+    @Test
+    void legacyCatalogKeepsDottedCodesUnchanged() {
+        assertThat(CodeValidator.validateAndNormalize(" 11.BOTMIA.TM01 ")).isEqualTo("11.BOTMIA.TM01");
+        assertThat(CodeValidator.isValidCode("000.A_B.01")).isTrue();
+        assertThat(CodeValidator.checkValidate("000.A_B.01")).isNull();
+    }
 }
