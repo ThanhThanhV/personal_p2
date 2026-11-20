@@ -1,4 +1,5 @@
 package com.xdp.inv.service;
+import com.xdp.inv.repository.LogSyncDataRepo;
 
 import com.xdp.inv.integration.MdInventoryCatalog;
 
@@ -44,7 +45,7 @@ class GrPoRefDataTest {
     final SharedGrTransactionAPI transactions = mock(SharedGrTransactionAPI.class);
     final SharedRefUsagePoAPI usages = mock(SharedRefUsagePoAPI.class);
     final InvTransactionCustomRepo local = new InvTransactionCustomRepo();
-    final GrPoRefService service = new GrPoRefService(headers, transactions, usages, local, dataSource);
+    final GrPoRefService service = new GrPoRefService(headers, transactions, usages, local, dataSource, mock(LogSyncDataService.class), mock(LogSyncDataRepo.class));
     final GrTransactionDTO source = GrTransactionDTO.builder().id(10L).headerCode("GR-1").itemId(20L)
             .siteId(30L).warehouseId(40L).quantity(BigDecimal.TEN).unit("EA").build();
     BigDecimal official = BigDecimal.ZERO;
