@@ -375,6 +375,7 @@ public class LotTransactionDTO extends BaseTransactionDTO {
                 .quantity(quantity)
                 .status(Constants.ENTITY_DRAFT)
                 .isNew(true)
+                .action(transaction)
                 .build();
     }
 

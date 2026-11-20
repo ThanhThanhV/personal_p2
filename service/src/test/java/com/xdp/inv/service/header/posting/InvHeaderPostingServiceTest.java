@@ -11,6 +11,10 @@ import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.inv.model.LogSyncData;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import org.mockito.ArgumentCaptor;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_so.sdk.dto.RefUsageSoDTO;
 import org.junit.jupiter.api.Test;
@@ -45,6 +49,25 @@ class InvHeaderPostingServiceTest {
             provider(mock(WmsTaskService.class)), provider(mock(ItemWarehouseAllocationService.class)),
             provider(logs), provider(integration), sales);
     final RequestContext context = RequestContext.of(137L, "tester");
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GI", "TRANSFER"})
+    void postingFailureLogsVietnameseForBothIssueAndTransfer(String transaction) {
+        InvHeaderDTO header = InvHeaderDTO.builder().id(10L).code(transaction + "-1")
+                .transaction(transaction).status(1).build();
+        when(accounting.getInvAccountByHeader(context, 10L)).thenReturn(List.of());
+        BusinessException failure = new BusinessException(
+                ApplicationConstants.ValidationCode.lot_transaction_validate_quantity_invalid);
+        doThrow(failure).when(calculations).calculateDetails(context, transaction, 2, header, true);
+
+        assertThatThrownBy(() -> service.post(context, header, 2, Set.of())).isSameAs(failure);
+
+        ArgumentCaptor<LogSyncData> log = ArgumentCaptor.forClass(LogSyncData.class);
+        verify(logs).saveLog(log.capture());
+        assertThat(log.getValue().getMessageError()).contains("Số lượng dòng lô không hợp lệ")
+                .doesNotContain("lot_transaction.validate");
+        verifyNoInteractions(writer);
+    }
 
     @Test
     void giDoChecksCurrentSourceBeforeStockAndRecordsUsageAfterTheFinalHeaderWrite() {

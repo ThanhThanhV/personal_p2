@@ -768,6 +768,16 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             if (record.getWarehouseId() == null) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.lot_transaction_not_blank_warehouse_code);
             }
+            if (record.getQuantity() != null) {
+                if (record.getQuantity().compareTo(BigDecimal.ZERO) < 0) {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.lot_transaction_validate_quantity_invalid);
+                }
+                if (record.getQuantity().compareTo(BigDecimal.ZERO) == 0 && !isAdjustment(record)) {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.lot_transaction_validate_quantity_invalid);
+                }
+            }
             if (record.isNew()
                     && ApplicationConstants.PricingMethod.isStandardCost(record.getPricingMethod())
                     && (record.getStandardCost() == null
@@ -776,6 +786,32 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                         ApplicationConstants.ValidationCode.item_validate_required_standard_cost);
             }
         }
+    }
+
+    static boolean isAdjustment(LotTransactionDTO record) {
+        if (record == null) {
+            return false;
+        }
+        String action = record.getAction();
+        if (StringUtils.isNotBlank(action)) {
+            // Loại movement đã biết phải thắng metadata tiền; GI/TRANSFER không được lách quantity=0.
+            return isAdjustmentAction(action);
+        }
+        // Tương thích dòng điều chỉnh cũ chưa lưu action; không suy loại từ một phần mã cấu hình.
+        return isAdjustmentAction(record.getTransCode())
+                || ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(record.getRefType())
+                || record.getAdjustDiffAmount() != null;
+    }
+
+    private static boolean isAdjustmentAction(String action) {
+        if (action == null) {
+            return false;
+        }
+        String normalized = action.trim();
+        return ApplicationConstants.TransactionType.ADJ.getValue().equalsIgnoreCase(normalized)
+                || ApplicationConstants.TransactionType.ADJ_IN.getValue().equalsIgnoreCase(normalized)
+                || ApplicationConstants.TransactionType.ADJ_OUT.getValue().equalsIgnoreCase(normalized)
+                || ApplicationConstants.LotAction.ADJUSTMENT.name().equalsIgnoreCase(normalized);
     }
 
     public void deleteByTransactionIds(Connection connection, RequestContext context, Set<Long> transactionIds) {
