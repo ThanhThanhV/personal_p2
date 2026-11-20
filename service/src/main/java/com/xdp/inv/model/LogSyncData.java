@@ -84,12 +84,42 @@ public class LogSyncData extends PersistableEntity<Long> {
         markNotNew();
     }
 
+    @Override
+    @PrePersist
+    public void preCreate() {
+        // Callback cha lấy ThreadLocal có thể rỗng/cũ ở async; giữ audit đã chụp từ request của log.
+        ensureAuditFields();
+        if (getStatus() == null) {
+            setStatus(ApplicationConstants.STATUS_ACTIVE);
+        }
+    }
+
+    public void ensureAuditFields() {
+        if (getCreateDate() == null) {
+            setCreateDate(startDate != null ? startDate : Instant.now());
+        }
+        if (getModifiedDate() == null) {
+            setModifiedDate(endDate != null ? endDate : getCreateDate());
+        }
+        if (getCreateBy() == null || getCreateBy().isBlank()) {
+            setCreateBy(getUpdateBy() == null || getUpdateBy().isBlank() ? "system" : getUpdateBy());
+        }
+        if (getUpdateBy() == null || getUpdateBy().isBlank()) {
+            setUpdateBy(getCreateBy());
+        }
+    }
+
     public static LogSyncData of(
             RequestContext context,
             String code, String method,
             String type, String state
     ) {
         Instant now = Instant.now();
+        Instant requestTime = context.getRequestTime() != null ? context.getRequestTime() : now;
+        String requester = context.getRequester();
+        if (requester == null || requester.isBlank()) {
+            requester = "system";
+        }
 
         return LogSyncData.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -100,10 +130,10 @@ public class LogSyncData extends PersistableEntity<Long> {
                 .startDate(now)
                 .state(state)
                 .status(ApplicationConstants.STATUS_ACTIVE)
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
+                .createDate(requestTime)
+                .modifiedDate(requestTime)
+                .createBy(requester)
+                .updateBy(requester)
                 //.version(0L)
                 .isNew(true)
                 .build();

@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
+
 
 import com.xdp.inv.dto.BaseResponse;
 import com.xdp.inv.integration.MdInventoryCatalog;
@@ -75,6 +77,7 @@ public class SiteService {
 
     @Transactional
     public Site create(RequestContext context, SiteDTO dto) {
+        CodeValidator.validateCatalogCode(dto.getCode(), null);
         validate(dto);
         checkExists(context, dto);
 
@@ -96,6 +99,7 @@ public class SiteService {
     @Transactional
     public Site update(RequestContext context, Long id, SiteDTO request) {
         Site site = findById(context, id);
+        CodeValidator.validateCatalogCode(request.getCode(), site.getCode());
         validate(request);
         site.update(context, request);
 

@@ -39,6 +39,20 @@ public class CodeValidator {
     }
 
     /**
+     * Mã danh mục nhập mới chỉ nhận ASCII/số/_; cập nhật chỉ giữ ngoại lệ từ mã đã lưu.
+     */
+    public static boolean isValidCatalogCode(String code, String existingCode) {
+        return code != null && !code.isBlank() && code.codePoints().noneMatch(Character::isISOControl)
+                && (Objects.equals(code, existingCode) || code.matches("[A-Za-z0-9_]+"));
+    }
+
+    public static void validateCatalogCode(String code, String existingCode) {
+        if (!isValidCatalogCode(code, existingCode)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.invalid_catalog_code);
+        }
+    }
+
+    /**
      * Chuan hoa ma de luu va so sanh nhat quan.
      * Chi loai bo khoang trang hai dau va chuyen sang chu hoa, khong tu y
      * xoa ky tu sai vi co the lam hai ma khac nhau thanh cung mot ma.
