@@ -1,4 +1,5 @@
 package com.xdp.inv.service;
+import com.xdp.inv.repository.LogSyncDataRepo;
 
 import com.xdp.inv.handler.sync.gr.GrSyncHandler;
 import com.xdp.inv.model.InvHeader;
@@ -39,7 +40,7 @@ class GrPoRefLockTest {
     private final PreparedStatement statement = mock(PreparedStatement.class);
     private final GrPoRefService service = new GrPoRefService(mock(SharedGrHeaderAPI.class),
             mock(SharedGrTransactionAPI.class), mock(SharedRefUsagePoAPI.class),
-            mock(InvTransactionCustomRepo.class), dataSource);
+            mock(InvTransactionCustomRepo.class), dataSource, mock(LogSyncDataService.class), mock(LogSyncDataRepo.class));
     private final TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
 
     @BeforeEach

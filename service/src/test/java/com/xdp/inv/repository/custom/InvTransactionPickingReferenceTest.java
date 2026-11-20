@@ -52,6 +52,9 @@ class InvTransactionPickingReferenceTest {
         InvTransactionDTO created = InvTransactionDTO.create(context, "GI", input);
         InvTransactionDTO updated = InvTransactionDTO.builder().id(101L).build();
         updated.update(context, "GI", input);
+        // Cột discount được thêm sau picking execution; kiểm tra hai vị trí bind độc lập.
+        created.setIsDiscountItem(true);
+        updated.setIsDiscountItem(true);
         PreparedStatement insert = mock(PreparedStatement.class);
         PreparedStatement update = mock(PreparedStatement.class);
 
@@ -71,17 +74,21 @@ class InvTransactionPickingReferenceTest {
         verify(insert).setObject(columns.indexOf("manufactured_at") + 1, Timestamp.from(manufacturedAt));
         verify(insert).setObject(columns.indexOf("expired_at") + 1, Timestamp.from(expiredAt));
         verify(insert).setObject(columns.indexOf("data") + 1, repository.toJson(metadata));
-        verify(insert).setObject(insertParameters, executionId);
-        verify(update).setObject(updateParameters - 5, Timestamp.from(manufacturedAt));
-        verify(update).setObject(updateParameters - 4, Timestamp.from(expiredAt));
-        verify(update).setObject(updateParameters - 3, repository.toJson(metadata));
-        verify(update).setObject(updateParameters - 2, executionId);
+        assertThat(columns.getLast()).isEqualTo("is_discount_item");
+        verify(insert).setObject(insertParameters, created.getIsDiscountItem());
+        verify(update).setObject(updateParameters - 6, Timestamp.from(manufacturedAt));
+        verify(update).setObject(updateParameters - 5, Timestamp.from(expiredAt));
+        verify(update).setObject(updateParameters - 4, repository.toJson(metadata));
+        verify(update).setObject(updateParameters - 3, executionId);
+        verify(update).setObject(updateParameters - 2, updated.getIsDiscountItem());
         verify(update).setObject(updateParameters - 1, 137L);
         verify(update).setObject(updateParameters, 101L);
         assertThat(updateSql).contains("picking_execution_id = COALESCE(?, picking_execution_id)")
                 .contains("manufactured_at = ?, expired_at = ?, data = COALESCE(?, data)");
         assertThat(created.getPickingExecutionId()).isEqualTo(executionId);
         assertThat(updated.getPickingExecutionId()).isEqualTo(executionId);
+        assertThat(created.getIsDiscountItem()).isTrue();
+        assertThat(updated.getIsDiscountItem()).isTrue();
         if (executionId != null) {
             assertThat(updated.getRefId()).isEqualTo(input.getRefId());
             assertThat(updated.getRefCode()).isEqualTo(input.getRefCode());
