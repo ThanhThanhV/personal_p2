@@ -1494,6 +1494,7 @@ public class ApplicationConstants extends Constants {
         lot_transaction_validate_not_equals_transfer_quantity("4204", "lot_transaction.validate.not_equals_transfer_quantity", "lot_transaction.validate.not_equals_transfer_quantity"),
         lot_transaction_validate_not_found_inv_transaction("4205", "lot_transaction.validate.not_found.inv_transaction", "lot_transaction.validate.not_found.inv_transaction"),
         lot_transaction_validate_not_found_transfer_pair("4206", "lot_transaction.validate.not_found.transfer_pair", "lot_transaction.validate.not_found.transfer_pair"),
+        lot_transaction_validate_quantity_invalid("4207", "lot_transaction.validate.quantity.invalid", "lot_transaction.validate.quantity.invalid"),
 
         // Item Warehouse
         item_warehouse_validate_not_found("5001", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),

@@ -1173,6 +1173,9 @@ public class LotService {
             }
 
             BigDecimal deduct = currentAvailable.min(remainQuantity);
+            if (deduct.compareTo(BigDecimal.ZERO) <= 0) {
+                continue;
+            }
 
             BigDecimal newAvailable = currentAvailable.subtract(deduct);
             lot.setAvailable(newAvailable);
@@ -1341,6 +1344,9 @@ public class LotService {
             }
 
             BigDecimal deduct = currentAvailable.min(remainQuantity);
+            if (deduct.compareTo(BigDecimal.ZERO) <= 0) {
+                continue;
+            }
 
             BigDecimal newAvailable = currentAvailable.subtract(deduct);
             lot.setAvailable(newAvailable);
@@ -1453,6 +1459,18 @@ public class LotService {
         BigDecimal baseQty = Optional.ofNullable(baseQuantity).orElse(BigDecimal.ZERO);
 
         for (LotMasterDTO lotMasterDTO : inputLotMasterDTOs) {
+            BigDecimal inputQuantity = Optional.ofNullable(lotMasterDTO.getQuantity())
+                    .orElse(BigDecimal.ZERO);
+            if (inputQuantity.signum() < 0) {
+                handleInfoMessages(showError, infoMessages, checkId, "lotMasters",
+                        ValidationCode.lot_transaction_validate_quantity_invalid);
+                continue;
+            }
+            // Lô 0 của GI không có movement; ADJ-IN/ADJ-OUT vẫn cần dòng 0 để điều chỉnh giá trị.
+            if (inputQuantity.signum() == 0
+                    && ApplicationConstants.AdjustmentType.fromCode(transaction).isEmpty()) {
+                continue;
+            }
             LotMasterDTO currentDTO = refResponse.getLotMasterDTOs().stream()
                     // LOT là xuất đích danh: ưu tiên khóa chính đã chọn; chỉ fallback code
                     // để tương thích payload cũ chưa truyền lot_id.
@@ -1485,9 +1503,6 @@ public class LotService {
             if (currentAvailable.compareTo(BigDecimal.ZERO) <= 0) {
                 continue;
             }
-
-            BigDecimal inputQuantity = Optional.ofNullable(lotMasterDTO.getQuantity())
-                    .orElse(BigDecimal.ZERO);
 
             BigDecimal convertQuantity = itemExchangeService.convertQuantity(
                     context,

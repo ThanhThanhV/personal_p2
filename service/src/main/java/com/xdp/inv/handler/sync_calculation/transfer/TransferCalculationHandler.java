@@ -188,6 +188,11 @@ public abstract class TransferCalculationHandler
                         itemError, isThrow, item.getCode()));
                 return;
             }
+            // Projection/phiếu cũ có thể thiếu mã; tái dùng Item đã đọc batch, không lookup theo từng lô.
+            if (StringUtils.isBlank(sourceDTO.getItemCode()) && item != null) {
+                sourceDTO.setItemCode(item.getCode());
+                sourceDTO.setItemName(item.getName());
+            }
             Map<String, Object> unitValidation =
                     validateAndNormalizeCalculationUnit(sourceDTO, validate, isThrow);
             if ("error".equals(unitValidation.get("status"))) {
@@ -223,6 +228,10 @@ public abstract class TransferCalculationHandler
                         itemError, isThrow, targetItem.getCode()));
                 return;
             }
+            if (StringUtils.isBlank(targetDTO.getItemCode()) && targetItem != null) {
+                targetDTO.setItemCode(targetItem.getCode());
+                targetDTO.setItemName(targetItem.getName());
+            }
             unitValidation = validateAndNormalizeCalculationUnit(targetDTO, validate, isThrow);
             if ("error".equals(unitValidation.get("status"))) {
                 result.setValidate(unitValidation);
@@ -230,6 +239,12 @@ public abstract class TransferCalculationHandler
             }
 
             normalizeTargetTransaction(sourceDTO, targetDTO);
+            // Thiếu cả snapshot và mã danh mục phải dừng trước thay đổi tồn/sinh mã, tránh Map.of nhận null.
+            if (StringUtils.isBlank(sourceDTO.getItemCode()) || StringUtils.isBlank(targetDTO.getItemCode())) {
+                result.setValidate(ValidateUtils.handleError(validate,
+                        ApplicationConstants.ValidationCode.lot_transaction_not_blank_item_code, isThrow));
+                return;
+            }
             if (targetDTO.getLotId() != null && targetDTO.getLotId() > 0) {
                 targetLotIds.add(targetDTO.getLotId());
             }

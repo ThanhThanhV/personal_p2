@@ -3291,14 +3291,19 @@ public class GrPoMigrationService {
             String message, String detail, Date startTime, String creator
     ) {
         Date now = new Date();
+        String auditCreator = isBlank(creator) ? context.getRequester() : creator;
+        if (isBlank(auditCreator)) {
+            auditCreator = "system";
+        }
+        Instant createdAt = context.getRequestTime() != null ? context.getRequestTime() : startTime.toInstant();
         double duration = (now.getTime() - startTime.getTime()) / 1000.0;
         return new MapSqlParameterSource()
                 .addValue("id", SnowflakeId.getInstance().nextId())
                 .addValue("companyId", context.getCompanyId())
-                .addValue("createBy", creator)
-                .addValue("updateBy", creator)
-                .addValue("createDate", context.getRequestTime())
-                .addValue("modifiedDate", context.getRequestTime())
+                .addValue("createBy", auditCreator)
+                .addValue("updateBy", auditCreator)
+                .addValue("createDate", createdAt)
+                .addValue("modifiedDate", now.toInstant())
                 .addValue("status", 1)
                 .addValue("code", refCode)
                 .addValue("type", REF_TYPE_GR)
