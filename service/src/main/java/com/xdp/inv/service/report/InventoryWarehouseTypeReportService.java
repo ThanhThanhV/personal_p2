@@ -121,6 +121,10 @@ public class InventoryWarehouseTypeReportService {
         Map<String, LocationResolved> locationMap = mdCatalog.locationNames(references);
         log.info("Kích thước locationMap: {}", locationMap.size());
 
+        Map<String, String> warehouseNameMap = references.getWarehouses().values().stream()
+                .filter(w -> w.getCode() != null)
+                .collect(Collectors.toMap(WarehouseDTO::getCode, WarehouseDTO::getName, (a, b) -> a));
+
         // 4. Tính tồn đầu kỳ (trước startDateTime)
         Map<ItemLocationKey, OpeningBalanceSRequest> openingMap = calculateOpeningBalances(allTransactions, startDateTime);
         log.info("Kích thước openingMap: {}", openingMap.size());
@@ -154,7 +158,7 @@ public class InventoryWarehouseTypeReportService {
             ItemLocationPeriodKey key = entry.getKey();
             PeriodTransactionSRequest pt = entry.getValue();
 
-            ItemLocationKey ilKey = new ItemLocationKey(key.getItemCode(), key.getLocationCode());
+            ItemLocationKey ilKey = new ItemLocationKey(key.getItemCode(), key.getWarehouseCode(), key.getLocationCode());
             OpeningBalanceSRequest ob = openingMap.getOrDefault(ilKey,
                     OpeningBalanceSRequest.empty(pt.getItemCode(), pt.getSiteCode(), pt.getWarehouseCode(), pt.getLocationCode()));
 
@@ -165,8 +169,8 @@ public class InventoryWarehouseTypeReportService {
             }
 
             // Lấy location resolved - không bỏ qua nếu không tìm thấy vị trí kho
-            LocationResolved loc = locationMap.get(key.getLocationCode());
-            if (loc == null) {
+            LocationResolved loc = key.getLocationCode() != null ? locationMap.get(key.getLocationCode()) : null;
+            if (loc == null && key.getLocationCode() != null) {
                 missingLocationIds.add(key.getLocationCode());
             }
 
@@ -205,9 +209,21 @@ public class InventoryWarehouseTypeReportService {
             // Tính tồn cuối
             BigDecimal tonCuoi = tonDau.add(nhapTk).subtract(xuatTk.abs());
 
+            // Map tên kho
+            String whCode = key.getWarehouseCode() != null ? key.getWarehouseCode() : (pt.getWarehouseCode() != null ? pt.getWarehouseCode() : ob.getWarehouseCode());
+            String whName = null;
+            if (loc != null && org.apache.commons.lang3.StringUtils.isNotBlank(loc.getWarehouse())) {
+                whName = loc.getWarehouse();
+            } else if (whCode != null) {
+                whName = warehouseNameMap.get(whCode);
+            }
+            if (whName == null && whCode != null) {
+                whName = whCode;
+            }
+
             WarehouseTypeReportResponse dto = new WarehouseTypeReportResponse();
             dto.setSiteName(site != null ? site.getName() : "");
-            dto.setWarehouse(loc != null ? loc.getWarehouse() : null);
+            dto.setWarehouse(whName);
             dto.setZone(loc != null ? loc.getZone() : null);
             dto.setRack(loc != null ? loc.getRack() : null);
             dto.setCell(loc != null ? loc.getCell() : null);
@@ -279,7 +295,7 @@ public class InventoryWarehouseTypeReportService {
         Map<ItemLocationKey, OpeningBalanceSRequest> map = new HashMap<>();
         for (TransactionSRequest t : all) {
             if (t.getTransDate() == null || !t.getTransDate().isBefore(startDate)) continue;
-            ItemLocationKey key = new ItemLocationKey(t.getItemCode(), t.getLocationCode());
+            ItemLocationKey key = new ItemLocationKey(t.getItemCode(), t.getWarehouseCode(), t.getLocationCode());
             OpeningBalanceSRequest ob = map.computeIfAbsent(key,
                     k -> OpeningBalanceSRequest.empty(t.getItemCode(), t.getSiteCode(), t.getWarehouseCode(), t.getLocationCode()));
 
@@ -364,7 +380,7 @@ public class InventoryWarehouseTypeReportService {
                     t.getTransDate().isBefore(startDate) ||
                     t.getTransDate().isAfter(endDate)) continue;
             String period = t.getTransDate().format(formatter);
-            ItemLocationPeriodKey key = new ItemLocationPeriodKey(t.getItemCode(), t.getLocationCode(), period);
+            ItemLocationPeriodKey key = new ItemLocationPeriodKey(t.getItemCode(), t.getWarehouseCode(), t.getLocationCode(), period);
             PeriodTransactionSRequest pt = map.computeIfAbsent(key,
                     k -> new PeriodTransactionSRequest(t.getItemCode(), t.getSiteCode(), t.getWarehouseCode(), t.getLocationCode(), period));
 
@@ -439,32 +455,17 @@ public class InventoryWarehouseTypeReportService {
         return map;
     }
 
+    @Value
     private static class ItemLocationKey {
         String itemCode;
+        String warehouseCode;
         String locationCode;
-
-        public ItemLocationKey(String itemCode, String locationCode) {
-            this.itemCode = itemCode;
-            this.locationCode = locationCode;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            ItemLocationKey that = (ItemLocationKey) o;
-            return Objects.equals(itemCode, that.itemCode) && Objects.equals(locationCode, that.locationCode);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(itemCode, locationCode);
-        }
     }
 
     @Value
     private static class ItemLocationPeriodKey {
         String itemCode;
+        String warehouseCode;
         String locationCode;
         String period;
     }
