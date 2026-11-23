@@ -8,11 +8,13 @@ import com.xdp.inv.model.LogSyncData;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LogSyncDataRepo;
 import com.xdp.inv.service.header.InvHeaderWriter;
+import com.xdp.inv.service.external.ExecuteCrmMdService;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.crm.VendorDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_po.sdk.api.SharedGrHeaderAPI;
@@ -23,6 +25,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -31,6 +34,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import static com.xdp.inv.utils.ValidateUtils.addMessage;
 
@@ -47,6 +51,8 @@ public class SyncTransactionService {
     final SharedGrHeaderAPI grHeaderAPI;
     final InvHeaderWriter headerWriter;
     final TransactionTemplate transactionTemplate;
+    @Autowired
+    ExecuteCrmMdService executeCrmMdService;
 
     public Object processSync(EventRequest<Map<String, Object>> record) {
         RequestContext context = RequestContext.of(record.getCompanyId(), "system");
@@ -71,6 +77,9 @@ public class SyncTransactionService {
             // Loi map DTO cung phai bao PO chua sync khi van nhan dien duoc ma GR.
             InvHeaderDTO headerDTO = sourceHeader.mapTo(InvHeaderDTO.class);
             TransactionType type = TransactionType.fromValue(headerDTO.getTransType());
+            if (isGrPo) {
+                resolveGrPoVendor(context, sourceHeader, headerDTO);
+            }
             // DO bán hàng phải được Kho chọn tham chiếu và gửi duyệt tại Inventory.
             // Odoo/SI và xuất trả mua hàng giữ tuyến tích hợp hiện hữu.
             boolean odoo = TransactionType.ODOO.getValue().equals(headerDTO.getTransaction())
@@ -151,6 +160,25 @@ public class SyncTransactionService {
             }
         }
         return result;
+    }
+
+    private void resolveGrPoVendor(RequestContext context, JsonObject source, InvHeaderDTO header) {
+        String vendorCode = source.getString("vendorCode");
+        if (header.getVendorId() != null || vendorCode == null || vendorCode.isBlank()) {
+            return;
+        }
+        // A retry must keep the existing receipt and must not depend on a fresh MD lookup.
+        if (header.getCode() != null && invHeaderRepo.findByCompanyIdAndCode(
+                context.getCompanyId(), header.getCode()).isPresent()) {
+            return;
+        }
+        vendorCode = vendorCode.trim();
+        VendorDTO vendor = executeCrmMdService.getVendorByMap(context, Set.of(vendorCode)).get(vendorCode);
+        if (vendor == null || vendor.getId() == null
+                || (vendor.getCompanyId() != null && !Objects.equals(vendor.getCompanyId(), context.getCompanyId()))) {
+            return;
+        }
+        header.setVendorId(vendor.getId());
     }
 
     public Object processSyncErpGL(EventRequest<Map<String, Object>> record) {
