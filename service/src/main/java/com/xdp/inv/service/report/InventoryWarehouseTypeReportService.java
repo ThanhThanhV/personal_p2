@@ -24,6 +24,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -78,30 +79,57 @@ public class InventoryWarehouseTypeReportService {
         LocalDateTime endDateTime = endDate.atTime(23, 59, 59);
         LocalDateTime veryEarly = LocalDateTime.of(1900, 1, 1, 0, 0);
 
-        // 1. Lấy tất cả giao dịch
+        // 1. Lấy danh mục từ MD và chuẩn bị lọc theo item code nếu có
         RequestContext context = RequestContext.of(companyId, "system");
         MdInventoryCatalog.CatalogReferences references = mdCatalog.references(
                 context, invHeaderRepo.findLegacyReportDimensions(companyId), true);
+        Set<String> filterItemCodes = new HashSet<>();
+        boolean hasItemFilter = false;
+        Map<String, ItemDTO> itemMap = references.getItems().values().stream()
+                .collect(Collectors.toMap(ItemDTO::getCode, Function.identity(), (a, b) -> a));
+
+        if (search.getItemCodes() != null && !search.getItemCodes().isEmpty()) {
+            hasItemFilter = true;
+            filterItemCodes.addAll(search.getItemCodes());
+        }
+        if (org.apache.commons.lang3.StringUtils.isNotBlank(search.getItemCode())) {
+            hasItemFilter = true;
+            filterItemCodes.add(search.getItemCode().trim());
+        }
+        if (search.getItemIdList() != null && !search.getItemIdList().isEmpty()) {
+            hasItemFilter = true;
+            Set<Long> idSet = new HashSet<>(search.getItemIdList());
+            itemMap.values().stream()
+                    .filter(i -> i.getId() != null && idSet.contains(i.getId()))
+                    .map(ItemDTO::getCode)
+                    .forEach(filterItemCodes::add);
+        }
+
+        if (hasItemFilter && filterItemCodes.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        // 2. Lấy tất cả giao dịch (lọc theo item nếu có filter)
         List<TransactionSRequest> allTransactions = loadAllTransactions(companyId, veryEarly, endDateTime, references);
-//        log.info("Tổng số giao dịch load được: {}", allTransactionsT.size());
-//        List<TransactionSRequest> allTransactions = allTransactionsT.parallelStream()
-//                .filter(t -> t.getItemCode().equals(614470594959872L))
-//                .collect(Collectors.toList());
-        // 2. Build location map (cho tất cả warehouse) - giống wh_resolved
+        if (hasItemFilter) {
+            allTransactions = allTransactions.stream()
+                    .filter(t -> filterItemCodes.contains(t.getItemCode()))
+                    .collect(Collectors.toList());
+        }
+
+        // 3. Build location map (cho tất cả warehouse) - giống wh_resolved
         Map<String, LocationResolved> locationMap = mdCatalog.locationNames(references);
         log.info("Kích thước locationMap: {}", locationMap.size());
 
-        // 3. Tính tồn đầu kỳ (trước startDateTime)
+        // 4. Tính tồn đầu kỳ (trước startDateTime)
         Map<ItemLocationKey, OpeningBalanceSRequest> openingMap = calculateOpeningBalances(allTransactions, startDateTime);
         log.info("Kích thước openingMap: {}", openingMap.size());
 
-        // 4. Tính giao dịch trong kỳ theo tháng
+        // 5. Tính giao dịch trong kỳ theo tháng
         Map<ItemLocationPeriodKey, PeriodTransactionSRequest> periodMap = calculatePeriodTransactions(allTransactions, startDateTime, endDateTime);
         log.info("Kích thước periodMap: {}", periodMap.size());
 
-        // 5. Lấy thông tin danh mục
-        Map<String, ItemDTO> itemMap = references.getItems().values().stream()
-                .collect(Collectors.toMap(ItemDTO::getCode, Function.identity(), (a, b) -> a));
+        // 6. Lấy thông tin danh mục đơn vị & site
         Map<String, UnitInfo> unitMap = unitSharedService
                 .getAllUnitInfoByCompany(companyId, "all", 1)
                 .stream()
@@ -113,7 +141,7 @@ public class InventoryWarehouseTypeReportService {
         Map<String, SiteDTO> siteMap = references.getSites().values().stream()
                 .collect(Collectors.toMap(SiteDTO::getCode, Function.identity(), (a, b) -> a));
 
-        // 6. Tạo báo cáo
+        // 7. Tạo báo cáo
         List<WarehouseTypeReportResponse> result = new ArrayList<>();
         Function<BigDecimal, BigDecimal> safe = val -> val != null ? val : BigDecimal.ZERO;
 
@@ -144,6 +172,13 @@ public class InventoryWarehouseTypeReportService {
 
             UnitInfo unit = unitMap.get(item.getUnit());
             SiteDTO site = siteMap.get(pt.getSiteCode());
+
+            // Lọc theo kỳ
+            if (search.getPeriods() != null && !search.getPeriods().isEmpty()) {
+                if (!search.getPeriods().contains(key.getPeriod())) {
+                    continue;
+                }
+            }
 
             // Tính tồn đầu kỳ (số lượng)
             BigDecimal tonDau = safe.apply(ob.getSlNhapDk())

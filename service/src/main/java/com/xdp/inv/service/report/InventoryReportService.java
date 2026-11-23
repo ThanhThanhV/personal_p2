@@ -859,11 +859,11 @@ public class InventoryReportService {
                     .add(pt.getGtGopGiamTk())
                     .abs(), scale));
 
-            // Closing balance
+            // Outbound is displayed as a magnitude; subtract it regardless of the source sign.
             BigDecimal closingQuantity = ConfigUtils.scale(
-                    slTonDau.add(SlNhapTK).add(SlXuatTK), exScale);
+                    slTonDau.add(SlNhapTK).subtract(SlXuatTK.abs()), exScale);
             BigDecimal closingAmount = ConfigUtils.scale(
-                    gtTonDau.add(GtNhapTK).add(GtXuatTK), scale);
+                    gtTonDau.add(GtNhapTK).subtract(GtXuatTK.abs()), scale);
             fd.setSlTonCuoi(closingQuantity);
             fd.setGtTonCuoi(normalizeClosingAmount(closingQuantity, closingAmount));
 
