@@ -3353,15 +3353,15 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                         location_id,
 
                         CASE
-                            WHEN command = 'DECREASE' THEN -quantity
-                            WHEN command = 'INCREASE' THEN quantity
+                            WHEN command = 'DECREASE' THEN quantity
+                            WHEN command = 'INCREASE' THEN -quantity
                         END AS quantity,
 
                         cost,
 
                         CASE
-                            WHEN command = 'DECREASE' THEN -(quantity * cost)
-                            WHEN command = 'INCREASE' THEN  (quantity * cost)
+                            WHEN command = 'DECREASE' THEN (quantity * cost)
+                            WHEN command = 'INCREASE' THEN -(quantity * cost)
                         END AS thanh_tien,
 
                         'Xuất hàng' AS loai_gd
