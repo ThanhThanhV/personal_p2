@@ -31,7 +31,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -166,49 +165,8 @@ public class CompanyBackupService {
                 addMissingColumns(table, columns);
             }
         });
-        ensureIndexes(descriptors);
-    }
-
-    private void ensureIndexes(JsonNode descriptors) {
-        Map<String, Table> current = tables();
-        descriptors.properties().forEach(entry -> {
-            String tableName = entry.getKey();
-            Table table = current.get(tableName);
-            if (table == null) {
-                throw new IllegalArgumentException("Không xác định được bảng " + tableName
-                        + " sau khi tạo schema. Chưa xóa dữ liệu.");
-            }
-            JsonNode indexes = entry.getValue().path("indexes");
-            if (!indexes.isArray()) {
-                throw new IllegalArgumentException("Manifest thiếu danh sách index của bảng " + tableName
-                        + ". Chưa xóa dữ liệu.");
-            }
-            indexes.forEach(index -> {
-                String name = index.path("name").asText("");
-                String definition = index.path("definition").asText("");
-                validateIndexDefinition(tableName, name, definition);
-                String currentDefinition = findIndexDefinition(name);
-                if (currentDefinition == null) {
-                    try {
-                        jdbc.execute(definition);
-                    } catch (DataAccessException failure) {
-                        throw databaseFailure("tạo index thiếu " + name, tableName, null, failure);
-                    }
-                } else if (!currentDefinition.equals(definition)) {
-                    throw new IllegalArgumentException("Index " + name + " của bảng " + tableName
-                            + " khác định nghĩa trong backup. Chưa xóa dữ liệu.");
-                }
-            });
-        });
-    }
-
-    private String findIndexDefinition(String indexName) {
-        List<String> definitions = jdbc.queryForList("""
-                SELECT pg_get_indexdef(i.oid)
-                FROM pg_class i JOIN pg_namespace n ON n.oid=i.relnamespace
-                WHERE n.nspname=? AND i.relname=? AND i.relkind IN ('i','I')
-                """, String.class, SCHEMA, indexName);
-        return definitions.isEmpty() ? null : definitions.getFirst();
+        // Index thuộc schema đích: restore chỉ khôi phục dữ liệu và cột cần thiết,
+        // không so sánh hay thực thi DDL index lấy từ archive của môi trường khác.
     }
 
     private static Map<String, Table> manifestTables(JsonNode descriptors) {
@@ -464,25 +422,6 @@ public class CompanyBackupService {
                     .add(new BackupIndex((String) row.get("index_name"), (String) row.get("definition")));
         }
         return result;
-    }
-
-    private static void validateIndexDefinition(String tableName, String indexName, String definition) {
-        validateIdentifier(indexName, "Tên index");
-        if (definition.isBlank() || definition.length() > 256 * 1024 || definition.contains(";")
-                || definition.contains("--") || definition.contains("/*") || definition.contains("*/")
-                || !definition.matches("(?is)^CREATE(?:\\s+UNIQUE)?\\s+INDEX\\s+[^\\s]+\\s+ON\\s+[^\\s]+\\s+.*$")) {
-            throw new IllegalArgumentException("Định nghĩa index " + tableName + "." + indexName
-                    + " không hợp lệ. Chưa xóa dữ liệu.");
-        }
-        String expected = "(?is)^CREATE(?:\\s+UNIQUE)?\\s+INDEX\\s+"
-                + Pattern.quote(indexName)
-                + "\\s+ON\\s+(?:ONLY\\s+)?(?:(?:\\\"" + Pattern.quote(SCHEMA)
-                + "\\\"|" + Pattern.quote(SCHEMA) + ")\\.)?(?:\\\"" + Pattern.quote(tableName)
-                + "\\\"|" + Pattern.quote(tableName) + ")\\s+.*$";
-        if (!definition.matches(expected)) {
-            throw new IllegalArgumentException("Index " + indexName + " không thuộc bảng " + tableName
-                    + ". Chưa xóa dữ liệu.");
-        }
     }
 
     private record BackupIndex(String name, String definition) {

@@ -1,5 +1,6 @@
 package com.xdp.inv.migrate.service.backup;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.xdp.inv.migrate.controller.CompanyBackupMigrationController;
 import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
 import net.lingala.zip4j.ZipFile;
@@ -15,6 +16,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -34,6 +37,9 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -141,31 +147,68 @@ class CompanyBackupPostgresTest {
     }
 
     @Test
-    void restoreRecognizesAnExistingPartitionedIndexAndRecreatesAMissingRegularIndex() throws Exception {
+    void restoreIgnoresDifferentAndMissingIndexesAndPreservesDestinationDefinitions() throws Exception {
         jdbc.execute("""
                 CREATE INDEX parent_label_idx ON scm_inv_service.parent (company_id, lower(label))
                     WHERE label IS NOT NULL;
                 CREATE INDEX partitioned_company_day_idx ON scm_inv_service.partitioned (company_id, day);
                 """);
-        String definition = jdbc.queryForObject("SELECT indexdef FROM pg_indexes WHERE schemaname=? AND indexname=?",
-                String.class, SCHEMA, "parent_label_idx");
         byte[] archive = export(TARGET);
-        jdbc.execute("DROP INDEX scm_inv_service.parent_label_idx");
+        jdbc.execute("""
+                DROP INDEX scm_inv_service.parent_label_idx;
+                CREATE INDEX parent_label_idx ON scm_inv_service.parent (label, company_id);
+                DROP INDEX scm_inv_service.partitioned_company_day_idx;
+                """);
+        String destinationIndex = jdbc.queryForObject(
+                "SELECT indexdef FROM pg_indexes WHERE schemaname=? AND indexname=?",
+                String.class, SCHEMA, "parent_label_idx");
+        List<String> tables = List.of("child", "parent", "partitioned");
+        Map<String, TableSnapshot> source = snapshots(tables, SOURCE);
+        Map<String, TableSnapshot> otherCompany = snapshots(tables, 2000L);
 
         assertThat(service.restoreCompany(TARGET, new ByteArrayInputStream(archive), KEY, true))
                 .containsEntry("applied", false);
-        assertThat(jdbc.queryForObject("SELECT to_regclass('scm_inv_service.parent_label_idx')", String.class))
-                .isNull();
         assertOldTarget();
-
         assertThat(service.restoreCompany(TARGET, new ByteArrayInputStream(archive), KEY, false))
                 .containsEntry("applied", true);
+        assertThat(snapshots(tables, TARGET)).isEqualTo(source);
+        assertThat(snapshots(tables, SOURCE)).isEqualTo(source);
+        assertThat(snapshots(tables, 2000L)).isEqualTo(otherCompany);
         assertThat(jdbc.queryForObject("SELECT indexdef FROM pg_indexes WHERE schemaname=? AND indexname=?",
-                String.class, SCHEMA, "parent_label_idx")).isEqualTo(definition);
-        assertThat(jdbc.queryForObject("SELECT relkind::text FROM pg_class WHERE oid=?::regclass",
-                String.class, "scm_inv_service.partitioned_company_day_idx")).isEqualTo("I");
-        assertThat(jdbc.queryForObject("SELECT label FROM scm_inv_service.parent WHERE company_id=?",
-                String.class, TARGET)).isEqualTo(original);
+                String.class, SCHEMA, "parent_label_idx")).isEqualTo(destinationIndex);
+        assertThat(jdbc.queryForObject("SELECT to_regclass('scm_inv_service.partitioned_company_day_idx')",
+                String.class)).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "null", "object", "unsafe"})
+    void restoreDoesNotRequireOrExecuteArchiveIndexMetadata(String metadata) throws Exception {
+        Map<String, String> entries = unzip(export(TARGET));
+        ObjectNode manifest = (ObjectNode) CompanyBackupArchive.JSON.readTree(entries.get("manifest.json"));
+        manifest.path("tables").forEach(description -> {
+            ObjectNode table = (ObjectNode) description;
+            switch (metadata) {
+                case "missing" -> table.remove("indexes");
+                case "null" -> table.putNull("indexes");
+                case "object" -> table.putObject("indexes").put("legacy", true);
+                case "unsafe" -> table.putArray("indexes").addObject()
+                        .put("name", "untrusted_index")
+                        .put("definition", "DELETE FROM scm_inv_service.parent WHERE company_id=2000;");
+                default -> throw new IllegalArgumentException(metadata);
+            }
+        });
+        entries.put("manifest.json", manifest.toString());
+        List<String> tables = List.of("child", "parent", "partitioned");
+        Map<String, TableSnapshot> source = snapshots(tables, SOURCE);
+        Map<String, TableSnapshot> otherCompany = snapshots(tables, 2000L);
+        restore(entries, true);
+        assertOldTarget();
+        restore(entries);
+        assertThat(snapshots(tables, TARGET)).isEqualTo(source);
+        assertThat(snapshots(tables, SOURCE)).isEqualTo(source);
+        assertThat(snapshots(tables, 2000L)).isEqualTo(otherCompany);
+        assertThat(jdbc.queryForObject("SELECT to_regclass('scm_inv_service.untrusted_index')", String.class))
+                .isNull();
     }
 
     @Test
@@ -298,6 +341,25 @@ class CompanyBackupPostgresTest {
     }
 
     @Test
+    void httpBackupFilenameIncludesSchemaLocalTimestampAndDestinationCidLast() throws Exception {
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new CompanyBackupMigrationController(service)).build();
+        for (Long targetCid : Arrays.asList(null, TARGET)) {
+            LocalDateTime before = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).withNano(0);
+            String disposition = mvc.perform(post("/migrate-data/company-backup/export").header("cid", SOURCE)
+                            .param("key", KEY).param("targetCid", targetCid == null ? "" : targetCid.toString()))
+                    .andExpect(status().isOk()).andReturn().getResponse().getHeader("Content-Disposition");
+            LocalDateTime after = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).withNano(0);
+            long expectedCid = targetCid == null ? SOURCE : targetCid;
+            assertThat(disposition).matches("attachment; filename=\"scm_inv_service_[0-9]{8}_[0-9]{6}_"
+                    + expectedCid + "\\.zip\"");
+            String timestamp = disposition.substring(disposition.indexOf("scm_inv_service_") + 16,
+                    disposition.lastIndexOf("_"));
+            assertThat(LocalDateTime.parse(timestamp, DateTimeFormatter.ofPattern("ddMMyyyy_HHmmss")))
+                    .isBetween(before, after);
+        }
+    }
+
+    @Test
     void restoreRejectsWrongZipPasswordTruncatedAndUnencryptedFiles() throws Exception {
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new CompanyBackupMigrationController(service)).build();
         byte[] archive = export(TARGET);
@@ -378,8 +440,9 @@ class CompanyBackupPostgresTest {
                 TARGET)).isEqualTo(original);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM scm_inv_service.child WHERE company_id=?", Long.class,
                 TARGET)).isEqualTo(1L);
+        // Restore dữ liệu không dựng lại index/PK đã mất cùng bảng; giữ index do schema đích quản lý.
         assertThat(jdbc.queryForObject("SELECT to_regclass('scm_inv_service.child_pkey')", String.class))
-                .isNotNull();
+                .isNull();
     }
 
     @Test
@@ -511,6 +574,10 @@ class CompanyBackupPostgresTest {
     }
 
     private void restore(Map<String, String> entries) throws Exception {
+        restore(entries, false);
+    }
+
+    private void restore(Map<String, String> entries, boolean check) throws Exception {
         ByteArrayOutputStream file = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(file, KEY.toCharArray())) {
             for (Map.Entry<String, String> entry : entries.entrySet()) {
@@ -520,7 +587,7 @@ class CompanyBackupPostgresTest {
             }
         }
         try (InputStream input = new ByteArrayInputStream(file.toByteArray())) {
-            service.restoreCompany(TARGET, input, KEY, false);
+            service.restoreCompany(TARGET, input, KEY, check);
         }
     }
 }
