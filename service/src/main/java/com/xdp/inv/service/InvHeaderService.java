@@ -1356,6 +1356,7 @@ public class InvHeaderService {
             row.put("totalAmount", d.getTotalAmount() != null ? formatAmount(d.getTotalAmount()) : "");
             row.put("siteName", d.getSiteName() != null ? d.getSiteName() : "");
             row.put("warehouseName", d.getWarehouseName() != null ? d.getWarehouseName() : "");
+            row.put("toWarehouseName", d.getToWarehouseName() != null ? d.getToWarehouseName() : "");
             row.put("locationPathName", d.getLocationPath() != null
                     ? d.getLocationPath() : d.getLocationName() != null
                     ? d.getLocationName() : "");
