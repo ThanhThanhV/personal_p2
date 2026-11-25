@@ -21,6 +21,7 @@ import com.xdp.md.sdk.shared.UnitSharedService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -64,6 +65,20 @@ public class InventoryWarehouseTypeReportService {
                 .map(instant -> instant.atZone(zone).toLocalDate())
                 .orElse(null);
         LocalDate now = LocalDate.now();
+
+        if (startDate == null && search.getPeriods() != null && !search.getPeriods().isEmpty()) {
+            List<String> sortedPeriods = search.getPeriods().stream().sorted().toList();
+            String minPeriod = sortedPeriods.get(0);
+            String maxPeriod = sortedPeriods.get(sortedPeriods.size() - 1);
+            try {
+                startDate = YearMonth.parse(minPeriod, DateTimeFormatter.ofPattern("yyyy-MM")).atDay(1);
+                if (endDate == null) {
+                    endDate = YearMonth.parse(maxPeriod, DateTimeFormatter.ofPattern("yyyy-MM")).atEndOfMonth();
+                }
+            } catch (Exception e) {
+                log.warn("Lỗi parse period trong báo cáo tồn theo loại kho: {}", e.getMessage());
+            }
+        }
 
         if (startDate == null) {
             startDate = now.withDayOfYear(1);
@@ -133,6 +148,30 @@ public class InventoryWarehouseTypeReportService {
         Map<ItemLocationPeriodKey, PeriodTransactionSRequest> periodMap = calculatePeriodTransactions(allTransactions, startDateTime, endDateTime);
         log.info("Kích thước periodMap: {}", periodMap.size());
 
+        Function<BigDecimal, BigDecimal> safe = val -> val != null ? val : BigDecimal.ZERO;
+
+        // Bổ sung các mặt hàng có tồn đầu kỳ nhưng không phát sinh giao dịch trong kỳ
+        if (search.getPeriods() != null && !search.getPeriods().isEmpty()) {
+            for (String p : search.getPeriods()) {
+                for (Map.Entry<ItemLocationKey, OpeningBalanceSRequest> obEntry : openingMap.entrySet()) {
+                    OpeningBalanceSRequest ob = obEntry.getValue();
+                    BigDecimal tonDau = safe.apply(ob.getSlNhapDk())
+                            .subtract(safe.apply(ob.getSlXuatDk()).abs())
+                            .add(safe.apply(ob.getSlDcTangDk())).subtract(safe.apply(ob.getSlDcGiamDk()).abs())
+                            .subtract(safe.apply(ob.getSlDcTuDk()).abs()).add(safe.apply(ob.getSlDcDenDk()))
+                            .subtract(safe.apply(ob.getSlTachGiamDk()).abs()).add(safe.apply(ob.getSlTachTangDk()))
+                            .subtract(safe.apply(ob.getSlGopGiamDk()).abs()).add(safe.apply(ob.getSlGopTangDk()));
+                    if (tonDau.compareTo(BigDecimal.ZERO) != 0) {
+                        ItemLocationKey obKey = obEntry.getKey();
+                        ItemLocationPeriodKey ilpKey = new ItemLocationPeriodKey(
+                                obKey.getItemCode(), obKey.getWarehouseCode(), obKey.getLocationCode(), p);
+                        periodMap.putIfAbsent(ilpKey, new PeriodTransactionSRequest(
+                                ob.getItemCode(), ob.getSiteCode(), ob.getWarehouseCode(), ob.getLocationCode(), p));
+                    }
+                }
+            }
+        }
+
         // 6. Lấy thông tin danh mục đơn vị & site
         Map<String, UnitInfo> unitMap = unitSharedService
                 .getAllUnitInfoByCompany(companyId, "all", 1)
@@ -147,7 +186,6 @@ public class InventoryWarehouseTypeReportService {
 
         // 7. Tạo báo cáo
         List<WarehouseTypeReportResponse> result = new ArrayList<>();
-        Function<BigDecimal, BigDecimal> safe = val -> val != null ? val : BigDecimal.ZERO;
 
         // Set để thống kê location thiếu
         Set<String> missingLocationIds = new HashSet<>();
@@ -186,11 +224,11 @@ public class InventoryWarehouseTypeReportService {
 
             // Tính tồn đầu kỳ (số lượng)
             BigDecimal tonDau = safe.apply(ob.getSlNhapDk())
-                    .subtract(safe.apply(ob.getSlXuatDk()))
-                    .add(safe.apply(ob.getSlDcTangDk())).subtract(safe.apply(ob.getSlDcGiamDk()))
-                    .subtract(safe.apply(ob.getSlDcTuDk())).add(safe.apply(ob.getSlDcDenDk()))
-                    .subtract(safe.apply(ob.getSlTachGiamDk())).add(safe.apply(ob.getSlTachTangDk()))
-                    .subtract(safe.apply(ob.getSlGopGiamDk())).add(safe.apply(ob.getSlGopTangDk()));
+                    .subtract(safe.apply(ob.getSlXuatDk()).abs())
+                    .add(safe.apply(ob.getSlDcTangDk())).subtract(safe.apply(ob.getSlDcGiamDk()).abs())
+                    .subtract(safe.apply(ob.getSlDcTuDk()).abs()).add(safe.apply(ob.getSlDcDenDk()))
+                    .subtract(safe.apply(ob.getSlTachGiamDk()).abs()).add(safe.apply(ob.getSlTachTangDk()))
+                    .subtract(safe.apply(ob.getSlGopGiamDk()).abs()).add(safe.apply(ob.getSlGopTangDk()));
 
             // Tính nhập trong kỳ
             BigDecimal nhapTk = safe.apply(pt.getSlNhapTk())
@@ -200,14 +238,14 @@ public class InventoryWarehouseTypeReportService {
                     .add(safe.apply(pt.getSlGopTangTk()));
 
             // Tính xuất trong kỳ
-            BigDecimal xuatTk = safe.apply(pt.getSlXuatTk())
-                    .add(safe.apply(pt.getSlDcGiamTk()))
-                    .add(safe.apply(pt.getSlDcTuTk()))
-                    .add(safe.apply(pt.getSlTachGiamTk()))
-                    .add(safe.apply(pt.getSlGopGiamTk()));
+            BigDecimal xuatTk = safe.apply(pt.getSlXuatTk()).abs()
+                    .add(safe.apply(pt.getSlDcGiamTk()).abs())
+                    .add(safe.apply(pt.getSlDcTuTk()).abs())
+                    .add(safe.apply(pt.getSlTachGiamTk()).abs())
+                    .add(safe.apply(pt.getSlGopGiamTk()).abs());
 
             // Tính tồn cuối
-            BigDecimal tonCuoi = tonDau.add(nhapTk).subtract(xuatTk.abs());
+            BigDecimal tonCuoi = tonDau.add(nhapTk).subtract(xuatTk);
 
             // Map tên kho
             String whCode = key.getWarehouseCode() != null ? key.getWarehouseCode() : (pt.getWarehouseCode() != null ? pt.getWarehouseCode() : ob.getWarehouseCode());
