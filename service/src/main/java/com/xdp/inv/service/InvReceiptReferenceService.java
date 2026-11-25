@@ -398,15 +398,20 @@ public class InvReceiptReferenceService {
         Instant now = Instant.now();
         String requester = context.getRequester() != null ? context.getRequester() : "system";
 
-        Set<String> targetHeaderCodes = requests.stream()
-                .map(InvRefUsageRequestDTO::getTargetHeaderCode)
-                .filter(StringUtils::isNotBlank)
-                .collect(Collectors.toSet());
+        Map<String, String> headerToTargetType = new HashMap<>();
+        for (InvRefUsageRequestDTO req : requests) {
+            if (StringUtils.isNotBlank(req.getTargetHeaderCode())) {
+                String targetType = StringUtils.defaultIfBlank(req.getTargetType(), "INVOICE_AP");
+                headerToTargetType.put(req.getTargetHeaderCode(), targetType);
+            }
+        }
 
         List<RefUsage> toUpdate = new ArrayList<>();
-        for (String targetHeaderCode : targetHeaderCodes) {
+        for (Map.Entry<String, String> entry : headerToTargetType.entrySet()) {
+            String targetHeaderCode = entry.getKey();
+            String targetType = entry.getValue();
             List<RefUsage> usages = refUsageRepo.findByCompanyIdAndTargetTypeAndTargetHeaderCodeAndStateNot(
-                    companyId, "INVOICE_AP", targetHeaderCode, "CANCELLED");
+                    companyId, targetType, targetHeaderCode, "CANCELLED");
             for (RefUsage u : usages) {
                 u.setState("CANCELLED");
                 u.setModifiedDate(now);
@@ -504,7 +509,7 @@ public class InvReceiptReferenceService {
                             .sourceType(StringUtils.defaultIfBlank(req.getSourceType(), "INV_GI"))
                             .sourceHeaderCode(req.getSourceHeaderCode())
                             .sourceLineId(sourceLineId)
-                            .targetType("INVOICE_AR")
+                            .targetType(StringUtils.defaultIfBlank(req.getTargetType(), "INVOICE_AR"))
                             .targetHeaderCode(req.getTargetHeaderCode())
                             .targetLineId(req.getTargetLineId())
                             .invTransactionId(sourceLineId)
@@ -536,15 +541,20 @@ public class InvReceiptReferenceService {
         Instant now = Instant.now();
         String requester = context.getRequester() != null ? context.getRequester() : "system";
 
-        Set<String> targetHeaderCodes = requests.stream()
-                .map(InvRefUsageRequestDTO::getTargetHeaderCode)
-                .filter(StringUtils::isNotBlank)
-                .collect(Collectors.toSet());
+        Map<String, String> headerToTargetType = new HashMap<>();
+        for (InvRefUsageRequestDTO req : requests) {
+            if (StringUtils.isNotBlank(req.getTargetHeaderCode())) {
+                String targetType = StringUtils.defaultIfBlank(req.getTargetType(), "INVOICE_AR");
+                headerToTargetType.put(req.getTargetHeaderCode(), targetType);
+            }
+        }
 
         List<RefUsage> toUpdate = new ArrayList<>();
-        for (String targetHeaderCode : targetHeaderCodes) {
+        for (Map.Entry<String, String> entry : headerToTargetType.entrySet()) {
+            String targetHeaderCode = entry.getKey();
+            String targetType = entry.getValue();
             List<RefUsage> usages = refUsageRepo.findByCompanyIdAndTargetTypeAndTargetHeaderCodeAndStateNot(
-                    companyId, "INVOICE_AR", targetHeaderCode, "CANCELLED");
+                    companyId, targetType, targetHeaderCode, "CANCELLED");
             for (RefUsage u : usages) {
                 u.setState("CANCELLED");
                 u.setModifiedDate(now);
