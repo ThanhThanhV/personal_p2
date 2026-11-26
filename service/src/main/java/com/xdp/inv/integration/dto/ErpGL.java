@@ -182,8 +182,9 @@ public class ErpGL extends GlTransHeaderDTO {
             log.warn("[ErpGL] AccountResponse has NULL itemId! accountResponseId={}, accounting={}, invTransId={}, lotTransId={}",
                     accountResponse.getId(), accountResponse.getAccounting(), accountResponse.getInvTransactionId(), accountResponse.getLotTransactionId());
         }
+        // referenceItemId -> InvTransactionId do case hang KM trung itemId
         return GlTransDetailsDTO.builder().accountId(accountDto.getId()).description(description).isTax(false).recordType(recordType.getValue()).
-                localAmount(accountResponse.getAmount()).referenceItemId(accountResponse.getItemId()).segments(segments).
+                localAmount(accountResponse.getAmount()).referenceItemId(accountResponse.getInvTransactionId()).segments(segments).
                 transactionAmount(accountResponse.getAmount()).secondaryCostElementId(secondaryCostElementId).build();
     }
 
