@@ -2807,7 +2807,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                        FROM RefUsage u
                        WHERE u.companyId = :companyId
                          AND u.sourceLineId = t.id
-                         AND u.targetType = 'INVOICE_AP'
+                         AND u.targetType IN ('INVOICE_AP', 'INVOICE_AP_IMPORT')
                          AND u.state <> 'CANCELLED'
                    ), 0) AS invoiceUsedQuantity
             FROM InvTransaction t
@@ -2835,7 +2835,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                        FROM RefUsage u
                        WHERE u.companyId = :companyId
                          AND u.sourceLineId = t.id
-                         AND u.targetType = 'INVOICE_AP'
+                         AND u.targetType IN ('INVOICE_AP', 'INVOICE_AP_IMPORT')
                          AND u.state <> 'CANCELLED'
                    ), 0) AS invoiceUsedQuantity
             FROM InvTransaction t
@@ -2862,7 +2862,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                        FROM RefUsage u
                        WHERE u.companyId = :companyId
                          AND u.sourceLineId = t.id
-                         AND u.targetType = 'INVOICE_AR'
+                         AND u.targetType IN ('INVOICE_AR', 'INVOICE_AR_EXPORT')
                          AND u.state <> 'CANCELLED'
                    ), 0) AS invoiceUsedQuantity
             FROM InvTransaction t
@@ -2890,7 +2890,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                        FROM RefUsage u
                        WHERE u.companyId = :companyId
                          AND u.sourceLineId = t.id
-                         AND u.targetType = 'INVOICE_AR'
+                         AND u.targetType IN ('INVOICE_AR', 'INVOICE_AR_EXPORT')
                          AND u.state <> 'CANCELLED'
                    ), 0) AS invoiceUsedQuantity
             FROM InvTransaction t
@@ -2916,7 +2916,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                        FROM RefUsage u
                        WHERE u.companyId = :companyId
                          AND u.sourceLineId = t.id
-                         AND u.targetType = 'INVOICE_AP'
+                         AND u.targetType IN ('INVOICE_AP', 'INVOICE_AP_IMPORT')
                          AND u.state <> 'CANCELLED'
                    ), 0) AS invoiceUsedQuantity
             FROM InvTransaction t

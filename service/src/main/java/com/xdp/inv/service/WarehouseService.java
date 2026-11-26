@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
+
 
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.response.WarehouseFlatNode;
@@ -202,6 +204,7 @@ public class WarehouseService {
 
     @Transactional
     public Warehouse create(RequestContext context, WarehouseDTO dto) {
+        CodeValidator.validateCatalogCode(dto.getCode(), null);
         Site site = valid(context, dto);
         checkExists(context, dto);
         Warehouse warehouse = repo.save(Warehouse.of(context, dto, site.getId()));
@@ -215,6 +218,7 @@ public class WarehouseService {
     @Transactional
     public Warehouse update(RequestContext context, Long id, WarehouseDTO dto) {
         Warehouse warehouse = findById(context, id);
+        CodeValidator.validateCatalogCode(dto.getCode(), warehouse.getCode());
         Site site = valid(context, dto);
         warehouse.update(context, dto, site.getId());
         warehouse = repo.save(warehouse);

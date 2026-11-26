@@ -50,7 +50,7 @@ class InvHeaderSubmissionQuantityPolicyTest {
         MdInventoryCatalog items = mock(MdInventoryCatalog.class);
         InvHeaderSubmissionValidator validator = new InvHeaderSubmissionValidator(
                 null, null, null, null, null, null, provider(mdItemExchangeService), provider(transactions),
-                null, provider(items), null);
+                null, provider(items), null, null);
 
         assertThatThrownBy(() -> validator.validateTransaction(context, header))
                 .isInstanceOfSatisfying(BusinessException.class,

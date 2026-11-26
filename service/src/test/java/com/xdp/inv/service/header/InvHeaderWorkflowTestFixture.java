@@ -126,7 +126,8 @@ public record InvHeaderWorkflowTestFixture(
                         WmsInboundRequestExecutionService.class),
                 documents, beans(LotMasterRepo.class), beans(MdItemExchangeService.class),
                 beans(InvTransactionService.class),
-                beans(InvAccountingRepo.class), beans(MdInventoryCatalog.class), beans(DocumentHandlerFactory.class));
+                beans(InvAccountingRepo.class), beans(MdInventoryCatalog.class), beans(DocumentHandlerFactory.class),
+                beans(SiteService.class));
         InvHeaderWorkflowSnapshotService snapshots =
                 new InvHeaderWorkflowSnapshotService(dependency(owner, "repo", InvHeaderRepo.class),
                         dependency(owner, "wmsRequestHeaderRepo",

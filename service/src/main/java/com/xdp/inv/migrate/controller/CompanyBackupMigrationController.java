@@ -30,7 +30,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -42,19 +42,21 @@ import java.util.Map;
 @Slf4j
 public class CompanyBackupMigrationController {
     private static final Locale VIETNAMESE = Locale.forLanguageTag("vi");
-    private static final DateTimeFormatter BACKUP_DATE = DateTimeFormatter.ofPattern("ddMMyyyy");
+    private static final DateTimeFormatter BACKUP_DATE = DateTimeFormatter.ofPattern("ddMMyyyy_HHmmss");
     private final CompanyBackupService service;
 
     @PostMapping(value = "/export", produces = "application/zip")
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Tải ZIP chứa file INSERT cho từng bảng của công ty",
-            description = "Gửi CID nguồn ở header. targetCid tùy chọn đổi CID trong ZIP. Key là mật khẩu ZIP.")
+            description = "Gửi CID nguồn ở header. targetCid tùy chọn đổi CID trong ZIP. Key là mật khẩu ZIP."
+                    + " Tên file gồm schema, thời điểm backup theo giờ Việt Nam và CID ở cuối.")
     public ResponseEntity<?> export(@RequestHeader("cid") long cid, @RequestParam String key,
                                     @RequestParam(required = false) Long targetCid) {
         if (!MigrationKeyPolicy.isAllowed(key)) {
             return error(HttpStatus.FORBIDDEN, "COMPANY_BACKUP_KEY_INVALID", "Key migrate không hợp lệ.");
         }
         try {
+            String backupTime = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).format(BACKUP_DATE);
             Path archive = service.exportCompany(cid, targetCid, key);
             long length = Files.size(archive);
             InputStreamResource body = new InputStreamResource(new FilterInputStream(Files.newInputStream(archive)) {
@@ -68,8 +70,7 @@ public class CompanyBackupMigrationController {
                 }
             });
             long backupCid = targetCid == null ? cid : targetCid;
-            String date = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).format(BACKUP_DATE);
-            String filename = "scm_inv_service_" + date + "_" + backupCid + ".zip";
+            String filename = "scm_inv_service_" + backupTime + "_" + backupCid + ".zip";
             ContentDisposition disposition = ContentDisposition.attachment().filename(filename).build();
             return ResponseEntity.ok().contentType(MediaType.parseMediaType("application/zip"))
                     .contentLength(length)
@@ -89,7 +90,8 @@ public class CompanyBackupMigrationController {
     @ActionMapping(action = ApplicationPermission.DELETE)
     @Operation(summary = "Thay dữ liệu của CID bằng file ZIP backup",
             description = "Gửi CID đích ở header và key của file ZIP. Mặc định chạy thử và hoàn tác."
-                    + " Gửi check=false để ghi thật sau khi kiểm tra file.")
+                    + " Gửi check=false để ghi thật sau khi kiểm tra file."
+                    + " Không so sánh hoặc tạo index từ ZIP; giữ nguyên index và ràng buộc ở DB đích.")
     public ResponseEntity<?> restore(@RequestHeader("cid") long cid, @RequestParam String key,
                                      @RequestParam("file") MultipartFile file,
                                      @RequestParam(defaultValue = "true") boolean check) {

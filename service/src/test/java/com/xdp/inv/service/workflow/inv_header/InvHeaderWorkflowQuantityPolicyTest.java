@@ -13,6 +13,7 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.GrPoRefService;
 import com.xdp.inv.service.InvTransactionService;
+import com.xdp.inv.service.SiteService;
 import com.xdp.inv.integration.MdItemExchangeService;
 
 import com.xdp.inv.service.header.InvHeaderDocumentReader;
@@ -49,7 +50,7 @@ class InvHeaderWorkflowQuantityPolicyTest {
     private final MdItemExchangeService mdItemExchangeService = spy(new MdItemExchangeService(Mockito.mock(MdInventoryCatalog.class), new ScmProperties()));
     private final InvHeaderSubmissionValidator policies = new InvHeaderSubmissionValidator(
             lotRepo, transactionRepo, null, null, documents, null, provider(mdItemExchangeService),
-            provider(transactions), provider(accounting), provider(items), null);
+            provider(transactions), provider(accounting), provider(items), null, provider(mock(SiteService.class)));
 
     @ParameterizedTest
     @CsvSource({"GR,DIRECT", "GI,DIRECT", "TRANSFER,DIRECT", "ADJ-IN,DIRECT", "ADJ-OUT,DIRECT",

@@ -1,10 +1,20 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.LogSyncData;
+import com.xdp.inv.repository.LogSyncDataRepo;
+import com.xdp.inv.dto.response.GrPoLineResponse.ProgressLine;
+import com.xdp.inv.dto.response.GrPoLineResponse.ProgressAttempt;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.PageRequest;
+
+import java.time.Instant;
+
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_po.sdk.api.SharedGrHeaderAPI;
 import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
 import com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI;
@@ -46,6 +56,8 @@ public class GrPoRefService {
     private final SharedRefUsagePoAPI usages;
     private final InvTransactionCustomRepo localTransactions;
     private final DataSource dataSource;
+    private final LogSyncDataService progressLogService;
+    private final LogSyncDataRepo progressLogs;
 
     public void lock(RequestContext context) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
@@ -187,7 +199,9 @@ public class GrPoRefService {
             statement.setInt(4, STATUS_INACTIVE);
             try (ResultSet rows = statement.executeQuery()) {
                 List<InvTransactionDTO> lines = new ArrayList<>();
-                while (rows.next()) lines.add(readLine(rows));
+                while (rows.next()) {
+                    lines.add(readLine(rows));
+                }
                 return lines;
             }
         }
@@ -320,9 +334,10 @@ public class GrPoRefService {
                 while (rs.next()) {
                     String metadata = rs.getString("header_data");
                     JsonObject data = metadata == null ? new JsonObject() : new JsonObject(metadata);
-                    boolean legacyPushed = Application.scm_po_service.getValue().equals(rs.getString("header_application"))
-                            && rs.getString("header_code").equals(rs.getString("ref_header_code"))
-                            && !Boolean.TRUE.equals(data.getBoolean(GR_PO_MANUAL));
+                    boolean legacyPushed =
+                            Application.scm_po_service.getValue().equals(rs.getString("header_application"))
+                                    && rs.getString("header_code").equals(rs.getString("ref_header_code"))
+                                    && !Boolean.TRUE.equals(data.getBoolean(GR_PO_MANUAL));
                     if (data.containsKey(GR_PO_SOURCE_CODE) || legacyPushed) {
                         reserved.add(rs.getString("ref_header_code"));
                         if (rejectReserved) {
@@ -403,5 +418,119 @@ public class GrPoRefService {
                 }
             }
         });
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProgressAttempt> progressAttempts(RequestContext context, String grCode) {
+        return progressLogs.findByCompanyIdAndCodeAndTypeOrderByStartDateDescIdDesc(context.getCompanyId(), grCode,
+                        ApplicationConstants.TransactionType.GR_PO.getValue(), PageRequest.of(0, 20))
+                .map(entry -> new ProgressAttempt(entry.getId(), entry.getStartDate(), "GR_WAREHOUSE_PROCESS",
+                        entry.getState(), ApplicationConstants.LogSyncDataStatus.ERROR.name().equals(entry.getState())
+                        ? entry.getMessageError() : null)).getContent();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProgressLine> progressSnapshot(RequestContext context, String code) {
+        return localTransactions.grPoProgress(context, code);
+    }
+
+    public void captureProgress(RequestContext context, List<Long> headerIds) {
+        collect(context, headerIds, false);
+    }
+
+    public void registerProgress(RequestContext context, List<Long> headerIds) {
+        collect(context, headerIds, true);
+    }
+
+    private void collect(RequestContext context, List<Long> headerIds, boolean changed) {
+        if (headerIds.isEmpty() || !TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
+        // Một query cho cả batch, giữ cả mã nguồn trước khi dòng bị xóa/đổi tham chiếu.
+        Set<String> codes = localTransactions.grPoProgressSources(context, headerIds);
+        for (TransactionSynchronization synchronization : TransactionSynchronizationManager.getSynchronizations()) {
+            if (synchronization instanceof ProgressNotification notification
+                    && notification.context.getCompanyId().equals(context.getCompanyId())) {
+                // Capture có thể mang audit cũ; callback phải dùng người thực hiện lần ghi hiện tại.
+                if (changed) {
+                    notification.context = context;
+                }
+                notification.add(headerIds, codes, changed, progressVersions(context, headerIds));
+                return;
+            }
+        }
+        ProgressNotification notification = new ProgressNotification(context);
+        notification.add(headerIds, codes, changed, progressVersions(context, headerIds));
+        TransactionSynchronizationManager.registerSynchronization(notification);
+    }
+
+    private Map<Long, Long> progressVersions(RequestContext context, List<Long> ids) {
+        return localTransactions.grPoProgressVersions(context, ids);
+    }
+
+    private record CapturedSources(Set<Long> ids, Set<String> codes) {
+    }
+
+    private class ProgressNotification implements TransactionSynchronization {
+        private RequestContext context;
+        private final List<CapturedSources> captures = new ArrayList<>();
+        private final Set<Long> changedHeaders = new HashSet<>();
+        private final Map<Long, Long> beforeVersions = new HashMap<>();
+
+        ProgressNotification(RequestContext context) {
+            this.context = context;
+        }
+
+        void add(List<Long> ids, Set<String> codes, boolean changed, Map<Long, Long> versions) {
+            for (Long id : ids) {
+                if (!beforeVersions.containsKey(id)) {
+                    beforeVersions.put(id, versions.get(id));
+                }
+            }
+            captures.add(new CapturedSources(Set.copyOf(ids), Set.copyOf(codes)));
+            if (changed) {
+                changedHeaders.addAll(ids);
+            }
+        }
+
+        @Override
+        public void afterCommit() {
+            if (changedHeaders.isEmpty()) {
+                return;
+            }
+            // Preview dùng savepoint JDBC không thông báo Spring. Đọc version đã commit để loại cả
+            // lần ghi thử đã rollback savepoint, thay vì chỉ dựa vào việc writer từng được gọi.
+            Map<Long, Long> afterVersions;
+            try {
+                afterVersions = progressVersions(context, List.copyOf(changedHeaders));
+            } catch (RuntimeException failure) {
+                log.error("Cannot verify committed GR versions before callback", failure);
+                return;
+            }
+            Set<Long> committedHeaders = changedHeaders.stream()
+                    .filter(id -> !Objects.equals(beforeVersions.get(id), afterVersions.get(id)))
+                    .collect(Collectors.toSet());
+            Set<String> codes = captures.stream()
+                    .filter(capture -> !Collections.disjoint(capture.ids(), committedHeaders))
+                    .flatMap(capture -> capture.codes().stream()).collect(Collectors.toSet());
+            // SDK hiện hành chỉ có callback từng GR; giữ từng nguồn độc lập khi một callback lỗi.
+            for (String code : codes) {
+                try {
+                    headers.updateInventorySync(context, code, false);
+                } catch (RuntimeException failure) {
+                    LogSyncData entry = LogSyncData.of(context, code, "GR_INVENTORY_CALLBACK",
+                            ApplicationConstants.TransactionType.GR_PO.getValue(),
+                            ApplicationConstants.LogSyncDataStatus.ERROR.name());
+                    entry.setEndDate(Instant.now());
+                    entry.setMessageError(failure.getMessage());
+                    try {
+                        progressLogService.saveLog(entry);
+                    } catch (RuntimeException logFailure) {
+                        log.error("Cannot persist GR callback failure: {}", code, logFailure);
+                    }
+                    log.error("GR inventory progress callback failed: {}", code, failure);
+                }
+            }
+        }
     }
 }

@@ -18,9 +18,12 @@ import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
 import com.xdp.scm_po.sdk.dto.RefUsagePoDTO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -28,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.LongStream;
 import javax.sql.DataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -208,6 +212,46 @@ class GrPoRefQueryServiceTest {
                 .thenThrow(new BusinessException("PO unavailable"));
         assertThatThrownBy(() -> query.refs(context, new GrPoRefRequest(), PageRequest.of(0, 20)))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("PO unavailable");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {990, 1000})
+    void linesNhanTrangLonBangMotLanGoiPO(int size) throws Exception {
+        PageRequest page = PageRequest.of(0, size);
+        List<GrInvLineDTO> sources = LongStream.rangeClosed(1, size)
+                .mapToObj(id -> new GrInvLineDTO(GrTransactionDTO.builder().id(id).itemId(id)
+                        .unit("EA").quantity(BigDecimal.TEN).build(),
+                        BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.TEN)).toList();
+        when(transactions.inventoryLinePage(eq(context), any(), eq(0), eq(size)))
+                .thenReturn(new PageResponse<>(new PageImpl<>(sources, page, size + 10L)));
+        GrPoRefRequest request = new GrPoRefRequest();
+        request.setGrCode("GR-1");
+
+        Page<GrPoLineResponse> result = query.lines(context, request, page);
+
+        assertThat(result.getContent()).hasSize(size);
+        assertThat(result.getTotalElements()).isEqualTo(size + 10L);
+        assertThat(result.getSize()).isEqualTo(size);
+        assertThat(result.getContent()).allSatisfy(row -> {
+            assertThat(row.availableQuantity()).isEqualByComparingTo("10");
+            assertThat(row.ownQuantity()).isEqualByComparingTo("0");
+        });
+        verify(transactions).inventoryLinePage(eq(context), any(), eq(0), eq(size));
+        verifyNoMoreInteractions(transactions);
+        verify(references).otherDrafts(eq(connection), eq(context), any(), eq(Set.of("GR-1")),
+                anySet(), eq(false));
+        verifyNoInteractions(headers, receipts);
+    }
+
+    @Test
+    void linesChanQuaMotNghinUnpagedVaOffsetTranTruocIO() {
+        GrPoRefRequest request = new GrPoRefRequest();
+        request.setGrCode("GR-1");
+        for (Pageable page : List.of(PageRequest.of(0, 1001), Pageable.unpaged(),
+                PageRequest.of(Integer.MAX_VALUE, 1000))) {
+            assertThatThrownBy(() -> query.lines(context, request, page)).isInstanceOf(BusinessException.class);
+        }
+        verifyNoInteractions(headers, transactions, receipts, dataSource);
     }
 
     @Test

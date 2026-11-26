@@ -50,7 +50,7 @@ class InvHeaderWorkflowStreamTest {
     private final RequestContext context = RequestContext.of(137L, "tester");
     private final InvHeaderSubmissionValidator validator = new InvHeaderSubmissionValidator(
             lots, rows, allocations, null, null, provider(masters), provider(mdItemExchangeService),
-            null, null, provider(items), null);
+            null, null, provider(items), null, null);
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
