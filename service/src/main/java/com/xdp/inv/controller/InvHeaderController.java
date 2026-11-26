@@ -5,10 +5,10 @@ import com.xdp.inv.dto.request.InvRequest;
 import com.xdp.inv.dto.request.TransferSourceAvailabilityRequest;
 import com.xdp.inv.dto.request.TransferSourceBulkAvailabilityRequest;
 import com.xdp.inv.dto.request.TransferSourceOptionsRequest;
+import com.xdp.inv.dto.response.InvResponse;
 import com.xdp.inv.dto.response.TransferSourceAvailabilityResponse;
 import com.xdp.inv.dto.response.TransferSourceBulkAvailabilityResponse;
 import com.xdp.inv.dto.response.TransferV2DetailResponse;
-import com.xdp.inv.dto.response.InvResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.handler.export.ExportHandlerFactory;
 import com.xdp.inv.handler.export.ExportRequest;
@@ -16,13 +16,14 @@ import com.xdp.inv.handler.import_data.dto.ImportRequest;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.handler.transaction.transfer.TransferSourceAvailabilityService;
 import com.xdp.inv.service.GiProdIssueQueryService;
+import com.xdp.inv.service.GrPoRefQueryService;
 import com.xdp.inv.service.GrProdReceiptQueryService;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.service.SoldQuantityQueryService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
-import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.dto.BaseResponse;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.policy.utils.Permission;
@@ -31,18 +32,22 @@ import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.dto.search.GiProdIssueSearch;
 import com.xdp.scm_inv.sdk.dto.search.GrProdReceiptSearch;
 import com.xdp.scm_inv.sdk.dto.search.SoldQuantitySearch;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.Parameters;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.AccessLevel;
-import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -65,6 +70,49 @@ public class InvHeaderController {
     final SoldQuantityQueryService soldQuantityQueryService;
     final TransferSourceAvailabilityService transferSourceAvailabilityService;
 
+    /**
+     * Kiểm mã qua repository theo company; dùng cơ chế tenant hiện có như các API Kho khác.
+     */
+    @PostMapping("/codes/existing")
+    @Parameters(@Parameter(name = "Accept-Language", in = ParameterIn.HEADER,
+            description = "Ngôn ngữ thông báo: en, vi hoặc lo",
+            schema = @Schema(type = "string", allowableValues = {"en", "vi", "lo"}, defaultValue = "en")))
+    @ActionMapping(action = Permission.VIEW)
+    @Operation(operationId = "findExistingInventoryGrSources", summary = "Kiểm tra danh sách mã phiếu đã có trong Kho",
+            description = "Từ 1 đến 200 mã trong company hiện tại. Phiếu đồng bộ từ GR giữ nguyên mã GR. "
+                    + "Dùng cơ chế repository hiện có theo company. "
+                    + "Kiểm tra code bằng repository hiện có, không lọc trạng thái phiếu. "
+                    + "Lỗi DB/tenant không được coi là danh sách rỗng; PO phải dừng migration.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200",
+                    description = "BaseResponse<Set<String>>: data là mã GR nguồn đã tồn tại; [] khi không có",
+                    useReturnTypeSchema = true),
+            @ApiResponse(responseCode = "400",
+                    description = "CID hoặc danh sách mã không hợp lệ"),
+            @ApiResponse(responseCode = "403", description = "Không có quyền VIEW")
+    })
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<BaseResponse<Set<String>>> existingGrSources(
+            @Parameter(description = "CID dùng giới hạn dữ liệu khi kiểm danh sách mã", required = true,
+                    example = "137")
+            @RequestHeader("cid") Long companyId,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    description = "Mảng 1..200 mã GR, mỗi mã dài tối đa 50 ký tự",
+                    content = @Content(array = @ArraySchema(minItems = 1, maxItems = 200,
+                            schema = @Schema(type = "string", minLength = 1, maxLength = 50)),
+                            examples = @ExampleObject(value = "[\"GR-PO-20261126-000001\"]")))
+            @RequestBody Set<String> codes) {
+        try {
+            return ResponseUtils.handlerSuccess(migrationGrPoQueries().existingSources(companyId, codes));
+        } catch (Exception failure) {
+            return ResponseUtils.handlerException(failure);
+        }
+    }
+
+    protected GrPoRefQueryService migrationGrPoQueries() {
+        return StaticContextAccessor.getBean(GrPoRefQueryService.class);
+    }
+
     private ExportHandlerFactory getExportHandlerFactory() {
         return StaticContextAccessor.getBean(ExportHandlerFactory.class);
     }
@@ -86,18 +134,22 @@ public class InvHeaderController {
 
     @PostMapping("create")
     @Operation(summary = "Tạo chứng từ kho V2, gồm TRANSFER",
-            description = "TRANSFER từ REQ-TRANSFER truyền header.refCode là mã request và mỗi dòng item.refId là ID dòng yêu cầu. "
-                    + "Backend kế thừa nguồn WMS, refHeaderCode và kiểm tra lại allocation khi gửi duyệt. "
-                    + "Điều chỉnh kiểm kê: header.type=AUDIT, header.transType=ADJ-IN hoặc ADJ-OUT; "
-                    + "không chọn auditId/refCode ở header. Mỗi dòng item.transactions truyền refType=AUDIT, "
-                    + "refHeaderCode là mã kiểm kê đã duyệt, refId là ID dòng kiểm kê, quantity dương và unit. "
-                    + "Hỗ trợ nhiều phiếu kiểm kê cùng chiều tăng/giảm; backend kế thừa hàng/lô/kho, giá và tài khoản Nợ/Có. "
-                    + "item.showError=true trả lỗi theo checkId từng dòng; "
-                    + "tổng lượng cùng refId không vượt phần còn lại. "
-                    + "Mỗi hàng/site/kho/vị trí chỉ một dòng, khác lô/đơn vị/tham chiếu vẫn bị chặn (8423); "
-                    + "cấp kho trống vị trí tách khỏi từng vị trí cụ thể. Thiếu/đổi cấu hình giá bị chặn (5004/5005), "
-                    + "thiếu tồn cấp giá bị chặn (5006), dữ liệu tồn/đơn vị không hợp lệ bị chặn (5007). "
-                    + "data.item.error=true nghĩa là rollback toàn bộ, không có dòng hoặc header được lưu riêng.")
+            description =
+                    "TRANSFER từ REQ-TRANSFER truyền header.refCode là mã request và mỗi dòng item.refId là ID dòng yêu cầu. "
+                            + "Backend kế thừa nguồn WMS, refHeaderCode và kiểm tra lại allocation khi gửi duyệt. "
+                            + "Điều chỉnh kiểm kê: header.type=AUDIT, header.transType=ADJ-IN hoặc ADJ-OUT; "
+                            + "không chọn auditId/refCode ở header. Mỗi dòng item.transactions truyền refType=AUDIT, "
+                            + "refHeaderCode là mã kiểm kê đã duyệt, refId là ID dòng kiểm kê, quantity dương và unit. "
+                            +
+                            "Hỗ trợ nhiều phiếu kiểm kê cùng chiều tăng/giảm; backend kế thừa hàng/lô/kho, giá và tài khoản Nợ/Có. "
+                            + "item.showError=true trả lỗi theo checkId từng dòng; "
+                            + "tổng lượng cùng refId không vượt phần còn lại. "
+                            + "Mỗi hàng/site/kho/vị trí chỉ một dòng, khác lô/đơn vị/tham chiếu vẫn bị chặn (8423); "
+                            +
+                            "cấp kho trống vị trí tách khỏi từng vị trí cụ thể. Thiếu/đổi cấu hình giá bị chặn (5004/5005), "
+                            + "thiếu tồn cấp giá bị chặn (5006), dữ liệu tồn/đơn vị không hợp lệ bị chặn (5007). "
+                            +
+                            "data.item.error=true nghĩa là rollback toàn bộ, không có dòng hoặc header được lưu riêng.")
     @ApiResponse(responseCode = "200", useReturnTypeSchema = true,
             description = "BaseResponse<InvResponse>; đọc data.item.error và infoMessages, không chỉ trạng thái HTTP")
     @ActionMapping(action = ApplicationPermission.CREATE)
@@ -117,7 +169,8 @@ public class InvHeaderController {
     @Operation(summary = "Chạy thử tạo chứng từ kho V2 - không lưu",
             description = "Cùng payload và bộ validate với POST /inv-header/create nhưng không sinh mã, không lưu "
                     + "(rollback toàn bộ). Dùng cho hệ thống khác kiểm tra trước khi đẩy chứng từ, vd phiếu yêu cầu "
-                    + "nhập/xuất kho của mrp-service. Truyền item.showError=true để nhận lỗi theo checkId của từng dòng; "
+                    +
+                    "nhập/xuất kho của mrp-service. Truyền item.showError=true để nhận lỗi theo checkId của từng dòng; "
                     + "lỗi header trả về như create.")
     @ApiResponse(responseCode = "200", useReturnTypeSchema = true,
             description = "BaseResponse<InvResponse>; chạy đủ kiểm tra rồi rollback, không trả ID/mã chứng từ đã lưu")
@@ -308,7 +361,7 @@ public class InvHeaderController {
             responses = @ApiResponse(
                     responseCode = "200",
                     description = "TRANSFER source availability list",
-                    content = @Content(array = @io.swagger.v3.oas.annotations.media.ArraySchema(
+                    content = @Content(array = @ArraySchema(
                             schema = @Schema(implementation = TransferSourceAvailabilityResponse.class))))
     )
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -363,7 +416,7 @@ public class InvHeaderController {
             responses = @ApiResponse(
                     responseCode = "200",
                     description = "TRANSFER source options",
-                    content = @Content(array = @io.swagger.v3.oas.annotations.media.ArraySchema(
+                    content = @Content(array = @ArraySchema(
                             schema = @Schema(implementation = TransferSourceAvailabilityResponse.class))))
     )
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -399,7 +452,8 @@ public class InvHeaderController {
     }
 
     @PostMapping("/gr-prod-receipts")
-    @Operation(summary = "Danh sach dong phieu nhap kho thanh pham/BTP tu san xuat (GR-PROD) trong ky - dung cho cum Gia thanh mrp-service")
+    @Operation(
+            summary = "Danh sach dong phieu nhap kho thanh pham/BTP tu san xuat (GR-PROD) trong ky - dung cho cum Gia thanh mrp-service")
     @ActionMapping(action = ApplicationPermission.VIEW)
     @Deprecated(since = "2026-09", forRemoval = true)
     public ResponseEntity<?> getGrProdReceipts(
@@ -415,7 +469,8 @@ public class InvHeaderController {
     }
 
     @PostMapping("/gi-prod-issues")
-    @Operation(summary = "Danh sach dong xuat kho NVL cho san xuat (GI-PROD) trong ky - dung cho cum Gia thanh mrp-service (RPT-04)")
+    @Operation(
+            summary = "Danh sach dong xuat kho NVL cho san xuat (GI-PROD) trong ky - dung cho cum Gia thanh mrp-service (RPT-04)")
     @ActionMapping(action = ApplicationPermission.VIEW)
     @Deprecated(since = "2026-09", forRemoval = true)
     public ResponseEntity<?> getGiProdIssues(
@@ -480,16 +535,19 @@ public class InvHeaderController {
 
     @PutMapping("/start-request/{id}")
     @Operation(summary = "Gửi duyệt chứng từ kho",
-            description = "Với điều chỉnh kiểm kê, kiểm tra lại nguồn đã duyệt, snapshot và hạn mức của toàn bộ dòng đã lưu. "
-                    + "Hạn mức trừ lượng nháp/mở lại, đã duyệt và chờ duyệt của các phiếu khác; "
-                    + "lỗi vượt có tham chiếu. "
-                    + "Mọi nghiệp vụ đều đọc lại cấu hình giá, trùng hàng/site/kho/vị trí và tồn cấp giá từ DB. "
-                    + "Có lỗi thì chặn trước serial/giữ tồn/workflow, rollback toàn thao tác.")
+            description =
+                    "Với điều chỉnh kiểm kê, kiểm tra lại nguồn đã duyệt, snapshot và hạn mức của toàn bộ dòng đã lưu. "
+                            + "Hạn mức trừ lượng nháp/mở lại, đã duyệt và chờ duyệt của các phiếu khác; "
+                            + "lỗi vượt có tham chiếu. "
+                            +
+                            "Mọi nghiệp vụ đều đọc lại cấu hình giá, trùng hàng/site/kho/vị trí và tồn cấp giá từ DB. "
+                            + "Có lỗi thì chặn trước serial/giữ tồn/workflow, rollback toàn thao tác.")
     @ActionMapping(action = Permission.UPDATE)
     public ResponseEntity<?> startRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Id of Locate") @RequestHeader(value = "Accept-Language", defaultValue = "vi") String locale,
+            @Parameter(description = "Id of Locate") @RequestHeader(value = "Accept-Language",
+                    defaultValue = "vi") String locale,
             @Parameter(description = "Path Variable ID") @PathVariable("id") Long id
     ) {
         try {
@@ -501,8 +559,9 @@ public class InvHeaderController {
 
     @PutMapping("/cancel-request")
     @Operation(summary = "Hủy yêu cầu duyệt chứng từ kho",
-            description = "Xử lý theo trạng thái workflow hiện hành. Với điều chỉnh kiểm kê, khóa nguồn Redis đến khi kết thúc transaction "
-                    + "để cập nhật trạng thái và giải phóng phần hạn mức chờ duyệt nhất quán.")
+            description =
+                    "Xử lý theo trạng thái workflow hiện hành. Với điều chỉnh kiểm kê, khóa nguồn Redis đến khi kết thúc transaction "
+                            + "để cập nhật trạng thái và giải phóng phần hạn mức chờ duyệt nhất quán.")
     @ActionMapping(action = {Permission.CANCEL, Permission.ADMIN})
     ResponseEntity<?> cancelRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -511,7 +570,8 @@ public class InvHeaderController {
             @Parameter(description = "Payload Request") @RequestBody WorkflowRequest request
     ) {
         try {
-            return ResponseUtils.handlerSuccess(invHeaderService.cancelRequest(RequestContext.of(cid, uid), status, request));
+            return ResponseUtils.handlerSuccess(
+                    invHeaderService.cancelRequest(RequestContext.of(cid, uid), status, request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -519,12 +579,14 @@ public class InvHeaderController {
 
     @PostMapping("/finish-request")
     @Operation(summary = "Hoàn tất workflow duyệt hoặc từ chối chứng từ kho",
-            description = "Với điều chỉnh kiểm kê, khi phê duyệt phải kiểm tra lại tham chiếu, snapshot, hạn mức và tồn kho "
-                    + "trước khi chạy tính toán kho/kế toán chung; khi từ chối, phần chờ duyệt không còn được tính vào hạn mức. "
-                    + "AUDIT chỉ nhận trạng thái kết thúc 1 (phê duyệt), 3 (từ chối) hoặc 4 (hủy) "
-                    + "từ phiếu đang chờ duyệt. "
-                    + "Phê duyệt kiểm lại cấu hình, trùng dòng và tồn cấp giá trước callback/tính toán; "
-                    + "kết quả item_site sai cấp bị chặn trước ghi batch, một lỗi rollback toàn thao tác.")
+            description =
+                    "Với điều chỉnh kiểm kê, khi phê duyệt phải kiểm tra lại tham chiếu, snapshot, hạn mức và tồn kho "
+                            +
+                            "trước khi chạy tính toán kho/kế toán chung; khi từ chối, phần chờ duyệt không còn được tính vào hạn mức. "
+                            + "AUDIT chỉ nhận trạng thái kết thúc 1 (phê duyệt), 3 (từ chối) hoặc 4 (hủy) "
+                            + "từ phiếu đang chờ duyệt. "
+                            + "Phê duyệt kiểm lại cấu hình, trùng dòng và tồn cấp giá trước callback/tính toán; "
+                            + "kết quả item_site sai cấp bị chặn trước ghi batch, một lỗi rollback toàn thao tác.")
     @ActionMapping(action = Permission.UPDATE)
     public ResponseEntity<?> finishRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -624,7 +686,8 @@ public class InvHeaderController {
             @Parameter(description = "Payload Request") @RequestBody ExportRequest request
     ) {
         try {
-            return ResponseUtils.handlerSuccess(getExportHandlerFactory().exportData(RequestContext.of(cid, uid), request));
+            return ResponseUtils.handlerSuccess(
+                    getExportHandlerFactory().exportData(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
