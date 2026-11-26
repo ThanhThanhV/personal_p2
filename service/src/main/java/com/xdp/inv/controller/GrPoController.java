@@ -3,6 +3,10 @@ package com.xdp.inv.controller;
 import com.xdp.inv.dto.request.GrPoRefRequest;
 import com.xdp.inv.dto.response.GrPoLineResponse;
 import com.xdp.inv.service.GrPoRefQueryService;
+import com.xdp.inv.service.GrPoRefService;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.BaseResponse;
 import com.xdp.lib.dto.PageResponse;
@@ -30,7 +34,12 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** API UI kho; backend tu xac dinh scope va tinh luong kha dung qua SDK PO. */
+import java.util.List;
+
+/**
+ * API UI kho; backend tu xac dinh scope va tinh luong kha dung qua SDK PO.
+ */
+@RegisterReflectionForBinding({GrPoLineResponse.ProgressLine.class, GrPoLineResponse.ProgressAttempt.class})
 @RestController
 @RequestMapping("/gr-po")
 @RequiredArgsConstructor
@@ -45,6 +54,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class GrPoController {
 
     private final GrPoRefQueryService service;
+    private final GrPoRefService references;
 
     @PostMapping("/refs")
     @ActionMapping(action = Permission.VIEW)
@@ -122,6 +132,39 @@ public class GrPoController {
             return ResponseUtils.handlerSuccess(service.lines(RequestContext.of(cid, uid), request, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/{code}/inventory-progress")
+    @ActionMapping(action = Permission.VIEW)
+    @Operation(operationId = "getGrPoInventoryProgress", summary = "Đối soát lượng Kho theo dòng GR nguồn",
+            description = "Snapshot đầy đủ của một GR trong tenant hiện tại; số lượng nhóm theo dòng, đơn vị và trạng thái.",
+            responses = @ApiResponse(responseCode = "200", useReturnTypeSchema = true))
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<BaseResponse<List<GrPoLineResponse.ProgressLine>>> progress(@RequestHeader("cid") Long cid,
+                                                                                      @RequestHeader("uid") String uid,
+                                                                                      @PathVariable String code) {
+        try {
+            return ResponseUtils.handlerSuccess(references.progressSnapshot(RequestContext.of(cid, uid), code));
+        } catch (Exception failure) {
+            return ResponseUtils.handlerException(failure);
+        }
+    }
+
+    @GetMapping("/{code}/integration-attempts")
+    @ActionMapping(action = Permission.VIEW)
+    @Operation(operationId = "getGrPoIntegrationAttempts", summary = "Lịch sử nhận Kafka và callback GR",
+            description = "Tối đa 20 lần xử lý gần nhất trong tenant hiện tại; không trả stack trace.",
+            responses = @ApiResponse(responseCode = "200", useReturnTypeSchema = true))
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<BaseResponse<List<GrPoLineResponse.ProgressAttempt>>> attempts(@RequestHeader("cid") Long cid,
+                                                                                         @RequestHeader(
+                                                                                                 "uid") String uid,
+                                                                                         @PathVariable String code) {
+        try {
+            return ResponseUtils.handlerSuccess(references.progressAttempts(RequestContext.of(cid, uid), code));
+        } catch (Exception failure) {
+            return ResponseUtils.handlerException(failure);
         }
     }
 }

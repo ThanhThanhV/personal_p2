@@ -1,6 +1,14 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.dto.response.GrPoLineResponse.ProgressLine;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.HashMap;
+import java.util.HashSet;
+
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
@@ -29,11 +37,65 @@ import java.util.Optional;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvTransactionCustomRepo extends AbstractSqlProvider {
 
+    /**
+     * Native query theo tenant; đường đối soát không khóa các dòng giao dịch.
+     */
+    public List<ProgressLine> grPoProgress(RequestContext context, String code) {
+        String sql = """
+                SELECT t.ref_id, t.unit, h.status, SUM(t.quantity) AS quantity
+                FROM %s.inv_transaction t
+                JOIN %s.inv_header h ON h.company_id=t.company_id AND h.id=t.inv_header_id
+                WHERE t.company_id=:cid AND t.ref_header_code=:code AND h.trans_type=:type
+                  AND COALESCE(h.canceled, false)=false AND COALESCE(h.ref_type, '')<>:cancel
+                  AND h.status IN (:states) AND t.status=h.status
+                GROUP BY t.ref_id, t.unit, h.status
+                """.formatted(getDBSchema(), getDBSchema());
+        return new NamedParameterJdbcTemplate(getDataSource(context)).query(sql,
+                Map.of("cid", context.getCompanyId(), "code", code,
+                        "type", ApplicationConstants.TransactionType.GR_PO.getValue(),
+                        "cancel", ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue(),
+                        "states", List.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING,
+                                ApplicationConstants.STATUS_APPROVED)),
+                (row, index) -> new ProgressLine(row.getLong("ref_id"), row.getString("unit"),
+                        row.getInt("status"), row.getBigDecimal("quantity")));
+    }
+
+    public Set<String> grPoProgressSources(RequestContext context, List<Long> ids) {
+        if (ids.isEmpty()) {
+            return Set.of();
+        }
+        String sql = """
+                SELECT DISTINCT t.ref_header_code FROM %s.inv_transaction t
+                LEFT JOIN %s.inv_header h ON h.company_id=t.company_id AND h.id=t.inv_header_id
+                WHERE t.company_id=:cid AND t.inv_header_id IN (:ids) AND t.ref_header_code IS NOT NULL
+                  AND (h.id IS NULL OR h.trans_type=:type)
+                """.formatted(getDBSchema(), getDBSchema());
+        return new HashSet<>(new NamedParameterJdbcTemplate(getDataSource(context)).queryForList(sql,
+                Map.of("cid", context.getCompanyId(), "ids", ids,
+                        "type", ApplicationConstants.TransactionType.GR_PO.getValue()), String.class));
+    }
+
+    public Map<Long, Long> grPoProgressVersions(RequestContext context, List<Long> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        String sql = "SELECT id, version FROM " + getDBSchema()
+                + ".inv_header WHERE company_id=:cid AND id IN (:ids)";
+        Map<Long, Long> result = new HashMap<>();
+        new NamedParameterJdbcTemplate(getDataSource(context)).query(sql,
+                Map.of("cid", context.getCompanyId(), "ids", ids), row -> {
+                    Number version = (Number) row.getObject("version");
+                    result.put(row.getLong("id"), version == null ? null : version.longValue());
+                });
+        return result;
+    }
+
     private static final List<String> INSERT_COLUMNS = List.of(
             "company_id", "create_by", "create_date", "modified_date", "status", "update_by", "version",
             "id", "code", "inv_header_id", "lot_id", "use_manual_lot", "selected_lot_catalog_id",
             "item_id", "pricing_method", "site_id", "warehouse_id",
-            "credit", "debit", "coa_id", "sob_id", "location_id", "to_site_id", "to_warehouse_id", "to_location_id", "location_path", "location_type",
+            "credit", "debit", "coa_id", "sob_id", "location_id", "to_site_id", "to_warehouse_id", "to_location_id",
+            "location_path", "location_type",
             "ref_id", "ref_code", "ref_header_code", "ref_type", "prd_ord_id", "prd_ord_code",
             "quantity", "unit", "base_quantity", "base_unit", "item_packaging_id",
             "packaging_code", "packaging_barcode", "packaging_selection_source", "unit_cost", "standard_cost",
@@ -155,7 +217,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                     updatePrePared(statement, requestContext, record);
                 },
                 InvTransactionDTO::isNew, // Kiem tra dieu kien tao moi
-                record -> record.setId(Optional.ofNullable(record.getId()).orElseGet(snowflakeId::nextId))  // Chỉ sinh ID khi dòng chưa có ID
+                record -> record.setId(Optional.ofNullable(record.getId())
+                        .orElseGet(snowflakeId::nextId))  // Chỉ sinh ID khi dòng chưa có ID
         );
     }
 
@@ -204,7 +267,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
             }
             return affected;
         } catch (SQLException exception) {
-            BusinessException failure = new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_persistence_failed);
+            BusinessException failure =
+                    new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_persistence_failed);
             failure.initCause(exception);
             throw failure;
         } finally {
@@ -224,7 +288,9 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         boolean missingPricingMethod = false;
         boolean missingStandardCost = false;
         for (InvTransactionDTO dto : records) {
-            if (!dto.isNew()) continue;
+            if (!dto.isNew()) {
+                continue;
+            }
             if (ObjectUtils.isEmpty(dto.getPricingMethod())) {
                 missingPricingMethod = true;
                 continue;
@@ -414,7 +480,9 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
             String message = Optional.ofNullable(e.getNextException())
                     .map(SQLException::getMessage)
                     .orElse(e.getMessage());
-            String messageDetail = MessageContext.getMessage(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
+            String messageDetail =
+                    MessageContext.getMessage(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(),
+                            new Object[]{message});
             log.error("---> InvTransactionCustomRepo.updateLotByIds() ---> Error: {}", messageDetail);
             throw new BusinessException("1997", messageDetail, e.getMessage());
         } finally {

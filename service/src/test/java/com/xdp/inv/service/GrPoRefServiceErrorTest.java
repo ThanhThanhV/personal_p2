@@ -1,4 +1,5 @@
 package com.xdp.inv.service;
+import com.xdp.inv.repository.LogSyncDataRepo;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
@@ -32,7 +33,7 @@ class GrPoRefServiceErrorTest {
         SharedGrTransactionAPI transactions = mock(SharedGrTransactionAPI.class);
         SharedRefUsagePoAPI usages = mock(SharedRefUsagePoAPI.class);
         GrPoRefService service = new GrPoRefService(headers, transactions, usages,
-                mock(InvTransactionCustomRepo.class), mock(DataSource.class));
+                mock(InvTransactionCustomRepo.class), mock(DataSource.class), mock(LogSyncDataService.class), mock(LogSyncDataRepo.class));
         InvHeader receipt = InvHeader.builder().transType("GR-PO").build();
         InvTransactionDTO line = InvTransactionDTO.builder().refId(10L).refHeaderCode("GR-1")
                 .quantity(BigDecimal.ONE).build();

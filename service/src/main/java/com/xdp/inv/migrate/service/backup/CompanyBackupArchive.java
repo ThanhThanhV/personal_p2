@@ -262,10 +262,6 @@ final class CompanyBackupArchive {
                 throw new IllegalArgumentException("Danh sách hoặc kiểu cột của bảng " + table.name()
                         + " khác schema đích. Chưa xóa dữ liệu.");
             }
-            if (!description.path("indexes").isArray()) {
-                throw new IllegalArgumentException("Danh sách index của bảng " + table.name()
-                        + " không hợp lệ. Chưa xóa dữ liệu.");
-            }
             expected.put(table.name(), rows.longValue());
         }
         return expected;

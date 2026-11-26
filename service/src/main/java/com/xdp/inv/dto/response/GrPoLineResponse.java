@@ -4,6 +4,7 @@ import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 
 @Schema(description = "Dong GR kha dung, tat ca so luong theo source.unit. "
         + "availableQuantity da bao gom phan cua chinh phieu dang sua, UI khong cong ownQuantity lan nua.")
@@ -26,4 +27,9 @@ public record GrPoLineResponse(
                 + "Chi tra dong con luong > 0; luu/gui duyet van kiem tra lai.", example = "3")
         BigDecimal availableQuantity
 ) {
+    public record ProgressLine(Long sourceTransId, String unit, Integer status, BigDecimal quantity) {
+    }
+
+    public record ProgressAttempt(Long id, Instant time, String step, String state, String message) {
+    }
 }

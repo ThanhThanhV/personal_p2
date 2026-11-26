@@ -92,6 +92,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -1357,6 +1358,7 @@ public class InvHeaderService {
         // Bảng chi tiết
         List<Map<String, Object>> transactions = new ArrayList<>();
         BigDecimal totalAmount = BigDecimal.ZERO;
+        Set<String> warehouseNameSet = new LinkedHashSet<>();
 
         int count = 0;
         for (ItemTransactionResponseDTO d : details) {
@@ -1371,6 +1373,7 @@ public class InvHeaderService {
             row.put("totalAmount", d.getTotalAmount() != null ? formatAmount(d.getTotalAmount()) : "");
             row.put("siteName", d.getSiteName() != null ? d.getSiteName() : "");
             row.put("warehouseName", d.getWarehouseName() != null ? d.getWarehouseName() : "");
+            row.put("toWarehouseName", d.getToWarehouseName() != null ? d.getToWarehouseName() : "");
             row.put("locationPathName", d.getLocationPath() != null
                     ? d.getLocationPath() : d.getLocationName() != null
                     ? d.getLocationName() : "");
@@ -1380,8 +1383,15 @@ public class InvHeaderService {
             totalAmount = totalAmount.add(d.getTotalAmount() != null ? d.getTotalAmount() : BigDecimal.ZERO);
             accountDebitName = d.getDebit() != null ? d.getDebit() : "";
             accountCreditName = d.getCredit() != null ? d.getCredit() : "";
+
+            if (d.getWarehouseName() != null && !d.getWarehouseName().isBlank()) {
+                warehouseNameSet.add(d.getWarehouseName().trim());
+            }
+
             transactions.add(row);
         }
+
+        String warehouseNames = String.join(", ", warehouseNameSet);
 
         String totalAmountText = NumberToWordsUtil.toVietnameseWords(totalAmount);
 
@@ -1395,6 +1405,7 @@ public class InvHeaderService {
         props.put("documentNo", documentNo);
 
         props.put("description", description);
+        props.put("warehouseNames", warehouseNames);
 
         props.put("accountDebitName", accountDebitName);
         props.put("accountCreditName", accountCreditName);

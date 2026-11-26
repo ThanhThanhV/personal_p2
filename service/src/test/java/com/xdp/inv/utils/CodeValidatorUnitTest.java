@@ -2,6 +2,15 @@ package com.xdp.inv.utils;
 
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
+import com.xdp.inv.dto.request.CategoryRequest;
+import com.xdp.inv.service.CategoryService;
+import com.xdp.inv.integration.MdInventoryCatalog;
+
+import static org.mockito.Mockito.mock;
+
+import java.util.Set;
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -9,6 +18,18 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class CodeValidatorUnitTest {
+
+    @Test
+    void catalogCreatesAreStrictAndLegacyUpdatesMustKeepTheStoredCode() {
+        for (String code : new String[]{"A.B", "A-B", "001.A_B-1"}) {
+            assertThat(CodeValidator.isValidCatalogCode(code, null)).isFalse();
+            assertThatCode(() -> CodeValidator.validateCatalogCode(code, code)).doesNotThrowAnyException();
+            assertThatThrownBy(() -> CodeValidator.validateCatalogCode(code, "OTHER"))
+                    .isInstanceOf(BusinessException.class);
+        }
+        assertThat(CodeValidator.isValidCatalogCode("A_001", null)).isTrue();
+        assertThat(CodeValidator.isValidCatalogCode("A\nB", "A\nB")).isFalse();
+    }
 
     @Test
     void shouldTrimAndUppercaseValidUnit() {
@@ -129,5 +150,24 @@ class CodeValidatorUnitTest {
                 .doesNotThrowAnyException();
         assertThat(CodeValidator.checkPricingMethodNotChanged("STANDARD_COST", "STANDARD_COST"))
                 .isNull();
+    }
+
+    @Test
+    void legacyCatalogKeepsDottedCodesUnchanged() {
+        assertThat(CodeValidator.validateAndNormalize(" 11.BOTMIA.TM01 ")).isEqualTo("11.BOTMIA.TM01");
+        assertThat(CodeValidator.isValidCode("000.A_B.01")).isTrue();
+        assertThat(CodeValidator.checkValidate("000.A_B.01")).isNull();
+    }
+
+    @Test
+    void categoryImportRequiresAnExistingCodeForTheLegacyException() {
+        CategoryService service = new CategoryService(mock(MdInventoryCatalog.class));
+        for (String code : new String[]{"A.B", "A-B"}) {
+            CategoryRequest row = CategoryRequest.builder().id(8L).code(code).type("goods-group").name("Name").build();
+            Map<String, Object> newErrors = service.valid(null, true, row, Set.of());
+            assertThat(newErrors).containsKey("code");
+            assertThat(service.valid(null, true, row, Set.of(code))).isNull();
+            assertThat(service.valid(null, false, row, Set.of(code))).containsKey("code");
+        }
     }
 }

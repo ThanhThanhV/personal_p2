@@ -3,20 +3,88 @@ package com.xdp.inv.handler.transaction.transfer;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.InvAccounting;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class TransferV2InvariantValidatorTest {
+
+    @Test
+    void zeroValueQuantityOnlyTransferPassesSaveAndPersistedBoundaries() {
+        RefTransactionResponse response = zeroValueResponse();
+        List<LotTransactionDTO> rows = List.of(
+                lot(11L, "P1", "source", "10"), lot(12L, "P1", "target", "10"));
+        assertDoesNotThrow(() -> TransferV2InvariantValidator.validate(response, rows));
+
+        InvTransaction transaction = InvTransaction.builder()
+                .id(1L).itemId(100L).unit("EA").quantity(BigDecimal.TEN)
+                .siteId(10L).warehouseId(20L).toSiteId(11L).toWarehouseId(21L)
+                .pricingMethod("MOVING_AVERAGE").unitCost(BigDecimal.ZERO).totalAmount(BigDecimal.ZERO)
+                .debit("156-DST").credit("156-SRC").build();
+        List<InvAccounting> accounts = List.of(
+                InvAccounting.builder().invTransactionId(1L).type("DEBIT")
+                        .accounting("156-DST").amount(BigDecimal.ZERO).build(),
+                InvAccounting.builder().invTransactionId(1L).type("CREDIT")
+                        .accounting("156-SRC").amount(BigDecimal.ZERO).build());
+        List<LotTransaction> persistedRows = List.of(
+                persistedLot(11L, "P1", "source", 10L, 20L, 200L),
+                persistedLot(12L, "P1", "target", 11L, 21L, 0L));
+        assertDoesNotThrow(() -> TransferV2InvariantValidator.validatePersisted(
+                List.of(transaction), persistedRows, accounts, response.getSiteDTOByIdMap(), ignored -> null));
+        response.getSiteDTOByIdMap().get(11L).setConfig(Map.of("manage", List.of("quantity", "price")));
+        assertThrows(BusinessException.class, () -> TransferV2InvariantValidator.validatePersisted(
+                List.of(transaction), persistedRows, accounts, response.getSiteDTOByIdMap(), ignored -> null));
+    }
+
+    @Test
+    void zeroValueStillRequiresBalancedAccountingAndPositiveMovement() {
+        RefTransactionResponse response = zeroValueResponse();
+        List<LotTransactionDTO> rows = List.of(
+                lot(11L, "P1", "source", "10"), lot(12L, "P1", "target", "10"));
+        response.getInvAccountingDTOs().removeLast();
+        assertThrows(BusinessException.class, () -> TransferV2InvariantValidator.validate(response, rows));
+        response.getInvAccountingDTOs().add(account("CREDIT"));
+        response.getInvAccountingDTOs().getLast().setAmount(BigDecimal.ZERO);
+        rows.getFirst().setQuantity(BigDecimal.ZERO);
+        assertThrows(BusinessException.class, () -> TransferV2InvariantValidator.validate(response, rows));
+    }
+
+    @Test
+    void zeroValueIsRejectedForPriceManagedOrUnknownSitesAndNegativeAmounts() {
+        RefTransactionResponse response = zeroValueResponse();
+        List<LotTransactionDTO> rows = List.of(
+                lot(11L, "P1", "source", "10"), lot(12L, "P1", "target", "10"));
+        response.getSiteDTOByIdMap().get(11L).setConfig(Map.of("manage", List.of("quantity", "price")));
+        assertThrows(BusinessException.class, () -> TransferV2InvariantValidator.validate(response, rows));
+        response.getSiteDTOByIdMap().get(11L).setConfig(Map.of());
+        assertThrows(BusinessException.class, () -> TransferV2InvariantValidator.validate(response, rows));
+        RefTransactionResponse negative = zeroValueResponse();
+        negative.getInvTransactionDTOMap().get(1L).setTotalAmount(BigDecimal.ONE.negate());
+        assertThrows(BusinessException.class, () -> TransferV2InvariantValidator.validate(negative, rows));
+    }
+
+    private RefTransactionResponse zeroValueResponse() {
+        RefTransactionResponse response = response("10");
+        response.getInvTransactionDTOMap().get(1L).setPricingMethod("MOVING_AVERAGE");
+        response.getInvTransactionDTOMap().get(1L).setTotalAmount(BigDecimal.ZERO);
+        response.getInvAccountingDTOs().forEach(account -> account.setAmount(BigDecimal.ZERO));
+        response.setSiteDTOMap(Map.of(
+                "SRC", SiteDTO.builder().id(10L).config(Map.of("manage", List.of("quantity"))).build(),
+                "DST", SiteDTO.builder().id(11L).config(Map.of("manage", List.of("quantity"))).build()));
+        return response;
+    }
 
     @Test
     void acceptsMultipleBalancedLotPairsAndOneDebitCreditPair() {

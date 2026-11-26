@@ -227,13 +227,13 @@ class ItemServiceTransactionTest {
     @Test
     void apiCreateAlwaysAddsLockedBaseExchange() {
         ItemRequest request = ItemRequest.builder()
-                .code("ITEM-01")
+                .code("ITEM_01")
                 .name("Item")
                 .unit(" ea ")
                 .itemType("item")
                 .pricingMethod("FIFO")
                 .build();
-        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01")).thenReturn(Optional.empty());
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM_01")).thenReturn(Optional.empty());
         when(itemRepo.save(any(Item.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         service.create(RequestContext.of(10L, "api-user"), request);
@@ -254,7 +254,7 @@ class ItemServiceTransactionTest {
     @CsvSource({ "service,", "asset,", "service,'   '", "asset,'   '" })
     void categoryServiceOrAssetAllowsApiCreateWithoutPricingAndKeepsTypeInResponse(String type, String pricing) {
         RequestContext context = RequestContext.of(10L, "api-user");
-        ItemRequest request = ItemRequest.builder().code("ITEM-01").name("Item").unit("EA")
+        ItemRequest request = ItemRequest.builder().code("ITEM_01").name("Item").unit("EA")
                 .goodsTypeId(1L).goodsGroupId(2L).itemType("item").pricingMethod(pricing).build();
         when(categoryService.loadMdCategoriesByIds(context, Set.of(1L, 2L))).thenReturn(List.of(
                 CategoryDetailsDTO.builder().id(1L).info(CategoryInfoDTO.builder().itemType(type).build()).build(),
@@ -284,7 +284,7 @@ class ItemServiceTransactionTest {
     @ParameterizedTest
     @ValueSource(strings = { "service", "asset" })
     void importResolvesCategoryTypeBeforeCheckingOptionalPricing(String type) {
-        ItemRequest request = ItemRequest.builder().id(100L).code("ITEM-01").name("Item").unit("EA")
+        ItemRequest request = ItemRequest.builder().id(100L).code("ITEM_01").name("Item").unit("EA")
                 .goodsTypeId(1L).goodsGroupId(2L).itemType("item").build();
         Map<Long, Object> errors = service.validateItems(RequestContext.of(10L, "import"), false, false,
                 List.of(request), Map.of(), Map.of(
@@ -879,7 +879,7 @@ class ItemServiceTransactionTest {
             boolean publishFails) {
         ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
         List<ItemRequest> requests = IntStream.range(0, 100)
-                .mapToObj(index -> expiryImportRequest(index + 1L, " item-" + index + " ")).toList();
+                .mapToObj(index -> expiryImportRequest(index + 1L, " item_" + index + " ")).toList();
         when(itemRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
         when(exchangeRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
         EventPublish events = mock(EventPublish.class);
@@ -908,7 +908,7 @@ class ItemServiceTransactionTest {
             }));
             verify(histories, never()).save(any());
             verify(itemRepo, never()).save(any());
-            assertThat(requests.getFirst().getCode()).isEqualTo("ITEM-0");
+            assertThat(requests.getFirst().getCode()).isEqualTo("ITEM_0");
             verifyNoInteractions(events);
             commitRegisteredSynchronizations();
             verify(events, times(100)).publish(eq("md-service"), eq(10L), any());
@@ -959,7 +959,7 @@ class ItemServiceTransactionTest {
         TrackingTransactionManager manager = new TrackingTransactionManager();
 
         assertThatThrownBy(() -> transactionalService(manager).importItems(RequestContext.of(10L, "import"),
-                false, false, List.of(expiryImportRequest(1L, "ITEM-01"))))
+                false, false, List.of(expiryImportRequest(1L, "ITEM_01"))))
                 .isInstanceOf(IllegalStateException.class).hasMessage("history write failed");
 
         assertThat(manager.commits).isZero();
@@ -1257,7 +1257,7 @@ class ItemServiceTransactionTest {
                     assertThat(params).containsEntry("PREFIX", "HH").containsEntry("prefix", "HH")
                             .containsEntry("type", "TYPE").containsEntry("group", "GROUP")
                             .containsEntry("origin", "STD");
-                    return " hh-01 ";
+                    return " hh_01 ";
                 });
         when(itemRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
         when(exchangeRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
@@ -1265,13 +1265,13 @@ class ItemServiceTransactionTest {
 
         assertThat(service.importItems(RequestContext.of(10L, "import"), false, true, List.of(request))).isEmpty();
 
-        assertThat(request.getCode()).isEqualTo("HH-01");
+        assertThat(request.getCode()).isEqualTo("HH_01");
         verify(categoryService, never()).findById(any(), any());
         verify(categoryService, times(1)).loadMdCategoriesByIds(any(), anySet());
         InOrder order = inOrder(redisLockService, itemRepo);
         order.verify(redisLockService).acquireItemLocksUntilTransactionCompletion(
-                List.of(RedisLockService.LockKeyBuilder.itemCode(10L, "HH-01")));
-        order.verify(itemRepo).findByCompanyIdAndCodeIn(10L, Set.of("HH-01"));
+                List.of(RedisLockService.LockKeyBuilder.itemCode(10L, "HH_01")));
+        order.verify(itemRepo).findByCompanyIdAndCodeIn(10L, Set.of("HH_01"));
         order.verify(itemRepo).saveAll(anyCollection());
     }
 
@@ -1292,7 +1292,7 @@ class ItemServiceTransactionTest {
                 .id(2L).code("DEVICE").name("Device").info(CategoryInfoDTO.builder().itemType("item").build()).build();
         ItemRequest request = ItemRequest.builder()
                 .id(1L)
-                .code("PHONE-01")
+                .code("PHONE_01")
                 .name("Phone")
                 .goodsTypeId(1L)
                 .goodsGroupId(2L)
@@ -1310,9 +1310,9 @@ class ItemServiceTransactionTest {
                 .thenReturn(Map.of());
         when(unitSharedService.getUnitByCompany(10L))
                 .thenReturn(Map.of("EA", mock(UnitInfo.class)));
-        when(itemRepo.findLockIdentityByCompanyIdAndCodeIn(10L, Set.of("PHONE-01")))
+        when(itemRepo.findLockIdentityByCompanyIdAndCodeIn(10L, Set.of("PHONE_01")))
                 .thenReturn(List.of());
-        when(itemRepo.findByCompanyIdAndCodeIn(10L, Set.of("PHONE-01")))
+        when(itemRepo.findByCompanyIdAndCodeIn(10L, Set.of("PHONE_01")))
                 .thenReturn(List.of());
         when(exchangeRepo.findByCompanyIdAndItemIdIn(10L, Set.of()))
                 .thenReturn(Stream.empty());
@@ -1957,16 +1957,16 @@ class ItemServiceTransactionTest {
     @ValueSource(strings = { "create", "update", "status", "cost" })
     void legacyMasterWritePublishesToMdAfterCommitWithoutInventoryCache(String operation) {
         RequestContext context = RequestContext.of(10L, "api-user");
-        Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01")
+        Item existing = Item.builder().id(100L).companyId(10L).code("ITEM_01")
                 .name("Item").unit("EA").pricingMethod("FIFO").status(1).build();
-        ItemRequest request = ItemRequest.builder().code("ITEM-01").name("Item")
+        ItemRequest request = ItemRequest.builder().code("ITEM_01").name("Item")
                 .unit("EA").pricingMethod("FIFO").itemType("item").build();
         when(itemRepo.findLockIdentityByCompanyIdAndId(10L, 100L))
-                .thenReturn(Optional.of(lockIdentity(100L, "ITEM-01")));
+                .thenReturn(Optional.of(lockIdentity(100L, "ITEM_01")));
         when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
-        when(itemRepo.findLockIdentityByCompanyIdAndCodeIn(10L, Set.of("ITEM-01")))
-                .thenReturn(List.of(lockIdentity(100L, "ITEM-01")));
-        when(itemRepo.findByCompanyIdAndCodeIn(10L, Set.of("ITEM-01"))).thenReturn(List.of(existing));
+        when(itemRepo.findLockIdentityByCompanyIdAndCodeIn(10L, Set.of("ITEM_01")))
+                .thenReturn(List.of(lockIdentity(100L, "ITEM_01")));
+        when(itemRepo.findByCompanyIdAndCodeIn(10L, Set.of("ITEM_01"))).thenReturn(List.of(existing));
         when(itemRepo.save(any(Item.class))).thenAnswer(call -> {
             Item saved = call.getArgument(0);
             saved.setId(100L);
@@ -1988,7 +1988,7 @@ class ItemServiceTransactionTest {
                     existing.setPricingMethod("STANDARD_COST");
                     existing.setStandardCost(new BigDecimal("80"));
                     service.updateItemCost(context, List.of(ItemCostRequest.builder()
-                            .itemCode("ITEM-01").standardCost(new BigDecimal("95")).build()));
+                            .itemCode("ITEM_01").standardCost(new BigDecimal("95")).build()));
                 }
                 default -> throw new IllegalArgumentException(operation);
             }
