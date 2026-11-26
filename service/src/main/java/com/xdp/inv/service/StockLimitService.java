@@ -10,6 +10,7 @@ import com.xdp.scm_inv.sdk.client.MdCatalogClient;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.custom.StockLimitCustomRepo;
+import com.xdp.inv.repository.custom.StockLimitCustomRepo.Balance;
 import com.xdp.inv.repository.custom.StockLimitHistoryCustomRepo;
 import com.xdp.inv.dto.response.StockLimitResult.Observation;
 import com.xdp.lib.dto.RequestContext;
@@ -114,6 +115,10 @@ public class StockLimitService {
 
     /** Nạp phần còn thiếu một lần trước vòng nghiệp vụ; tuyệt đối không gọi lại Item/MD. */
     public Check prepare(RequestContext context, RefTransactionResponse refs) {
+        return prepare(context, refs, null);
+    }
+
+    private Check prepare(RequestContext context, RefTransactionResponse refs, Long headerId) {
         Check check = new Check(configService.stockLimitMode(context), context, exchanges);
         if (refs == null || refs.getItemDTOMap() == null) return check;
         Set<String> codes = new HashSet<>();
@@ -125,7 +130,7 @@ public class StockLimitService {
         }
         if (codes.isEmpty()) return check;
         // Map tồn của nghiệp vụ chỉ có các kho trên phiếu; hạn mức Item dùng tổng toàn công ty.
-        for (BaseTransactionDTO stock : repo.stock(context, codes, Set.of(), Set.of())) {
+        for (BaseTransactionDTO stock : stock(context, codes, headerId)) {
             check.addStock(stock, refs.getItemDTOMap());
         }
         return check;
@@ -143,7 +148,8 @@ public class StockLimitService {
                 .map(BaseTransactionDTO::getItemCode).filter(Objects::nonNull)
                 .filter(code -> !refs.getItemDTOMap().containsKey(code)).collect(Collectors.toSet());
         if (!missing.isEmpty()) refs.getItemDTOMap().putAll(catalog.items(context, missing));
-        Check check = prepare(context, refs);
+        Check check = prepare(context, refs, TransactionType.GI.getValue().equals(header.getTransaction())
+                ? header.getId() : null);
         Limit limit = TransactionType.GR.getValue().equals(header.getTransaction()) ? Limit.MAX : Limit.MIN;
         // Ghép các dòng giữ nguyên vào ảnh cuối, kể cả khi Item/ngưỡng vừa đổi ở MD.
         for (BaseTransactionDTO line : stored) {
@@ -173,6 +179,7 @@ public class StockLimitService {
     public static final class Check {
         private final StockLimitResult result;
         private final Map<Bucket, BigDecimal> onHand = new LinkedHashMap<>();
+        private final Map<Bucket, BigDecimal> available = new LinkedHashMap<>();
         private final Map<Bucket, BigDecimal> demand = new LinkedHashMap<>();
         private final Map<Bucket, Integer> observationIndex = new LinkedHashMap<>();
         private final Map<Bucket, Integer> warningIndex = new LinkedHashMap<>();
@@ -194,6 +201,7 @@ public class StockLimitService {
             if (item != null && ((item.getMinOnHand() != null && item.getMinOnHand() >= 0)
                     || (item.getMaxOnHand() != null && item.getMaxOnHand() >= 0))) {
                 onHand.merge(bucket(stock), baseQuantity(context, exchanges, item, stock), BigDecimal::add);
+                available.merge(bucket(stock), minimumQuantity(context, exchanges, item, stock), BigDecimal::add);
             }
         }
 
@@ -214,14 +222,16 @@ public class StockLimitService {
             Bucket key = bucket(line);
             BigDecimal total = demand.merge(key, quantity, BigDecimal::add);
             BigDecimal stock = onHand.getOrDefault(key, BigDecimal.ZERO);
-            BigDecimal after = stock.subtract(total);
+            BigDecimal after = available.getOrDefault(key, BigDecimal.ZERO).subtract(total);
             BigDecimal threshold = BigDecimal.valueOf(item.getMinOnHand());
             observe(key, item, stock, total, after, Limit.MIN, after.compareTo(threshold) < 0);
             if (after.compareTo(threshold) >= 0) return;
             Violation violation = new Violation(line.getCheckId(), line.getId(), result.getMode().name(),
                     line.getItemCode(), line.getSiteCode(), line.getWarehouseCode(), item.getUnit(), stock, total, after, threshold, Limit.MIN,
                     MessageContext.getMessage("stock_limit.minimum", new Object[] {line.getItemCode(),
-                            line.getWarehouseCode(), stock.toPlainString(), after.toPlainString(), threshold.toPlainString()}));
+                            line.getWarehouseCode(), stock.toPlainString(), after.toPlainString(), threshold.toPlainString(),
+                            available.getOrDefault(key, BigDecimal.ZERO).toPlainString()}),
+                    available.getOrDefault(key, BigDecimal.ZERO));
             Integer index = warningIndex.get(key);
             if (index == null) {
                 warningIndex.put(key, result.getViolations().size());
@@ -292,11 +302,17 @@ public class StockLimitService {
             }
         }
         added.addAll(lines.values());
-        return check(context, added, limit);
+        return check(context, added, limit, TransactionType.GI.getValue().equals(header.getTransaction())
+                ? header.getId() : null);
     }
 
     @Transactional(readOnly = true)
     public StockLimitResult check(RequestContext context, Collection<? extends BaseTransactionDTO> lines, Limit limit) {
+        return check(context, lines, limit, null);
+    }
+
+    private StockLimitResult check(RequestContext context, Collection<? extends BaseTransactionDTO> lines,
+                                    Limit limit, Long headerId) {
         StockLimitResult.Mode mode = configService.stockLimitMode(context);
         if (lines == null || lines.size() > 10000) {
             throw invalid();
@@ -343,10 +359,13 @@ public class StockLimitService {
         }
 
         Map<Bucket, BigDecimal> stock = new LinkedHashMap<>();
-        for (BaseTransactionDTO stockLine : repo.stock(context, codes, Set.of(), Set.of())) {
+        Map<Bucket, BigDecimal> available = new LinkedHashMap<>();
+        for (BaseTransactionDTO stockLine : stock(context, codes, headerId)) {
             Bucket key = bucket(stockLine);
             if (demand.containsKey(key)) {
-                stock.merge(key, baseQuantity(context, exchanges, items.get(stockLine.getItemCode()), stockLine), BigDecimal::add);
+                ItemDTO item = items.get(stockLine.getItemCode());
+                stock.merge(key, baseQuantity(context, exchanges, item, stockLine), BigDecimal::add);
+                available.merge(key, minimumQuantity(context, exchanges, item, stockLine), BigDecimal::add);
             }
         }
 
@@ -361,7 +380,8 @@ public class StockLimitService {
                 continue;
             }
             BigDecimal onHand = stock.getOrDefault(bucket, BigDecimal.ZERO);
-            BigDecimal after = limit == Limit.MIN ? onHand.subtract(quantity) : onHand.add(quantity);
+            BigDecimal after = limit == Limit.MIN
+                    ? available.getOrDefault(bucket, BigDecimal.ZERO).subtract(quantity) : onHand.add(quantity);
             BigDecimal bound = BigDecimal.valueOf(threshold);
             boolean isViolation = limit == Limit.MIN ? after.compareTo(bound) < 0 : after.compareTo(bound) > 0;
             result.getObservations().add(new Observation(item.getCode(), item.getUnit(), item.getMinOnHand(),
@@ -372,10 +392,27 @@ public class StockLimitService {
                 violations.add(new Violation(line.getCheckId(), line.getId(), mode.name(), bucket.itemCode(), line.getSiteCode(),
                         line.getWarehouseCode(), item.getUnit(), onHand, quantity, after, bound, limit,
                         MessageContext.getMessage(key, new Object[] { bucket.itemCode(), line.getWarehouseCode(),
-                                onHand.toPlainString(), after.toPlainString(), bound.toPlainString() })));
+                                onHand.toPlainString(), after.toPlainString(), bound.toPlainString(),
+                                available.getOrDefault(bucket, BigDecimal.ZERO).toPlainString() }),
+                        limit == Limit.MIN ? available.getOrDefault(bucket, BigDecimal.ZERO) : null));
             }
         }
         return result;
+    }
+
+    private List<BaseTransactionDTO> stock(RequestContext context, Set<String> codes, Long headerId) {
+        return headerId == null ? repo.stock(context, codes, Set.of(), Set.of())
+                : repo.stock(context, codes, Set.of(), Set.of(), headerId);
+    }
+
+    /** Lấy on_hand - allocated + phần giữ của chính GI từ cùng snapshot SQL, không dùng lịch sử. */
+    private static BigDecimal minimumQuantity(RequestContext context, MdItemExchangeService exchanges,
+                                              ItemDTO item, BaseTransactionDTO stock) {
+        if (!(stock instanceof Balance balance)) return baseQuantity(context, exchanges, item, stock);
+        BigDecimal quantity = stock.getQuantity().subtract(balance.getAllocated()).add(balance.getOwnQuantity());
+        BaseTransactionDTO available = BaseTransactionDTO.builder().itemCode(stock.getItemCode())
+                .unit(stock.getUnit()).quantity(quantity).build();
+        return baseQuantity(context, exchanges, item, available);
     }
 
     private static boolean internalTransfer(BaseTransactionDTO line) {

@@ -95,7 +95,7 @@ class InvReceiptReferenceServiceTest {
                 Collection.class).getAnnotation(Query.class).value();
 
         assertThat(query).contains("t.companyId = :companyId", "t.invHeaderId IN :headerIds",
-                        "u.targetType = 'INVOICE_AR'", "t.itemId AS itemId", "t.unitCost AS unitCost")
+                        "u.targetType IN ('INVOICE_AR', 'INVOICE_AR_EXPORT')", "t.itemId AS itemId", "t.unitCost AS unitCost")
                 .doesNotContain("JOIN Item", "item.code", "item.name");
     }
 
