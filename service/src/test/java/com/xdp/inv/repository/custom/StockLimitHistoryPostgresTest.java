@@ -57,6 +57,11 @@ class StockLimitHistoryPostgresTest {
                 migration = new String(input.readAllBytes(), StandardCharsets.UTF_8).replace("scm_inv_service", schema);
             }
             jdbc.execute(migration);
+            try (InputStream input = getClass().getResourceAsStream(
+                    "/db/migration/V20261126_02__stock_limit_configuration_history.sql")) {
+                assertThat(input).isNotNull();
+                jdbc.execute(new String(input.readAllBytes(), StandardCharsets.UTF_8).replace("scm_inv_service", schema));
+            }
             List<String> databaseIndexes = jdbc.queryForList(
                     "SELECT indexname FROM pg_indexes WHERE schemaname=? AND tablename='stock_limit_history'",
                     String.class, schema);
@@ -80,7 +85,7 @@ class StockLimitHistoryPostgresTest {
                     .containsExactly(new BigDecimal("100"), new BigDecimal("150"));
             assertThat(jdbc.queryForObject("SELECT count(DISTINCT operation_id) FROM " + schema + ".stock_limit_history", Integer.class)).isEqualTo(2);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM " + schema + ".stock_limit_history WHERE company_id=137 AND 10=ANY(document_ids)", Integer.class)).isEqualTo(2);
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM " + schema + ".stock_limit_history WHERE violated AND mode='WARN' AND scope='COMPANY' AND rule_version=2", Integer.class)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM " + schema + ".stock_limit_history WHERE violated AND mode='WARN' AND scope='COMPANY' AND rule_version=3", Integer.class)).isEqualTo(1);
             // Validate mapping entity bằng schema do Flyway tạo, không sinh DDL từ entity.
             StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
                     .applySetting("hibernate.connection.datasource", source)
@@ -91,7 +96,11 @@ class StockLimitHistoryPostgresTest {
                 List<StockLimitHistory> rows = session.createQuery(
                                 "from StockLimitHistory where companyId = :company", StockLimitHistory.class)
                         .setParameter("company", 137L).getResultList();
-                assertThat(rows).hasSize(2);
+                assertThat(rows).hasSize(2).allSatisfy(row -> {
+                    assertThat(row.getOnHand()).isNull();
+                    assertThat(row.getQuantity()).isNull();
+                    assertThat(row.getAfterQuantity()).isNull();
+                });
                 assertThat(rows.getFirst().getDocumentIds()).containsExactly(10L);
                 assertThat(rows.getFirst().getCheckedAt()).isNotNull();
                 assertThat(rows.getFirst().getItemCode()).isEqualTo("ITEM");

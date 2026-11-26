@@ -14,6 +14,7 @@ import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.custom.StockLimitCustomRepo;
+import com.xdp.inv.repository.custom.StockLimitCustomRepo.Balance;
 import com.xdp.inv.repository.custom.StockLimitHistoryCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -72,6 +73,8 @@ class StockLimitServiceTest {
         when(config.stockLimitMode(context)).thenReturn(Mode.BLOCK);
         when(repo.stock(eq(context), any(), any(), any())).thenReturn(List.of(line(1L, "100")));
         when(repo.documentLines(eq(context), any(), anyBoolean())).thenReturn(List.of());
+        when(repo.stock(eq(context), any(), any(), any(), any())).thenAnswer(call ->
+                repo.stock(context, call.getArgument(1), call.getArgument(2), call.getArgument(3)));
     }
 
     @AfterEach
@@ -82,6 +85,66 @@ class StockLimitServiceTest {
     void minimumBoundary(String quantity, boolean blocked) {
         StockLimitResult result = service.check(context, List.of(line(2L, quantity)), Limit.MIN);
         assertThat(result.isBlocked()).isEqualTo(blocked);
+    }
+
+    @Test
+    void latestReservationsMakeTheThreeUnitExampleWarnAndMaximumStillUsesPhysicalStock() {
+        when(config.stockLimitMode(context)).thenReturn(Mode.WARN);
+        when(repo.stock(eq(context), any(), any(), any()))
+                .thenReturn(List.of(new Balance("A", "EA", new BigDecimal("15"), BigDecimal.TEN, BigDecimal.ZERO)));
+        StockLimitResult result = service.check(context, List.of(line(2L, "3")), Limit.MIN);
+        assertThat(result.getViolations()).singleElement().satisfies(v -> {
+            assertThat(v.onHand()).isEqualByComparingTo("15");
+            assertThat(v.available()).isEqualByComparingTo("5");
+            assertThat(v.afterQuantity()).isEqualByComparingTo("2");
+        });
+        item.setMaxOnHand(16);
+        assertThat(service.check(context, List.of(line(2L, "3")), Limit.MAX).getViolations())
+                .singleElement().satisfies(v -> assertThat(v.afterQuantity()).isEqualByComparingTo("18"));
+    }
+
+    @Test
+    void saveAndSubmitExcludeOnlyTheSameDocumentsReservation() {
+        when(repo.stock(context, Set.of("A"), Set.of(), Set.of(), 5L))
+                .thenReturn(List.of(new Balance("A", "EA", new BigDecimal("25"), BigDecimal.TEN, BigDecimal.TEN)));
+        when(repo.documentLines(context, 5L, false)).thenReturn(List.of(line(2L, "10")));
+        InvHeader header = header();
+        service.validateDocument(context, header);
+        assertThat(header.getStockLimit().getViolations()).isEmpty();
+        RefTransactionResponse refs = new RefTransactionResponse();
+        refs.getItemDTOMap().put("A", item);
+        service.prepareSave(context, header, refs, Set.of(2L), Set.of());
+        assertThatCode(() -> refs.getStockLimitCheck().minimum(line(2L, "10"), item, BigDecimal.TEN))
+                .doesNotThrowAnyException();
+        assertThat(refs.getStockLimitCheck().result().getObservations()).singleElement()
+                .satisfies(row -> assertThat(row.afterQuantity()).isEqualByComparingTo("15"));
+    }
+
+    @Test
+    void repeatedChecksReadNewReservationsRatherThanEarlierResult() {
+        when(repo.stock(eq(context), any(), any(), any()))
+                .thenReturn(List.of(new Balance("A", "EA", new BigDecimal("15"), BigDecimal.ZERO, BigDecimal.ZERO)),
+                        List.of(new Balance("A", "EA", new BigDecimal("15"), BigDecimal.TEN, BigDecimal.ZERO)));
+        assertThat(service.check(context, List.of(line(2L, "3")), Limit.MIN).isBlocked()).isFalse();
+        assertThat(service.check(context, List.of(line(2L, "3")), Limit.MIN).isBlocked()).isTrue();
+    }
+
+    @Test
+    void importAndSaveUseTheSameAvailableRuleAndConvertHeldStock() {
+        item.setExchanges(List.of(ItemExchangeDTO.builder().status(1).fromUnit("BOX").toUnit("EA")
+                .rate(BigDecimal.TEN).build()));
+        when(repo.stock(eq(context), any(), any(), any())).thenReturn(List.of(
+                new Balance("A", "BOX", new BigDecimal("2"), BigDecimal.ONE, BigDecimal.ZERO)));
+        RefTransactionResponse refs = new RefTransactionResponse();
+        refs.getItemDTOMap().put("A", item);
+        StockLimitService.Check check = service.prepare(context, refs);
+        assertThatThrownBy(() -> check.minimum(line(2L, "3"), item, new BigDecimal("3")))
+                .isInstanceOf(BusinessException.class);
+        assertThat(check.result().getViolations()).singleElement().satisfies(v -> {
+            assertThat(v.onHand()).isEqualByComparingTo("20");
+            assertThat(v.available()).isEqualByComparingTo("10");
+            assertThat(v.afterQuantity()).isEqualByComparingTo("7");
+        });
     }
 
     @Test
@@ -130,6 +193,20 @@ class StockLimitServiceTest {
         when(repo.stock(eq(context), any(), any(), any())).thenReturn(List.of(line(1L, onHand)));
         StockLimitResult result = service.check(context, List.of(line(2L, "50")), Limit.MAX);
         assertThat(result.isBlocked()).isEqualTo(blocked);
+    }
+
+    @Test
+    void maximumReadsLatestStockAgainAfterOtherReceiptsOrIssues() {
+        when(config.stockLimitMode(context)).thenReturn(Mode.WARN);
+        when(repo.stock(eq(context), any(), any(), any())).thenReturn(
+                List.of(line(1L, "50")), List.of(line(1L, "80")), List.of(line(1L, "20")));
+        List<BaseTransactionDTO> receipt = List.of(line(2L, "30"));
+        assertThat(service.check(context, receipt, Limit.MAX).getViolations()).isEmpty();
+        assertThat(service.check(context, receipt, Limit.MAX).getViolations()).singleElement().satisfies(v -> {
+            assertThat(v.onHand()).isEqualByComparingTo("80");
+            assertThat(v.afterQuantity()).isEqualByComparingTo("110");
+        });
+        assertThat(service.check(context, receipt, Limit.MAX).getViolations()).isEmpty();
     }
 
     @Test

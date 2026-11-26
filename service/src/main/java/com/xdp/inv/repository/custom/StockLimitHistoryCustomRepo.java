@@ -35,8 +35,9 @@ public class StockLimitHistoryCustomRepo {
                   (id,company_id,operation_id,document_ids,document_code,action,checked_at,checked_by,
                    mode,item_code,unit,min_on_hand,max_on_hand,on_hand,quantity,after_quantity,limit_type,violated,
                    scope,rule_version)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'COMPANY',2)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'COMPANY',3)
                 """.formatted(schema);
+        // Chỉ lưu cấu hình/kết quả kiểm; số tồn và lượng giữ luôn đọc mới ở lần thao tác tiếp theo.
         jdbc.getJdbcTemplate().batchUpdate(sql, result.getObservations(), 500, (ps, row) -> {
             ps.setLong(1, SnowflakeId.getInstance().nextId());
             ps.setLong(2, context.getCompanyId());
@@ -51,9 +52,9 @@ public class StockLimitHistoryCustomRepo {
             ps.setString(11, row.unit());
             ps.setObject(12, row.minOnHand(), Types.NUMERIC);
             ps.setObject(13, row.maxOnHand(), Types.NUMERIC);
-            ps.setBigDecimal(14, row.onHand());
-            ps.setBigDecimal(15, row.quantity());
-            ps.setBigDecimal(16, row.afterQuantity());
+            ps.setNull(14, Types.NUMERIC);
+            ps.setNull(15, Types.NUMERIC);
+            ps.setNull(16, Types.NUMERIC);
             ps.setString(17, row.limit().name());
             ps.setBoolean(18, row.violated());
         });

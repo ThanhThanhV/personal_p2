@@ -1,6 +1,7 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.lib.dto.RequestContext;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
@@ -27,24 +28,63 @@ public class StockLimitCustomRepo {
 
     public List<BaseTransactionDTO> stock(RequestContext context, Set<String> itemCodes,
                                            Set<String> siteCodes, Set<String> warehouseCodes) {
+        return stock(context, itemCodes, siteCodes, warehouseCodes, null);
+    }
+
+    /** Một query tổng tồn/giữ hiện tại; chỉ bù phần GI đang kiểm đã giữ, không cộng allocation cha. */
+    public List<BaseTransactionDTO> stock(RequestContext context, Set<String> itemCodes,
+                                          Set<String> siteCodes, Set<String> warehouseCodes, Long headerId) {
         if (itemCodes == null || itemCodes.isEmpty()) return List.of();
         Map<String, Object> params = new HashMap<>();
         params.put("cid", context.getCompanyId());
         params.put("codes", itemCodes);
-        // Hạn mức khai báo ở Item: tổng tất cả kho trong company, không lọc kho/vị trí trên phiếu.
+        String ownJoin = "";
+        String ownQuantity = "0";
+        if (headerId != null) {
+            params.put("headerId", headerId);
+            ownJoin = """
+                    LEFT JOIN (
+                        SELECT item_warehouse_id, SUM(remaining_quantity) quantity
+                        FROM %s.item_warehouse_allocation
+                        WHERE company_id=:cid AND type='GI' AND header_id=:headerId
+                          AND status=1 AND state IN ('HOLD','CONFIRMED') AND remaining_quantity>0
+                        GROUP BY item_warehouse_id
+                    ) own ON own.item_warehouse_id=iw.id
+                    """.formatted(dbSchema);
+            ownQuantity = "COALESCE(SUM(own.quantity),0)";
+        }
         String sql = """
-                SELECT i.code item_code, iw.unit,
-                       SUM(iw.on_hand) quantity
+                SELECT i.code item_code, iw.unit, COALESCE(SUM(iw.on_hand),0) quantity,
+                       COALESCE(SUM(iw.allocated),0) allocated, %s own_quantity
                 FROM %s.item_warehouse iw
                 JOIN %s.item i ON i.id=iw.item_id AND i.company_id=iw.company_id
+                %s
                 WHERE iw.company_id=:cid AND iw.status=1 AND i.code IN (:codes)
                 GROUP BY i.code,iw.unit
-                """.formatted(dbSchema, dbSchema);
-        return jdbc.query(sql, params, (rs, index) ->
-                BaseTransactionDTO.builder().itemCode(rs.getString("item_code"))
-                        .unit(rs.getString("unit"))
-                        .quantity(rs.getBigDecimal("quantity") != null ? rs.getBigDecimal("quantity") : BigDecimal.ZERO)
-                        .build());
+                """.formatted(ownQuantity, dbSchema, dbSchema, ownJoin);
+        return jdbc.query(sql, params, (rs, index) -> new Balance(rs.getString("item_code"),
+                rs.getString("unit"), rs.getBigDecimal("quantity"), rs.getBigDecimal("allocated"),
+                rs.getBigDecimal("own_quantity")));
+    }
+
+    /** Dữ liệu chỉ trong request; /context cho PO vẫn truyền quantity=on_hand cho kiểm Max. */
+    public static final class Balance extends BaseTransactionDTO {
+        private final BigDecimal allocated;
+        private final BigDecimal ownQuantity;
+
+        public Balance(String itemCode, String unit, BigDecimal onHand, BigDecimal allocated, BigDecimal ownQuantity) {
+            setItemCode(itemCode);
+            setUnit(unit);
+            setQuantity(onHand);
+            this.allocated = allocated;
+            this.ownQuantity = ownQuantity;
+        }
+
+        @JsonIgnore
+        public BigDecimal getAllocated() { return allocated; }
+
+        @JsonIgnore
+        public BigDecimal getOwnQuantity() { return ownQuantity; }
     }
 
     public List<BaseTransactionDTO> documentLines(RequestContext context, Long headerId, boolean transfer) {

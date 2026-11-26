@@ -36,7 +36,7 @@ public class StockLimitResult {
     @Schema(hidden = true)
     private final List<Observation> observations = new ArrayList<>();
 
-    /** Số liệu báo cáo gồm cả lần đạt ngưỡng; không dùng snapshot cũ để quyết định lần kiểm mới. */
+    /** Kết quả tạm trong request; lịch sử chỉ ghi cấu hình/kết quả, không ghi số liệu tồn biến động. */
     public record Observation(String itemCode, String unit, Integer minOnHand, Integer maxOnHand,
                               BigDecimal onHand, BigDecimal quantity, BigDecimal afterQuantity,
                               Limit limit, boolean violated) { }
@@ -69,11 +69,19 @@ public class StockLimitResult {
             @Schema(description = "Đơn vị tính cơ bản", example = "CAI") String unit,
             @Schema(description = "Tổng tồn thực tế của hàng hóa trên tất cả kho trong company trước giao dịch", example = "50") BigDecimal onHand,
             @Schema(description = "Tổng lượng xuất hoặc nhập của cùng hàng hóa trên phiếu, theo đơn vị gốc", example = "45") BigDecimal quantity,
-            @Schema(description = "Số lượng tồn kho dự kiến sau giao dịch", example = "5") BigDecimal afterQuantity,
+            @Schema(description = "Tồn dự kiến: Min = available - tổng xuất; Max = onHand + tổng nhập", example = "5") BigDecimal afterQuantity,
             @Schema(description = "Ngưỡng tồn quy định (Min hoặc Max)", example = "10") BigDecimal threshold,
             @Schema(description = "Loại ngưỡng vi phạm (MIN hoặc MAX)", example = "MIN") Limit limit,
-            @Schema(description = "Thông báo giải thích chi tiết đa ngôn ngữ", example = "Hàng hóa VT001: tổng tồn sau xuất 5 thấp hơn Min 10...") String message
+            @Schema(description = "Thông báo giải thích chi tiết đa ngôn ngữ", example = "Hàng hóa VT001: tổng tồn sau xuất 5 thấp hơn Min 10...") String message,
+            @Schema(description = "Tồn khả dụng để kiểm Min: on_hand - allocated + phần giữ của chính GI; Max không dùng trường này") BigDecimal available
     ) {
+        public Violation(Long checkId, Long id, String severity, String itemCode, String siteCode,
+                         String warehouseCode, String unit, BigDecimal onHand, BigDecimal quantity,
+                         BigDecimal afterQuantity, BigDecimal threshold, Limit limit, String message) {
+            this(checkId, id, severity, itemCode, siteCode, warehouseCode, unit, onHand, quantity,
+                    afterQuantity, threshold, limit, message, null);
+        }
+
         public Violation(Long checkId, String itemCode, String siteCode, String warehouseCode, String unit,
                          BigDecimal onHand, BigDecimal quantity, BigDecimal afterQuantity, BigDecimal threshold,
                          Limit limit, String message) {

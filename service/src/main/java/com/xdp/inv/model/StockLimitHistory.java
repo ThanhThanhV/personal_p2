@@ -68,13 +68,14 @@ public class StockLimitHistory {
     @Column(name = "max_on_hand", columnDefinition = "numeric")
     private BigDecimal maxOnHand;
 
-    @Column(name = "on_hand", columnDefinition = "numeric", nullable = false)
+    /** Cột legacy chỉ đọc lịch sử cũ; writer v3 không lưu số tồn hoặc số lượng. */
+    @Column(name = "on_hand", columnDefinition = "numeric")
     private BigDecimal onHand;
 
-    @Column(columnDefinition = "numeric", nullable = false)
+    @Column(columnDefinition = "numeric")
     private BigDecimal quantity;
 
-    @Column(name = "after_quantity", columnDefinition = "numeric", nullable = false)
+    @Column(name = "after_quantity", columnDefinition = "numeric")
     private BigDecimal afterQuantity;
 
     @Column(name = "limit_type", nullable = false, length = 5)
