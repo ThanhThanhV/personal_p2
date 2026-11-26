@@ -157,6 +157,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                      t.quantity,t.unit,t.base_quantity,t.base_unit
               FROM requested r JOIN {h-schema}inv_transaction t
                 ON t.company_id=:companyId AND t.inv_header_id=r.id AND t.status<>0
+                      AND COALESCE(t.is_discount_item, false) = false
               UNION ALL
               SELECT r.*,l.item_id,l.site_id,l.warehouse_id,NULLIF(l.location_id,0),l.quantity,l.unit,
                      NULL::numeric,NULL::text
