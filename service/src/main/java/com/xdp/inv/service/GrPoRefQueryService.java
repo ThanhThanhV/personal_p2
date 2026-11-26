@@ -45,6 +45,9 @@ import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 @RequiredArgsConstructor
 public class GrPoRefQueryService {
 
+    private static final int MAX_REFERENCE_PAGE_SIZE = 200;
+    private static final int MAX_LINE_PAGE_SIZE = 1000;
+
     private final InvHeaderRepo localHeaders;
     private final SharedGrHeaderAPI headers;
     private final SharedGrTransactionAPI transactions;
@@ -54,7 +57,7 @@ public class GrPoRefQueryService {
 
     @Transactional(readOnly = true)
     public Page<GrHeaderDTO> refs(RequestContext context, GrPoRefRequest request, Pageable pageable) {
-        checkPage(pageable);
+        checkPage(pageable, MAX_REFERENCE_PAGE_SIZE);
 
         InvHeader receipt = resolve(context, request.getReceiptCode());
         String bound = receipt == null ? null : references.sourceCode(receipt);
@@ -76,7 +79,7 @@ public class GrPoRefQueryService {
 
     @Transactional(readOnly = true)
     public Page<GrPoLineResponse> lines(RequestContext context, GrPoRefRequest request, Pageable pageable) {
-        checkPage(pageable);
+        checkPage(pageable, MAX_LINE_PAGE_SIZE);
 
         InvHeader receipt = resolve(context, request.getReceiptCode());
         String bound = receipt == null ? null : references.sourceCode(receipt);
@@ -185,8 +188,8 @@ public class GrPoRefQueryService {
         return receipt;
     }
 
-    private void checkPage(Pageable page) {
-        if (page.isUnpaged() || page.getPageSize() > 200 || page.getOffset() > Integer.MAX_VALUE) {
+    private void checkPage(Pageable page, int maxSize) {
+        if (page.isUnpaged() || page.getPageSize() > maxSize || page.getOffset() > Integer.MAX_VALUE) {
             throw new BusinessException(ValidationCode.invalid_request);
         }
     }
