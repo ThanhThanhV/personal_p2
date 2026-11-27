@@ -24,6 +24,9 @@ import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import java.math.BigDecimal;
+import java.text.MessageFormat;
+import java.util.Locale;
+import java.util.ResourceBundle;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,6 +35,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -96,11 +100,39 @@ class StockLimitServiceTest {
         assertThat(result.getViolations()).singleElement().satisfies(v -> {
             assertThat(v.onHand()).isEqualByComparingTo("15");
             assertThat(v.available()).isEqualByComparingTo("5");
+            assertThat(v.allocated()).isEqualByComparingTo("10");
             assertThat(v.afterQuantity()).isEqualByComparingTo("2");
         });
         item.setMaxOnHand(16);
         assertThat(service.check(context, List.of(line(2L, "3")), Limit.MAX).getViolations())
                 .singleElement().satisfies(v -> assertThat(v.afterQuantity()).isEqualByComparingTo("18"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "vi", "lo"})
+    void reservationDetailsMatchBetweenPreviewAndSaveWithoutExposingOwnReservation(String language) {
+        ResourceBundle bundle = ResourceBundle.getBundle("language.message", Locale.forLanguageTag(language));
+        messages.when(() -> MessageContext.getMessage(eq("stock_limit.minimum"), any(Object[].class)))
+                .thenAnswer(call -> MessageFormat.format(bundle.getString("stock_limit.minimum"),
+                        (Object[]) call.getArgument(1)));
+        when(config.stockLimitMode(context)).thenReturn(Mode.WARN);
+        when(repo.stock(eq(context), any(), any(), any())).thenReturn(List.of(
+                new Balance("A", "EA", new BigDecimal("15"), BigDecimal.TEN, new BigDecimal("2"))));
+        StockLimitResult preview = service.document(context, header(), List.of(line(2L, "3")), Set.of());
+        RefTransactionResponse refs = new RefTransactionResponse();
+        refs.getItemDTOMap().put("A", item);
+        service.prepareSave(context, header(), refs, Set.of(2L), Set.of());
+        refs.getStockLimitCheck().minimum(line(2L, "3"), item, new BigDecimal("3"));
+        assertThat(preview.getViolations()).isEqualTo(refs.getStockLimitCheck().result().getViolations());
+        assertThat(preview.getViolations()).singleElement().satisfies(v -> {
+            assertThat(v.allocated()).isEqualByComparingTo("10");
+            assertThat(v.available()).isEqualByComparingTo("7");
+            assertThat(v.afterQuantity()).isEqualByComparingTo("4");
+            assertThat(v.message()).contains("(allocated): 10").doesNotContain("{6}");
+        });
+        assertThat(new ObjectMapper().valueToTree(preview).at("/violations/0/allocated").decimalValue())
+                .isEqualByComparingTo("10");
+        assertThat(new ObjectMapper().valueToTree(preview).at("/violations/0").has("ownAllocated")).isFalse();
     }
 
     @Test
@@ -143,6 +175,7 @@ class StockLimitServiceTest {
         assertThat(check.result().getViolations()).singleElement().satisfies(v -> {
             assertThat(v.onHand()).isEqualByComparingTo("20");
             assertThat(v.available()).isEqualByComparingTo("10");
+            assertThat(v.allocated()).isEqualByComparingTo("10");
             assertThat(v.afterQuantity()).isEqualByComparingTo("7");
         });
     }

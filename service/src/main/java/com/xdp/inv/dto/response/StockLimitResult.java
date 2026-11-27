@@ -73,8 +73,17 @@ public class StockLimitResult {
             @Schema(description = "Ngưỡng tồn quy định (Min hoặc Max)", example = "10") BigDecimal threshold,
             @Schema(description = "Loại ngưỡng vi phạm (MIN hoặc MAX)", example = "MIN") Limit limit,
             @Schema(description = "Thông báo giải thích chi tiết đa ngôn ngữ", example = "Hàng hóa VT001: tổng tồn sau xuất 5 thấp hơn Min 10...") String message,
-            @Schema(description = "Tồn khả dụng để kiểm Min: on_hand - allocated + phần giữ của chính GI; Max không dùng trường này") BigDecimal available
+            @Schema(description = "Tồn khả dụng để kiểm Min: on_hand - allocated + phần giữ của chính GI; Max không dùng trường này") BigDecimal available,
+            @Schema(description = "Tổng lượng đang giữ (allocated) tại thời điểm kiểm, theo đơn vị gốc; chỉ áp dụng Min") BigDecimal allocated
     ) {
+        public Violation(Long checkId, Long id, String severity, String itemCode, String siteCode,
+                         String warehouseCode, String unit, BigDecimal onHand, BigDecimal quantity,
+                         BigDecimal afterQuantity, BigDecimal threshold, Limit limit, String message,
+                         BigDecimal available) {
+            this(checkId, id, severity, itemCode, siteCode, warehouseCode, unit, onHand, quantity,
+                    afterQuantity, threshold, limit, message, available, null);
+        }
+
         public Violation(Long checkId, Long id, String severity, String itemCode, String siteCode,
                          String warehouseCode, String unit, BigDecimal onHand, BigDecimal quantity,
                          BigDecimal afterQuantity, BigDecimal threshold, Limit limit, String message) {
