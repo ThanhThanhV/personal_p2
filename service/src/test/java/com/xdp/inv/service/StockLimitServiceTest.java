@@ -128,7 +128,8 @@ class StockLimitServiceTest {
             assertThat(v.allocated()).isEqualByComparingTo("10");
             assertThat(v.available()).isEqualByComparingTo("7");
             assertThat(v.afterQuantity()).isEqualByComparingTo("4");
-            assertThat(v.message()).contains("(allocated): 10").doesNotContain("{6}");
+            assertThat(v.message()).contains("vi".equals(language)
+                    ? "Tổng số lượng đang giữ: 10" : "(allocated): 10").doesNotContain("{6}");
         });
         assertThat(new ObjectMapper().valueToTree(preview).at("/violations/0/allocated").decimalValue())
                 .isEqualByComparingTo("10");
