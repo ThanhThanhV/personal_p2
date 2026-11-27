@@ -31,6 +31,7 @@ import jakarta.annotation.PreDestroy;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -267,12 +268,16 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             if (deleteIds != null) {
                 replacedIds.addAll(deleteIds);
             }
-            try (Stream<InvTransaction> rows = invTransactionRepo.findByCompanyIdAndInvHeaderId(
-                    context.getCompanyId(), invHeader.getId())) {
-                rows.filter(row -> !Objects.equals(row.getStatus(), ApplicationConstants.STATUS_INACTIVE)
-                                && !replacedIds.contains(row.getId()))
-                        .forEach(row -> response.getItemStorageDuplicates().seed(
-                                row.getItemId(), row.getSiteId(), row.getWarehouseId(), row.getLocationId()));
+            if (StringUtils.isBlank(invHeader.getRefCode())) {
+                try (Stream<InvTransaction> rows = invTransactionRepo.findByCompanyIdAndInvHeaderId(
+                        context.getCompanyId(), invHeader.getId())) {
+                    rows.filter(row -> !Objects.equals(row.getStatus(), ApplicationConstants.STATUS_INACTIVE)
+                                    && !replacedIds.contains(row.getId())
+                                    && !ValidateUtils.ItemStorageDuplicates.hasReference(
+                                            row.getRefId(), row.getRefCode(), row.getRefHeaderCode()))
+                            .forEach(row -> response.getItemStorageDuplicates().seed(
+                                    row.getItemId(), row.getSiteId(), row.getWarehouseId(), row.getLocationId()));
+                }
             }
 
             return response;

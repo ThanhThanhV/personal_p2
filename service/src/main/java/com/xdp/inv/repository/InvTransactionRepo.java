@@ -48,22 +48,24 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
               -- Dùng dòng hàng chính, không đếm các lô phân bổ của cùng một dòng thành hàng trùng.
               -- Legacy chỉ có lot_transaction mới dùng nhánh sau; điều chuyển chỉ lấy chiều SOURCE.
               SELECT r.*,t.item_id,t.site_id,t.warehouse_id,NULLIF(t.location_id,0) location_id,
-                     t.quantity,t.unit,t.base_quantity,t.base_unit
+                     t.quantity,t.unit,t.base_quantity,t.base_unit,
+                     ((t.ref_id IS NOT NULL AND t.ref_id>0) OR NULLIF(BTRIM(t.ref_code),'') IS NOT NULL
+                      OR NULLIF(BTRIM(t.ref_header_code),'') IS NOT NULL) has_ref
               FROM requested r JOIN {h-schema}inv_transaction t
                 ON t.company_id=:companyId AND t.inv_header_id=r.id AND t.status<>0
               UNION ALL
               SELECT r.*,l.item_id,l.site_id,l.warehouse_id,NULLIF(l.location_id,0),l.quantity,l.unit,
-                     NULL::numeric,NULL::text
+                     NULL::numeric,NULL::text,
+                     ((l.ref_id IS NOT NULL AND l.ref_id>0) OR NULLIF(BTRIM(l.ref_header_code),'') IS NOT NULL) has_ref
               FROM requested r JOIN {h-schema}lot_transaction l
                 ON l.company_id=:companyId AND l.inv_header_id=r.id AND l.status<>0
               WHERE NOT EXISTS (SELECT 1 FROM {h-schema}inv_transaction t
                 WHERE t.company_id=:companyId AND t.inv_header_id=r.id AND t.status<>0)
                 AND (r.transaction NOT IN ('TRANSFER','INV-TRN','TRN') OR UPPER(l.ref_type)='SOURCE')
             ), duplicates AS (
-              -- Cấp kho (location NULL/0) là một nhóm riêng, khác các dòng có vị trí cụ thể.
+              -- Cấp kho (location NULL/0) là một nhóm riêng; chỉ kiểm trùng các dòng tạo trực tiếp (không có tham chiếu).
               SELECT id,MIN(code) code,item_id,site_id,warehouse_id,location_id
-              -- Phiếu hủy giữ nguyên từng dòng nguồn legacy; chỉ bỏ chặn trùng, không bỏ kiểm tồn/WAC.
-              FROM lines WHERE COALESCE(check_duplicates,true)
+              FROM lines WHERE COALESCE(check_duplicates,true) AND NOT has_ref
               GROUP BY id,item_id,site_id,warehouse_id,location_id HAVING COUNT(*)>1
             ), exchanges AS (
               -- Đọc quy đổi một lần cho toàn batch; chỉ cần cho các dòng thực sự phải kiểm tồn hiện tại.
@@ -149,26 +151,30 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             requested AS (
               -- Metadata chỉ chứa các phiếu đang lưu/import/gửi duyệt; check_stock do trạng thái/loại phiếu quyết định.
               SELECT * FROM jsonb_to_recordset(CAST(:documents AS jsonb)) AS r(
-                id bigint,code text,transaction text,check_stock boolean)
+                id bigint,code text,transaction text,check_stock boolean,check_duplicates boolean)
             ), lines AS (
               -- Dùng dòng hàng chính, không đếm các lô phân bổ của cùng một dòng thành hàng trùng.
               -- Legacy chỉ có lot_transaction mới dùng nhánh sau; điều chuyển chỉ lấy chiều SOURCE.
               SELECT r.*,t.item_id,t.site_id,t.warehouse_id,NULLIF(t.location_id,0) location_id,
-                     t.quantity,t.unit,t.base_quantity,t.base_unit
+                     t.quantity,t.unit,t.base_quantity,t.base_unit,
+                     ((t.ref_id IS NOT NULL AND t.ref_id>0) OR NULLIF(BTRIM(t.ref_code),'') IS NOT NULL
+                      OR NULLIF(BTRIM(t.ref_header_code),'') IS NOT NULL) has_ref
               FROM requested r JOIN {h-schema}inv_transaction t
                 ON t.company_id=:companyId AND t.inv_header_id=r.id AND t.status<>0
               UNION ALL
               SELECT r.*,l.item_id,l.site_id,l.warehouse_id,NULLIF(l.location_id,0),l.quantity,l.unit,
-                     NULL::numeric,NULL::text
+                     NULL::numeric,NULL::text,
+                     ((l.ref_id IS NOT NULL AND l.ref_id>0) OR NULLIF(BTRIM(l.ref_header_code),'') IS NOT NULL) has_ref
               FROM requested r JOIN {h-schema}lot_transaction l
                 ON l.company_id=:companyId AND l.inv_header_id=r.id AND l.status<>0
               WHERE NOT EXISTS (SELECT 1 FROM {h-schema}inv_transaction t
                 WHERE t.company_id=:companyId AND t.inv_header_id=r.id AND t.status<>0)
                 AND (r.transaction NOT IN ('TRANSFER','INV-TRN','TRN') OR UPPER(l.ref_type)='SOURCE')
             ), duplicates AS (
-              -- Cấp kho (location NULL/0) là một nhóm riêng, khác các dòng có vị trí cụ thể.
+              -- Cấp kho (location NULL/0) là một nhóm riêng; chỉ kiểm trùng các dòng tạo trực tiếp (không có tham chiếu).
               SELECT id,MIN(code) code,item_id,site_id,warehouse_id,location_id
-              FROM lines GROUP BY id,item_id,site_id,warehouse_id,location_id HAVING COUNT(*)>1
+              FROM lines WHERE COALESCE(check_duplicates,true) AND NOT has_ref
+              GROUP BY id,item_id,site_id,warehouse_id,location_id HAVING COUNT(*)>1
             ), exchanges AS (
               -- Đọc quy đổi một lần cho toàn batch; chỉ cần cho các dòng thực sự phải kiểm tồn hiện tại.
               SELECT DISTINCT ON (e.item_id,LOWER(e.from_unit),LOWER(e.to_unit))
