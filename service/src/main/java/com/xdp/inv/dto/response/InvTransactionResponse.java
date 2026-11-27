@@ -1,6 +1,7 @@
 package com.xdp.inv.dto.response;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvTransaction;
@@ -24,6 +25,9 @@ import java.util.List;
         description = "Chi tiết một giao dịch kho, gồm nguồn/đích điều chuyển, hạch toán và các lớp lô liên quan"
 )
 public class InvTransactionResponse {
+
+    @Schema(description = "Số lượng nhập hàng tại lần nhận GR này, theo đơn vị dòng Kho")
+    BigDecimal receiptOrderQuantity;
 
     @Schema(description = "Mã định danh (ID)")
     Long id;
@@ -173,6 +177,7 @@ public class InvTransactionResponse {
                 .locationPath(invTransaction.getLocationPath())
                 .locationType(invTransaction.getLocationType())
                 .quantity(invTransaction.getQuantity())
+                .receiptOrderQuantity(invTransaction.getReceiptOrderQuantity())
                 .unit(invTransaction.getUnit())
                 .unitCost(invTransaction.getUnitCost())
                 .totalAmount(invTransaction.getTotalAmount())
