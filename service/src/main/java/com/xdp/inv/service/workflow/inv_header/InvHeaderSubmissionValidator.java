@@ -1,5 +1,6 @@
 package com.xdp.inv.service.workflow.inv_header;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.handler.cancel_document.DocumentHandler;
 import com.xdp.inv.handler.cancel_document.DocumentHandlerFactory;
 import com.xdp.inv.handler.transaction.transfer.TransferAvailabilityDiagnostics;
@@ -16,8 +17,9 @@ import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.InvTransactionService;
-import com.xdp.inv.service.ItemExchangeService;
-import com.xdp.inv.service.ItemService;
+import com.xdp.inv.service.SiteService;
+import com.xdp.inv.integration.MdItemExchangeService;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.service.header.InvHeaderDocumentReader;
 import com.xdp.inv.service.support.ItemExchangeConversionEngine;
 import com.xdp.inv.utils.ValidateUtils;
@@ -26,7 +28,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
@@ -71,11 +72,12 @@ public class InvHeaderSubmissionValidator {
     private final WmsInboundRequestExecutionService inboundRequestExecutionService;
     private final InvHeaderDocumentReader documents;
     private final ObjectProvider<LotMasterRepo> lotMasterRepo;
-    private final ObjectProvider<ItemExchangeService> itemExchangeService;
+    private final ObjectProvider<MdItemExchangeService> mdItemExchangeServiceProvider;
     private final ObjectProvider<InvTransactionService> invTransactionService;
     private final ObjectProvider<InvAccountingRepo> invAccountingRepo;
-    private final ObjectProvider<ItemService> itemService;
+    private final ObjectProvider<MdInventoryCatalog> mdCatalog;
     private final ObjectProvider<DocumentHandlerFactory> documentHandlerFactory;
+    private final ObjectProvider<SiteService> siteService;
 
     /**
      * Gom lượng vế nguồn theo lô và đơn vị chuẩn, đối chiếu pending/hold trước khi cho Transfer sang PENDING.
@@ -139,9 +141,9 @@ public class InvHeaderSubmissionValidator {
                 .map(LotTransaction::getItemId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        ItemExchangeService itemExchangeService = this.itemExchangeService.getObject();
-        Map<Long, ItemDTO> itemsById = itemExchangeService
-                .getItemMapWithExchanges(context, sourceItemIds);
+        MdItemExchangeService mdItemExchangeService = this.mdItemExchangeServiceProvider.getObject();
+        Map<Long, ItemDTO> itemsById = mdItemExchangeService
+                .loadMdItemsWithExchanges(context, sourceItemIds);
 
         Map<Long, BigDecimal> currentQuantityByLot = sumSourceQuantitiesByLot(
                 currentLotTransactions,
@@ -151,7 +153,7 @@ public class InvHeaderSubmissionValidator {
                         throw new BusinessException(ValidationCode.item_not_found_or_inactive);
                     }
 
-                    return itemExchangeService.convertQuantity(
+                    return mdItemExchangeService.convertQuantity(
                             transaction.getItemId(),
                             transaction.getUnit(),
                             item.getUnit(),
@@ -167,12 +169,30 @@ public class InvHeaderSubmissionValidator {
         // Chỉ tải phiếu gây thiếu khi có lỗi; không thêm query vào đường gửi duyệt thành công.
         TransferAvailabilityDiagnostics.validateSubmission(
                 context, invHeader, lotMasterMap, effectivePendingByLot,
-                currentQuantityByLot, lotTransactionRepo);
+                currentQuantityByLot, lotTransactionRepo,
+                lot -> transferDetails(context, invHeader.getId()).stream()
+                        .filter(row -> Objects.equals(row.getItemId(), lot.getItemId())
+                                && Objects.equals(row.getSiteId(), lot.getSiteId())
+                                && Objects.equals(row.getWarehouseId(), lot.getWarehouseId())
+                                && Objects.equals(normalizeLocation(row.getLocationId()),
+                                normalizeLocation(lot.getLocationId())))
+                        .findFirst().orElse(null));
         validateAggregatedLotAvailability(
                 lotMasterMap,
                 effectivePendingByLot,
                 currentQuantityByLot
         );
+    }
+
+    private static Long normalizeLocation(Long id) {
+        return id == null || id == 0L ? null : id;
+    }
+
+    private List<InvTransactionDTO> transferDetails(RequestContext context, Long headerId) {
+        try (Stream<InvTransactionDTO> rows = invTransactionRepo.findTransferByHeaderIds(
+                context.getCompanyId(), Set.of(headerId), TransactionType.TRANSFER.getValue())) {
+            return rows.toList();
+        }
     }
 
     /**
@@ -264,9 +284,9 @@ public class InvHeaderSubmissionValidator {
             // Chỉ gom ID để nạp cấu hình một batch; kiểm số lượng ngay trong vòng xử lý dòng sẵn có.
             Set<Long> quantityItemIds = invTransactions.stream().map(InvTransaction::getItemId)
                     .filter(Objects::nonNull).collect(Collectors.toSet());
-            ItemExchangeService exchanges = validateQuantity ? itemExchangeService.getObject() : null;
+            MdItemExchangeService mdItemExchangeService = validateQuantity ? mdItemExchangeServiceProvider.getObject() : null;
             Map<Long, ItemDTO> quantityItems = validateQuantity
-                    ? exchanges.getItemMapWithExchanges(context, quantityItemIds) : Map.of();
+                    ? mdItemExchangeService.loadMdItemsWithExchanges(context, quantityItemIds) : Map.of();
             invTransactions.forEach(tx -> {
                 if (tx.getItemId() != null) {
                     itemIds.add(tx.getItemId());
@@ -283,7 +303,7 @@ public class InvHeaderSubmissionValidator {
                     }
                     String sourceUnit = tx.getUnit() == null ? item.getUnit() : tx.getUnit();
                     // Không ghi lại snapshot baseQuantity/baseUnit của giao dịch đã lưu.
-                    exchanges.convertQuantity(tx.getItemId(), sourceUnit, item.getUnit(), tx.getQuantity(), item);
+                    mdItemExchangeService.convertQuantity(tx.getItemId(), sourceUnit, item.getUnit(), tx.getQuantity(), item);
                 }
             });
         }
@@ -316,8 +336,15 @@ public class InvHeaderSubmissionValidator {
             if (TransactionType.TRANSFER.getValue().equals(trans)) {
                 Map<Long, ItemDTO> quantityItems = loadQuantityItems(context, invTransactions.stream()
                         .map(InvTransaction::getItemId), invHeader.getTransaction(), invHeader.getRefType());
+                Set<Long> transferSiteIds = new HashSet<>();
                 Set<Long> transactionIds = invTransactions.stream()
                         .peek(tx -> {
+                            if (tx.getSiteId() != null) {
+                                transferSiteIds.add(tx.getSiteId());
+                            }
+                            if (tx.getToSiteId() != null) {
+                                transferSiteIds.add(tx.getToSiteId());
+                            }
                             if (tx.getItemId() != null) {
                                 itemIds.add(tx.getItemId());
                             }
@@ -335,7 +362,11 @@ public class InvHeaderSubmissionValidator {
                 TransferV2InvariantValidator.validatePersisted(
                         invTransactions,
                         transferTransactions,
-                        accountingRows
+                        accountingRows,
+                        siteService.getObject().findMapByIds(context, transferSiteIds),
+                        transactionId -> transferDetails(context, headerId).stream()
+                                .filter(row -> Objects.equals(row.getId(), transactionId))
+                                .findFirst().orElse(null)
                 );
             }
         }
@@ -413,7 +444,7 @@ public class InvHeaderSubmissionValidator {
             }
         }
         if (!itemIds.isEmpty()) {
-            itemService.getObject().validateActiveItems(context, itemIds);
+            mdCatalog.getObject().validateActiveItems(context, itemIds);
         }
     }
 
@@ -454,7 +485,7 @@ public class InvHeaderSubmissionValidator {
         if (ids.isEmpty() || ValidateUtils.isCancelDocument(transaction, refType)) {
             return Map.of();
         }
-        return itemExchangeService.getObject().getItemMapWithExchanges(context, ids);
+        return mdItemExchangeServiceProvider.getObject().loadMdItemsWithExchanges(context, ids);
     }
 
     private void validateQuantityPolicy(Map<Long, ItemDTO> items, Long itemId, String unit, BigDecimal quantity) {
@@ -477,8 +508,7 @@ public class InvHeaderSubmissionValidator {
         }
         InvHeaderDTO headerDTO = documents.getById(context, invHeader.getId());
         List<InvTransactionDTO> transactions;
-        try (Stream<InvTransactionDTO> stream = invTransactionRepo.getInvTransactionDTOsBy(
-                context.getCompanyId(), invHeader.getId(), true)) {
+        try (Stream<InvTransactionDTO> stream = mdCatalog.getObject().readStockTransactions(context, invTransactionRepo.findStockCandidatesByHeaderId(context.getCompanyId(), invHeader.getId()), true).stream()) {
             transactions = stream.toList();
         }
         inboundRequestExecutionService.validateReference(context, headerDTO, transactions);

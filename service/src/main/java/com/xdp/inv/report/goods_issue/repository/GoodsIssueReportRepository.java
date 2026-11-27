@@ -49,6 +49,7 @@ public class GoodsIssueReportRepository {
 
     // Bind tenant/bộ lọc vào SQL, chọn và phân trang header trước khi dựng toàn bộ dòng con. JSON
     // detail/accounting đã gom riêng trong SQL để tránh nhân số liệu.
+    /** Giai đoạn 2: phiên bản đọc nhãn danh mục Kho.
     public HeaderDataset searchHeaders(
             Long companyId, GoodsIssueReportRequest request, int page, int size) {
         List<ReportRow> rows =
@@ -79,6 +80,70 @@ public class GoodsIssueReportRepository {
                                                         header.headerId(), List.of())))
                         .toList();
         return new HeaderDataset(result, rows.getFirst().totalElements());
+    }
+    */
+
+    public HeaderDataset searchHeaders(
+            Long companyId, GoodsIssueReportRequest request, int page, int size, String catalog) {
+        List<ReportRow> rows =
+                jdbcTemplate.query(
+                        REPORT_SQL.replace("{schema}", dbSchema),
+                        parameters(companyId, request)
+                                .addValue("catalog", catalog)
+                                .addValue("limit", size)
+                                .addValue("offset", (long) page * size),
+                        this::mapRow);
+        if (rows.isEmpty()) return new HeaderDataset(List.of(), 0);
+
+        Map<Long, GoodsIssueReportHeader> headers = new LinkedHashMap<>();
+        Map<Long, List<GoodsIssueReportTransaction>> transactions = new LinkedHashMap<>();
+        for (ReportRow row : rows) {
+            if (row.header() == null) continue;
+            headers.putIfAbsent(row.header().headerId(), row.header());
+            transactions
+                    .computeIfAbsent(row.header().headerId(), ignored -> new ArrayList<>())
+                    .add(row.transaction());
+        }
+        List<GoodsIssueReportHeader> result =
+                headers.values().stream()
+                        .map(
+                                header ->
+                                        withTransactions(
+                                                header,
+                                                transactions.getOrDefault(
+                                                        header.headerId(), List.of())))
+                        .toList();
+        return new HeaderDataset(result, rows.getFirst().totalElements());
+    }
+
+    /** Chỉ nạp phạm vi MD trước paging khi request cần lọc tên/mã danh mục. */
+    public List<Object[]> findDimensions(Long cid, GoodsIssueReportRequest request) {
+        if (!dbSchema.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+            throw new IllegalArgumentException("Invalid inventory schema");
+        }
+        // Tái dùng đúng CTE nguồn của báo cáo để không lệch điều kiện ngày/tenant/TRANSFER.
+        int start = REPORT_SQL.lastIndexOf("WITH candidate_headers AS");
+        int end = REPORT_SQL.lastIndexOf("matching_headers AS");
+        String source = REPORT_SQL.substring(start, end);
+        source = source.substring(0, source.lastIndexOf("),") + 1);
+        String sql = source + "\n" + """
+                SELECT DISTINCT it.item_id, it.site_id, it.warehouse_id, it.location_id
+                FROM candidate_headers ih
+                JOIN {schema}.inv_transaction it
+                    ON it.company_id = :companyId AND it.inv_header_id = ih.id AND it.status = 1
+                UNION
+                SELECT DISTINCT NULL, lt.site_id, lt.warehouse_id, lt.location_id
+                FROM candidate_headers ih
+                JOIN {schema}.inv_transaction it
+                    ON it.company_id = :companyId AND it.inv_header_id = ih.id AND it.status = 1
+                JOIN {schema}.lot_transaction lt
+                    ON lt.company_id = :companyId AND lt.inv_transaction_id = it.id AND lt.status IN (1, 5)
+                    AND (ih.transaction <> 'TRANSFER' OR UPPER(lt.ref_type) = 'SOURCE')
+                """;
+        return jdbcTemplate.query(sql.replace("{schema}", dbSchema),
+                parameters(cid, request).addValue("catalog", "{}"),
+                (rs, rowNum) -> new Object[]{nullableLong(rs, "item_id"), nullableLong(rs, "site_id"),
+                        nullableLong(rs, "warehouse_id"), nullableLong(rs, "location_id")});
     }
 
     private MapSqlParameterSource parameters(Long companyId, GoodsIssueReportRequest request) {
@@ -121,6 +186,7 @@ public class GoodsIssueReportRepository {
 
     // Ánh xạ cột/JSON đã tổng hợp trong SQL sang dữ liệu báo cáo; không tính lại nghiệp vụ hay gom snapshot
     // thêm tại bước mapping.
+    /** Giai đoạn 2: phiên bản đọc nhãn danh mục Kho.
     private ReportRow mapRow(ResultSet rs, int rowNum) throws SQLException {
         long totalElements = rs.getLong("total_elements");
         Long headerId = nullableLong(rs, "header_id");
@@ -172,6 +238,79 @@ public class GoodsIssueReportRepository {
                         nullableLong(rs, "location_id"),
                         rs.getString("location_code"),
                         rs.getString("location_name"),
+                        rs.getString("unit"),
+                        rs.getBigDecimal("requested_quantity"),
+                        rs.getBigDecimal("quantity"),
+                        rs.getBigDecimal("unit_cost"),
+                        rs.getBoolean("mixed_lot_costs"),
+                        rs.getBigDecimal("stored_amount"),
+                        rs.getBigDecimal("amount"),
+                        rs.getBigDecimal("inventory_amount"),
+                        rs.getBigDecimal("cost_variance_amount"),
+                        rs.getBoolean("quantity_matched"),
+                        rs.getBoolean("amount_matched"),
+                        rs.getString("transaction_description"),
+                        json(
+                            rs.getString("debit_accounts"),
+                            new TypeReference<List<GoodsIssueAccountEntry>>() {}),
+                        json(
+                            rs.getString("credit_accounts"),
+                            new TypeReference<List<GoodsIssueAccountEntry>>() {}),
+                        rs.getBigDecimal("debit_total"),
+                        rs.getBigDecimal("credit_total"),
+                        GoodsIssueAccountingStatus.valueOf(rs.getString("accounting_status")),
+                        rs.getBoolean("accounting_balanced"),
+                        json(
+                            rs.getString("lots"),
+                            new TypeReference<List<GoodsIssueLotDetail>>() {}),
+                        nullableLong(rs, "prd_ord_id"),
+                        rs.getString("prd_ord_code"),
+                        rs.getString("line_ref_type"),
+                        rs.getString("line_ref_code"),
+                        rs.getString("ref_header_code"),
+                        nullableLong(rs, "ref_id")
+                );
+        return new ReportRow(header, transaction, totalElements);
+    }
+    */
+
+    private ReportRow mapRow(ResultSet rs, int rowNum) throws SQLException {
+        long totalElements = rs.getLong("total_elements");
+        Long headerId = nullableLong(rs, "header_id");
+        if (headerId == null) return new ReportRow(null, null, totalElements);
+        Timestamp documentDate = rs.getTimestamp("document_date");
+        GoodsIssueReportHeader header =
+                new GoodsIssueReportHeader(
+                        headerId,
+                        rs.getString("transaction"),
+                        rs.getString("trans_type"),
+                        rs.getString("document_code"),
+                        rs.getString("document_no"),
+                        rs.getString("invoice_no"),
+                        documentDate == null ? null : documentDate.toInstant(),
+                        rs.getString("header_description"),
+                        "DOCUMENT-CANCEL".equals(rs.getString("ref_type")),
+                        "DOCUMENT-CANCEL".equals(rs.getString("ref_type"))
+                            ? rs.getString("ref_code")
+                            : null,
+                        rs.getObject("canceled", Boolean.class),
+                        rs.getLong("transaction_count"),
+                        rs.getBigDecimal("total_quantity"),
+                        rs.getBoolean("mixed_units"),
+                        rs.getBigDecimal("total_amount"),
+                        List.of(),
+                        rs.getString("adjustment_type")
+                );
+
+        GoodsIssueReportTransaction transaction =
+                new GoodsIssueReportTransaction(
+                        nullableLong(rs, "inv_transaction_id"),
+                        rs.getString("transaction_code"),
+                        rs.getString("pricing_method"),
+                        nullableLong(rs, "item_id"),
+                        nullableLong(rs, "site_id"),
+                        nullableLong(rs, "warehouse_id"),
+                        nullableLong(rs, "location_id"),
                         rs.getString("unit"),
                         rs.getBigDecimal("requested_quantity"),
                         rs.getBigDecimal("quantity"),

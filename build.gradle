@@ -1,6 +1,6 @@
 buildscript {
     repositories {
-        mavenLocal()
+        // mavenLocal()
         maven {
             url "http://oss.xdp.vn/repository/maven-releases/"
             allowInsecureProtocol = true
@@ -111,21 +111,8 @@ subprojects {
         // runtime.exclude(group: 'org.springframework.boot',module: 'spring-boot-starter-logging')
     }
 
-    configurations.configureEach {
-        exclude group: 'io.opentelemetry'
-        exclude group: 'io.opentelemetry.contrib'
-        exclude group: 'io.opentelemetry.instrumentation'
-        exclude group: 'io.opentelemetry.proto'
-        exclude group: 'io.opentelemetry.semconv'
-        exclude group: 'io.micrometer', module: 'micrometer-registry-otlp'
-        exclude group: 'io.micrometer', module: 'micrometer-tracing-bridge-otel'
-        exclude group: 'org.springframework.boot', module: 'spring-boot-micrometer-tracing-opentelemetry'
-        exclude group: 'org.springframework.boot', module: 'spring-boot-opentelemetry'
-        exclude group: 'org.springframework.boot', module: 'spring-boot-starter-opentelemetry'
-    }
-
     repositories {
-        mavenLocal()
+        // mavenLocal()
         mavenCentral()
         // jcenter()
         maven {

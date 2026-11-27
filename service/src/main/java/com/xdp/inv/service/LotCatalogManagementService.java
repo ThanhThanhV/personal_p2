@@ -4,15 +4,16 @@ import com.xdp.inv.dto.request.LotCatalogRequest;
 import com.xdp.inv.dto.response.EligibleLotCatalogResponse;
 import com.xdp.inv.dto.response.LotCatalogResponse;
 import com.xdp.inv.dto.search.LotCatalogSearch;
-import com.xdp.inv.model.Item;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.LotCatalog;
-import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.*;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import jakarta.persistence.EntityManager;
@@ -39,9 +40,7 @@ public class LotCatalogManagementService {
 
     private final LotCatalogRepo catalogRepo;
     private final LotBindingRepo bindingRepo;
-    private final ItemRepo itemRepo;
-    private final WarehouseRepo warehouseRepo;
-    private final WarehouseLocationRepo locationRepo;
+    private final MdInventoryCatalog mdCatalog;
     private final RedisLockService locks;
     private final EntityManager entityManager;
 
@@ -148,18 +147,19 @@ public class LotCatalogManagementService {
         if (itemId == null || siteId == null || warehouseId == null || businessTime == null) {
             invalid();
         }
-        Item item = itemRepo.findByCompanyIdAndId(context.getCompanyId(), itemId)
+        // Item/kho/vị trí là danh mục MD; chỉ mã lô và binding còn do Inventory quản lý.
+        ItemDTO item = Optional.ofNullable(mdCatalog.itemsByIds(context, Set.of(itemId)).get(itemId))
                 .filter(value -> Objects.equals(value.getStatus(), Constants.ENTITY_ACTIVE))
-                .orElseThrow(() -> new EntityNotFoundException(Item.class, itemId));
+                .orElseThrow(() -> new EntityNotFoundException(ItemDTO.class, itemId));
         if (!Boolean.TRUE.equals(item.getUseManualLot())) {
             return List.of();
         }
-        Warehouse warehouse = warehouseRepo.findByCompanyIdAndId(context.getCompanyId(), warehouseId)
+        WarehouseDTO warehouse = Optional.ofNullable(mdCatalog.warehousesByIds(context, Set.of(warehouseId)).get(warehouseId))
                 .filter(value -> Objects.equals(value.getStatus(), Constants.ENTITY_ACTIVE))
                 .filter(value -> Objects.equals(value.getSiteId(), siteId))
                 .orElseThrow(LotCatalogManagementService::notEligible);
         if (locationId != null) {
-            locationRepo.findByCompanyIdAndId(context.getCompanyId(), locationId)
+            Optional.ofNullable(mdCatalog.locationsByIds(context, Set.of(locationId)).get(locationId))
                     .filter(value -> Objects.equals(value.getStatus(), Constants.ENTITY_ACTIVE))
                     .filter(value -> Objects.equals(value.getWarehouseId(), warehouse.getId()))
                     .orElseThrow(LotCatalogManagementService::notEligible);

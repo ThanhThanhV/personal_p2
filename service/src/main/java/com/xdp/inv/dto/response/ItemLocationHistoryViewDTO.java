@@ -184,6 +184,62 @@ public class ItemLocationHistoryViewDTO {
     @Schema(description = "Thời điểm sửa lịch sử gần nhất")
     Instant modifiedDate;
 
+    /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
+    public ItemLocationHistoryViewDTO(
+            Long id, Long itemLocationId, Long siteId, Long warehouseId, Long locationId, Long itemId, Long lotId,
+            String lotCode, Instant lotReceiverDate, Instant lotExpiredDate, Long invHeaderId,
+            String invHeaderCode, String documentNo, String headerTransaction, String headerTransCode,
+            String headerRefType, String headerRefCode, Integer headerStatus, Long invTransactionId,
+            String invTransactionCode, String invTransactionRefCode, String invTransactionRefHeaderCode,
+            Long lotTransactionId, String lotTransactionRefCode, String lotTransactionRefType,
+            String lotTransactionAction, String transType, String unit, Instant transDate, BigDecimal quantity,
+            BigDecimal signedQuantity, BigDecimal onHand, BigDecimal allocated, BigDecimal available,
+            String command, String action, String refHeaderCode, Long refId, Boolean cancelled, Integer status,
+            Instant createDate, Instant modifiedDate) {
+        this.id = id;
+        this.itemLocationId = itemLocationId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
+        this.itemId = itemId;
+        this.lotId = lotId;
+        this.lotCode = lotCode;
+        this.lotReceiverDate = lotReceiverDate;
+        this.lotExpiredDate = lotExpiredDate;
+        this.invHeaderId = invHeaderId;
+        this.invHeaderCode = invHeaderCode;
+        this.documentNo = documentNo;
+        this.headerTransaction = headerTransaction;
+        this.headerTransCode = headerTransCode;
+        this.headerRefType = headerRefType;
+        this.headerRefCode = headerRefCode;
+        this.headerStatus = headerStatus;
+        this.invTransactionId = invTransactionId;
+        this.invTransactionCode = invTransactionCode;
+        this.invTransactionRefCode = invTransactionRefCode;
+        this.invTransactionRefHeaderCode = invTransactionRefHeaderCode;
+        this.lotTransactionId = lotTransactionId;
+        this.lotTransactionRefCode = lotTransactionRefCode;
+        this.lotTransactionRefType = lotTransactionRefType;
+        this.lotTransactionAction = lotTransactionAction;
+        this.transType = transType;
+        this.unit = unit;
+        this.transDate = transDate;
+        this.quantity = quantity;
+        this.signedQuantity = signedQuantity;
+        this.onHand = onHand;
+        this.allocated = allocated;
+        this.available = available;
+        this.command = command;
+        this.action = action;
+        this.refHeaderCode = refHeaderCode;
+        this.refId = refId;
+        this.cancelled = cancelled;
+        this.status = status;
+        this.createDate = createDate;
+        this.modifiedDate = modifiedDate;
+    }
+
     public static ItemLocationHistoryViewDTO from(ItemLocationHistoryViewProjection row) {
         return ItemLocationHistoryViewDTO.builder()
                 .id(row.getId())

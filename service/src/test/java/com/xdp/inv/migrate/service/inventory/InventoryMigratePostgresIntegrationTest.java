@@ -1,5 +1,6 @@
 package com.xdp.inv.migrate.service.inventory;
 
+import com.xdp.inv.service.stock.StockCatalogTestFixture;
 import com.xdp.inv.migrate.dto.inventory.InventoryV2MergeRequest;
 import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.Test;
@@ -263,8 +264,8 @@ class InventoryMigratePostgresIntegrationTest {
             try {
                 createOriginals(sql, schema);
                 NamedParameterJdbcTemplate jdbc = fixtureJdbc(source, schema);
-                InventoryV2RebuildService rebuild = new InventoryV2RebuildService(jdbc);
-                InventoryV2MergeService merge = new InventoryV2MergeService(jdbc, rebuild);
+                InventoryV2RebuildService rebuild = new InventoryV2RebuildService(jdbc, StockCatalogTestFixture.emptyCatalog());
+                InventoryV2MergeService merge = new InventoryV2MergeService(jdbc, rebuild, null, StockCatalogTestFixture.emptyCatalog());
                 for (String table : ORIGINAL_TABLES) {
                     rebuild.ensureTable("migrate_" + table);
                     sql.execute("INSERT INTO " + schema + ".migrate_" + table + " SELECT * FROM " + schema + "." + table);

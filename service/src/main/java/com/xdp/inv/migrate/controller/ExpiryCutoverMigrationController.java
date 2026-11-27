@@ -44,7 +44,7 @@ public class ExpiryCutoverMigrationController {
     @Operation(summary = "Kiểm tra/bổ sung schema HSD trước khi chuyển dữ liệu",
             description = "Schema dùng chung mọi company. Mặc định check=true chỉ đọc metadata. "
                     + "Ghi cần check=false và writesPausedConfirmed=true sau khi dừng writer mọi company. "
-                    + "Chỉ bổ sung cột HSD, history trống và index theo DDL cố định; không tự đổi kiểu cột "
+                    + "Chỉ bổ sung cột HSD giao dịch/lô và index Kho theo DDL cố định; không tự đổi kiểu cột "
                     + "hoặc tạo lại bảng gốc bị thiếu, không backfill, không rename bảng làm việc/Flyway history.")
     @ApiResponse(responseCode = "200", description = "Xem ready/blocked/issues trước khi chạy sync",
             content = @Content(schema = @Schema(implementation = ExpiryCutoverSchemaResponse.class)))
@@ -68,8 +68,8 @@ public class ExpiryCutoverMigrationController {
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Kiểm tra/chuyển đổi một batch HSD theo cid",
             description = "Mặc định check=true, chỉ đọc. Ghi cần check=false và writesPausedConfirmed=true. "
-                    + "Mỗi request tối đa 5000 Item và 5000 transaction, một transaction DB; dùng hai nextAfterId "
-                    + "và giữ nguyên hai throughId để tiếp tục. Batch có blockedRows không ghi gì. GR đã duyệt bỏ qua, "
+                    + "Mỗi request tối đa 5000 Item MD và 5000 transaction Kho; dùng hai nextAfterId "
+                    + "và giữ nguyên hai throughId để tiếp tục. Metadata ghi MD trước, snapshot ghi Kho sau; lỗi retry đúng checkpoint. Batch có blockedRows không ghi gì. GR đã duyệt bỏ qua, "
                     + "nháp không freeze; lô thủ công/AUTO giữ ngày và lựa chọn lô. Schema thiếu/sai trả schemaIssues "
                     + "và chặn trước mọi truy vấn dữ liệu; dùng API /schema để chuẩn bị riêng.")
     @ApiResponse(responseCode = "200", description = "Kết quả batch; phải kiểm tra blockedRows/actions bên trong response",
@@ -83,6 +83,9 @@ public class ExpiryCutoverMigrationController {
             String key = request != null && request.getKey() != null ? request.getKey() : queryKey;
             if (!MigrationKeyPolicy.isAllowed(key)) {
                 throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
+            }
+            if (request != null) {
+                request.setKey(key);
             }
             return ResponseUtils.handlerSuccess(service.sync(RequestContext.of(cid, uid), request));
         } catch (Exception exception) {

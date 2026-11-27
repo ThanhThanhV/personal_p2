@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.model.LotBinding;
 import com.xdp.inv.model.LotCatalog;
 import com.xdp.inv.model.LotMaster;
@@ -11,7 +12,6 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import org.junit.jupiter.api.BeforeEach;

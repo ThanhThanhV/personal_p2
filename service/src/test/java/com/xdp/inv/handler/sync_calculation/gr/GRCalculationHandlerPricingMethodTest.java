@@ -1,7 +1,7 @@
 package com.xdp.inv.handler.sync_calculation.gr;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;

@@ -1,4 +1,3 @@
-/**
 package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.report.filter.InventoryReportFilter;
@@ -6,29 +5,38 @@ import com.xdp.inv.dto.report.request.SlowMovingRequest;
 import com.xdp.inv.dto.report.request.SlowMovingRowRequest;
 import com.xdp.inv.dto.report.response.SlowMovingResponse;
 import com.xdp.inv.dto.response.LocationResolved;
-import com.xdp.inv.model.Item;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.SiteRepo;
 import com.xdp.inv.service.ConfigService;
-import com.xdp.inv.service.WarehouseLocationService;
 import com.xdp.inv.utils.helper.ConfigUtils;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.user.share.UserService;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
 
 @Deprecated(forRemoval = true)
 @Service
@@ -36,27 +44,36 @@ import java.util.stream.Collectors;
 @Slf4j
 public class SlowMovingReportService {
 
+    private final MdInventoryCatalog mdCatalog;
+
     private final InvHeaderRepo invHeaderRepo;
-    private final WarehouseLocationService warehouseLocationService;
-    private final ItemRepo itemRepo;
-    private final SiteRepo siteRepo;
+
     private final UnitSharedService unitSharedService;
     private final LotMasterRepo lotMasterRepo;
     private final UserService userService;
     private final ConfigService configService;
 
     public List<SlowMovingResponse> generateReport(Long companyId, InventoryReportFilter search, String uid) {
+        RequestContext context = RequestContext.of(companyId, uid);
+        MdInventoryCatalog.CatalogReferences references = mdCatalog.references(
+                context, invHeaderRepo.findLegacyReportDimensions(companyId), true);
+        Set<Long> averageItemIds = mdCatalog.averageCostItemIds(references.getItems().values());
+        Set<Long> otherItemIds = mdCatalog.otherCostItemIds(references.getItems().values());
         // 1. Lấy tất cả giao dịch từ các nguồn
         List<SlowMovingRequest> allTransactions = new ArrayList<>();
 
-        List<SlowMovingRequest> inbound = convertToDTO(invHeaderRepo.Inbound(companyId));
-        List<SlowMovingRequest> outboundAvg = convertToDTO(invHeaderRepo.loadOutboundAverage(companyId));
-        List<SlowMovingRequest> outboundOther = convertToDTO(invHeaderRepo.loadOutboundOther(companyId));
-        List<SlowMovingRequest> adjustment = convertToDTO(invHeaderRepo.Adjustment(companyId));
-        List<SlowMovingRequest> stockTakeAdj = convertToDTO(invHeaderRepo.StockTakeAdjustment(companyId));
-        List<SlowMovingRequest> transfer = convertToDTO(invHeaderRepo.Transfer(companyId));
-        List<SlowMovingRequest> lotSplit = convertToDTO(invHeaderRepo.LotSplit(companyId));
-        List<SlowMovingRequest> transferMerge = convertToDTO(invHeaderRepo.TransferMerge(companyId));
+        List<SlowMovingRequest> inbound = convertToDTO(invHeaderRepo.Inbound(companyId), references);
+        List<SlowMovingRequest> outboundAvg =
+                convertToDTO(invHeaderRepo.loadOutboundAverage(companyId, averageItemIds), references);
+        List<SlowMovingRequest> outboundOther =
+                convertToDTO(invHeaderRepo.loadOutboundOther(companyId, otherItemIds), references);
+        List<SlowMovingRequest> adjustment = convertToDTO(invHeaderRepo.Adjustment(companyId), references);
+        List<SlowMovingRequest> stockTakeAdj =
+                convertToDTO(invHeaderRepo.StockTakeAdjustment(companyId), references);
+        List<SlowMovingRequest> transfer = convertToDTO(invHeaderRepo.Transfer(companyId), references);
+        List<SlowMovingRequest> lotSplit = convertToDTO(invHeaderRepo.LotSplit(companyId), references);
+        List<SlowMovingRequest> transferMerge =
+                convertToDTO(invHeaderRepo.TransferMerge(companyId), references);
 
         log.info("Inbound: {}", inbound.size());
         log.info("OutboundAvg: {}", outboundAvg.size());
@@ -77,12 +94,16 @@ public class SlowMovingReportService {
         allTransactions.addAll(transferMerge);
 
         // 2. Map thông tin vị trí kho
-        Map<String, LocationResolved> locationMap = warehouseLocationService.buildLocationMap(companyId);
+        Map<String, LocationResolved> locationMap = mdCatalog.locationNames(references);
 
         // 3. Map các danh mục
-        Map<String, Item> itemMap = getItemMap(companyId);
+        Map<String, ItemDTO> itemMap = references.getItems().values().stream()
+                .filter(item -> item.getCode() != null)
+                .collect(Collectors.toMap(ItemDTO::getCode, item -> item, (first, ignored) -> first));
         Map<String, String> unitNameMap = getUnitNameMap(companyId);
-        Map<String, String> siteNameMap = getSiteNameMap(companyId);
+        Map<String, String> siteNameMap = references.getSites().values().stream()
+                .filter(site -> site.getCode() != null && site.getName() != null)
+                .collect(Collectors.toMap(SiteDTO::getCode, SiteDTO::getName, (first, ignored) -> first));
         Map<String, String> lotCodeMap = getLotCodeMap(companyId);
         Map<String, BigDecimal> lotAvailableMap = getLotAvailableMap(companyId);
         Map<String, BigDecimal> lotTotalAmountMap = getLotTotalAmountMap(companyId); // Thêm map total_amount
@@ -128,19 +149,28 @@ public class SlowMovingReportService {
 
     // ========== CÁC HÀM HỖ TRỢ ==========
 
-    private List<SlowMovingRequest> convertToDTO(List<Object[]> rawList) {
+    private List<SlowMovingRequest> convertToDTO(List<Object[]> rawList,
+                                                 MdInventoryCatalog.CatalogReferences references) {
         List<SlowMovingRequest> result = new ArrayList<>();
         for (Object[] row : rawList) {
             try {
                 SlowMovingRequest dto = new SlowMovingRequest();
-                dto.setItemCode(toString(row[0]));
+                ItemDTO value0 = row[0] == null ? null
+                        : references.getItems().get(((Number) row[0]).longValue());
+                dto.setItemCode(value0 == null ? null : value0.getCode());
                 dto.setTransactionCode(toString(row[1]));
                 dto.setDocumentNumber(toString(row[2]));
                 dto.setTransDate(toLocalDateTime(row[3]));
                 dto.setLotCode(toString(row[4]));
-                dto.setSiteCode(toString(row[5]));
-                dto.setWarehouseCode(toString(row[6]));
-                dto.setLocationCode(toString(row[7]));
+                SiteDTO value5 = row[5] == null ? null
+                        : references.getSites().get(((Number) row[5]).longValue());
+                dto.setSiteCode(value5 == null ? null : value5.getCode());
+                WarehouseDTO value6 = row[6] == null ? null
+                        : references.getWarehouses().get(((Number) row[6]).longValue());
+                dto.setWarehouseCode(value6 == null ? null : value6.getCode());
+                WarehouseLocationDTO value7 = row[7] == null ? null
+                        : references.getLocations().get(((Number) row[7]).longValue());
+                dto.setLocationCode(value7 == null ? null : value7.getCode());
                 dto.setDescription(toString(row[8]));
                 dto.setCreateBy(toString(row[9]));
                 dto.setQuantity(toBigDecimal(row[10]));
@@ -148,17 +178,14 @@ public class SlowMovingReportService {
                 dto.setAmount(toBigDecimal(row[12]));
                 dto.setTransactionType(toString(row[13]));
                 dto.setCanceled(toBoolean(row[14]));
+                dto.setRefCode(toString(row[15]));
+                dto.setRefType(toString(row[16]));
                 result.add(dto);
             } catch (Exception e) {
                 log.error("Lỗi convert dòng dữ liệu: {}", Arrays.toString(row), e);
             }
         }
         return result;
-    }
-
-    private Map<String, Item> getItemMap(Long companyId) {
-        List<Item> items = itemRepo.findByCompanyId(companyId);
-        return items.stream().filter(item -> item.getCode() != null).collect(Collectors.toMap(Item::getCode, item -> item, (a, b) -> a));
     }
 
     private Map<String, String> getUnitNameMap(Long companyId) {
@@ -170,11 +197,6 @@ public class SlowMovingReportService {
                         UnitInfo::getName,
                         (existing, replacement) -> existing // giữ cái cũ
                 ));
-    }
-
-    private Map<String, String> getSiteNameMap(Long companyId) {
-        List<Site> sites = siteRepo.findByCompanyId(companyId);
-        return sites.stream().filter(site -> site.getCode() != null).collect(Collectors.toMap(Site::getCode, Site::getName, (a, b) -> a));
     }
 
     private Map<String, String> getLotCodeMap(Long companyId) {
@@ -239,7 +261,7 @@ public class SlowMovingReportService {
 
     private SlowMovingRowRequest buildReportRow(SlowMovingRequest txn,
                                                 Map<String, LocationResolved> locationMap,
-                                                Map<String, Item> itemMap,
+                                                Map<String, ItemDTO> itemMap,
                                                 Map<String, String> unitNameMap,
                                                 Map<String, String> siteNameMap,
                                                 Map<String, String> lotCodeMap,
@@ -253,7 +275,7 @@ public class SlowMovingReportService {
             return null;
         }
 
-        Item itemInfo = itemMap.get(txn.getItemCode());
+        ItemDTO itemInfo = itemMap.get(txn.getItemCode());
         if (itemInfo == null) {
             log.debug("Bỏ qua giao dịch do không tìm thấy item: {}", txn.getItemCode());
             return null;
@@ -394,10 +416,8 @@ public class SlowMovingReportService {
 
     private BigDecimal toBigDecimal(Object obj) {
         if (obj == null) return null;
-        if (obj instanceof Number) {
-            return BigDecimal.valueOf(((Number) obj).doubleValue());
-        }
+        if (obj instanceof BigDecimal decimal) return decimal;
+        if (obj instanceof Number number) return new BigDecimal(number.toString());
         return null;
     }
 }
- */

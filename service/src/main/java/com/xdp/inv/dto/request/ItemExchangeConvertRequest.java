@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 
 @Schema(name = "ItemExchangeConvertRequest",
         description = "Yêu cầu quy đổi số lượng theo chế độ triển khai. Cần truyền itemId hoặc itemCode.")
+@Deprecated(forRemoval = true)
 public record ItemExchangeConvertRequest(
         @Schema(description = "ID hàng hóa; được ưu tiên khi truyền đồng thời itemCode", example = "101")
         Long itemId,

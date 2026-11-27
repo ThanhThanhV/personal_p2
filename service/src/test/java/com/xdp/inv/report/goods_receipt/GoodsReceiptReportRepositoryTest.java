@@ -8,6 +8,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterUtils;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.sql.ResultSet;
@@ -32,7 +33,7 @@ class GoodsReceiptReportRepositoryTest {
         GoodsReceiptReportRepository repository = new GoodsReceiptReportRepository(jdbc, new ObjectMapper());
         ReflectionTestUtils.setField(repository, "dbSchema", "scm_inv_service");
 
-        var result = repository.searchHeaders(100L, new GoodsReceiptReportRequest(), 0, 50);
+        var result = repository.searchHeaders(100L, new GoodsReceiptReportRequest(), 0, 50, "{}");
 
         assertThat(result.rows()).isEmpty();
         assertThat(result.totalElements()).isZero();
@@ -48,7 +49,7 @@ class GoodsReceiptReportRepositoryTest {
         GoodsReceiptReportRepository repository = new GoodsReceiptReportRepository(jdbc, new ObjectMapper());
         ReflectionTestUtils.setField(repository, "dbSchema", "scm_inv_service");
 
-        repository.searchHeaders(100L, new GoodsReceiptReportRequest(), 0, 50);
+        repository.searchHeaders(100L, new GoodsReceiptReportRequest(), 0, 50, "{}");
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbc).query(sql.capture(), any(MapSqlParameterSource.class), any(RowMapper.class));
@@ -75,10 +76,31 @@ class GoodsReceiptReportRepositoryTest {
         GoodsReceiptReportRepository repository = new GoodsReceiptReportRepository(jdbc, new ObjectMapper());
         ReflectionTestUtils.setField(repository, "dbSchema", "scm_inv_service");
 
-        var result = repository.searchHeaders(100L, new GoodsReceiptReportRequest(), 99, 10);
+        var result = repository.searchHeaders(100L, new GoodsReceiptReportRequest(), 99, 10, "{}");
 
         assertThat(result.rows()).isEmpty();
         assertThat(result.totalElements()).isEqualTo(51);
         verify(jdbc, times(1)).query(anyString(), any(MapSqlParameterSource.class), any(RowMapper.class));
+    }
+
+    @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    void candidateDimensionsReuseTenantAndDocumentScopeAndBindAllParameters() {
+        NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+        when(jdbc.query(anyString(), any(MapSqlParameterSource.class), any(RowMapper.class))).thenReturn(List.of());
+        GoodsReceiptReportRepository repository = new GoodsReceiptReportRepository(jdbc, new ObjectMapper());
+        ReflectionTestUtils.setField(repository, "dbSchema", "scm_inv_service");
+        GoodsReceiptReportRequest request = new GoodsReceiptReportRequest();
+
+        assertThat(repository.findDimensions(100L, request)).isEmpty();
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<MapSqlParameterSource> parameters = ArgumentCaptor.forClass(MapSqlParameterSource.class);
+        verify(jdbc).query(sql.capture(), parameters.capture(), any(RowMapper.class));
+        NamedParameterUtils.buildValueArray(NamedParameterUtils.parseSqlStatement(sql.getValue()), parameters.getValue(), null);
+        assertThat(sql.getValue()).contains("ih.company_id = :companyId", "ih.document_date >=", "ih.document_date <=",
+                        "target.ref_type = 'target'", "candidate.ref_type = 'source'", "filter_lines")
+                .doesNotContain("scm_inv_service.item ", "scm_inv_service.site ", "scm_inv_service.warehouse ",
+                        "scm_inv_service.warehouse_location ", "scm_inv_service.category ", "LIMIT :limit", "matching_headers AS");
     }
 }

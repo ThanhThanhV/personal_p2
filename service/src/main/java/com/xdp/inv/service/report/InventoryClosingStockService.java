@@ -1,25 +1,34 @@
-/**
 package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.report.filter.InventoryReportFilter;
 import com.xdp.inv.dto.report.response.InventoryClosingStockResponse;
 import com.xdp.inv.dto.request.ItemInfo;
-import com.xdp.inv.model.Item;
-import com.xdp.inv.model.Site;
-import com.xdp.inv.model.Warehouse;
-import com.xdp.inv.repository.*;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.repository.ItemSiteHistoryRepo;
+import com.xdp.inv.repository.ItemWarehouseHistoryRepo;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Deprecated(forRemoval = true)
 @Slf4j
@@ -27,13 +36,13 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 public class InventoryClosingStockService {
 
+    private final MdInventoryCatalog mdCatalog;
+
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final ItemWarehouseHistoryRepo itemWarehouseHistoryRepo;
     private final ItemSiteHistoryRepo itemSiteHistoryRepo;
-    private final ItemRepo itemRepo;
-    private final WarehouseRepo warehouseRepo;
-    private final SiteRepo siteRepo;
+
     private final InventoryReportService inventoryReportService;
 
     @Transactional(readOnly = true)
@@ -43,6 +52,13 @@ public class InventoryClosingStockService {
 
         List<Long> warehouseIds = resolveWarehouseCodes(companyId, search.getWarehouseCodes());
         List<Long> itemIds = resolveItemCodes(companyId, search.getItemCodes());
+
+        // Mã đã lọc nhưng MD không tìm thấy phải trả rỗng, không biến thành lấy toàn bộ công ty.
+        if (search.getItemCodes() != null && !search.getItemCodes().isEmpty() && itemIds.isEmpty()
+                ||
+                search.getWarehouseCodes() != null && !search.getWarehouseCodes().isEmpty() && warehouseIds.isEmpty()) {
+            return Collections.emptyList();
+        }
 
         boolean itemIdsEmpty = itemIds.isEmpty();
         boolean warehouseIdsEmpty = warehouseIds.isEmpty();
@@ -173,25 +189,24 @@ public class InventoryClosingStockService {
 
     private List<Long> resolveWarehouseCodes(Long companyId, List<String> codes) {
         if (codes == null || codes.isEmpty()) return Collections.emptyList();
-        try (Stream<Warehouse> stream = warehouseRepo.findByCompanyIdAndCodeIn(companyId, new HashSet<>(codes))) {
-            return stream.map(Warehouse::getId).collect(Collectors.toList());
+        try (Stream<WarehouseDTO> stream = mdCatalog.warehousesByCodes(RequestContext.of(companyId, "system"), new HashSet<>(codes)).values().stream()) {
+            return stream.map(WarehouseDTO::getId).collect(Collectors.toList());
         }
     }
 
     private List<Long> resolveItemCodes(Long companyId, List<String> codes) {
         if (codes == null || codes.isEmpty()) return Collections.emptyList();
-        return itemRepo.findByCompanyIdAndCodeIn(companyId, new HashSet<>(codes))
-                .stream().map(Item::getId).collect(Collectors.toList());
+        return mdCatalog.itemsByCodes(RequestContext.of(companyId, "system"), new HashSet<>(codes)).values()
+                .stream().map(ItemDTO::getId).collect(Collectors.toList());
     }
 
     private Map<Long, String> fetchWarehouseCodeMap(Long companyId) {
-        return warehouseRepo.findByCompanyId(companyId).stream()
-                .collect(Collectors.toMap(Warehouse::getId, Warehouse::getCode, (a, b) -> a));
+        return mdCatalog.allWarehouses(RequestContext.of(companyId, "system")).stream()
+                .collect(Collectors.toMap(WarehouseDTO::getId, WarehouseDTO::getCode, (a, b) -> a));
     }
 
     private Map<Long, String> fetchSiteCodeMap(Long companyId) {
-        return siteRepo.findByCompanyId(companyId).stream()
-                .collect(Collectors.toMap(Site::getId, Site::getCode, (a, b) -> a));
+        return mdCatalog.allSites(RequestContext.of(companyId, "system")).stream()
+                .collect(Collectors.toMap(SiteDTO::getId, SiteDTO::getCode, (a, b) -> a));
     }
 }
- */

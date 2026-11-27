@@ -1,7 +1,12 @@
 package com.xdp.inv.dto.response;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.xdp.inv.service.LotAssignmentPolicyService.ReceiptCatalogs;
+import com.xdp.inv.service.PackagingResolverService.Snapshot;
 import com.xdp.inv.utils.ValidateUtils.ItemStorageDuplicates;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
@@ -35,6 +40,10 @@ public class RefTransactionResponse {
     @Schema(hidden = true)
     @Builder.Default
     ItemStorageDuplicates itemStorageDuplicates = new ItemStorageDuplicates();
+
+    @JsonIgnore
+    @Builder.Default
+    Snapshot packagingSnapshot = Snapshot.empty();
 
     @Schema(description = "Is công ty")
     boolean isCompany;

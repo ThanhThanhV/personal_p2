@@ -1,13 +1,9 @@
 package com.xdp.inv.report.item_history.repository;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.report.common.ReportFilterUtils;
 import com.xdp.inv.report.item_history.dto.ItemHistoryReportRequest;
 import com.xdp.inv.report.item_history.dto.ItemHistoryReportRow;
 import com.xdp.inv.report.item_history.dto.ItemHistoryReportSort;
-import com.xdp.inv.report.item_history.dto.ItemUnitExchange;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
@@ -22,7 +18,6 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 
 // Lịch sử: gom GR/GI/TRANSFER/SPLIT/MERGE và ADJ; tăng dương, giảm âm, hủy đảo dấu.
 // ADJ giữ tham chiếu từng dòng; tiền transaction phân bổ theo lượng lô, không cần join audit.
@@ -37,13 +32,13 @@ public class ItemHistoryReportCustomRepository {
     private static final String REPORT_SQL = loadSql();
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
-    private final ObjectMapper objectMapper;
 
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String dbSchema;
 
     // Thực thi SQL và ánh xạ kết quả. Nguồn dữ liệu, công thức và thứ tự gom/lọc được mô tả ở đầu class và
     // file SQL tương ứng.
+    /** Giai đoạn 2: phiên bản đọc danh mục Kho.
     public Dataset search(
             Long cid,
             ItemHistoryReportRequest request,
@@ -58,6 +53,58 @@ public class ItemHistoryReportCustomRepository {
                         this::mapRow);
         long total = rows.isEmpty() ? 0 : rows.getFirst().totalElements();
         return new Dataset(rows.stream().map(DataRow::row).toList(), total);
+    }
+    */
+
+    public Dataset search(
+            Long cid,
+            ItemHistoryReportRequest request,
+            int page,
+            int size,
+            ItemHistoryReportSort sort,
+            String direction, String catalog) {
+        List<DataRow> rows =
+                jdbcTemplate.query(
+                        REPORT_SQL.replace("{schema}", dbSchema),
+                        parameters(cid, request, page, size, sort, direction).addValue("catalog", catalog),
+                        this::mapRow);
+        long total = rows.isEmpty() ? 0 : rows.getFirst().totalElements();
+        return new Dataset(rows.stream().map(DataRow::row).toList(), total);
+    }
+
+    /** Dimensions nguồn trong kỳ để nạp MD một lần, không đọc bảng danh mục Kho. */
+    public List<Object[]> findDimensions(Long cid, ItemHistoryReportRequest request) {
+        if (!dbSchema.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+            throw new IllegalArgumentException("Invalid inventory schema");
+        }
+        String sql = """
+                SELECT DISTINCT item_id, site_id, warehouse_id FROM (
+                    SELECT t.item_id, t.site_id, t.warehouse_id, h.trans_date
+                    FROM {schema}.inv_transaction t
+                    JOIN {schema}.inv_header h ON h.company_id = t.company_id AND h.id = t.inv_header_id
+                    WHERE h.company_id = :companyId AND h.status = 1 AND h.transaction IN ('GR', 'GI', 'ADJ-IN', 'ADJ-OUT')
+                    UNION
+                    SELECT CASE WHEN h.transaction = 'TRANSFER' THEN t.item_id ELSE COALESCE(it.item_id, t.item_id) END,
+                        t.site_id, t.warehouse_id, h.trans_date
+                    FROM {schema}.lot_transaction t
+                    JOIN {schema}.inv_header h ON h.company_id = t.company_id AND h.id = t.inv_header_id
+                    LEFT JOIN {schema}.inv_transaction it ON it.company_id = t.company_id AND it.id = t.inv_transaction_id
+                    WHERE h.company_id = :companyId AND h.status = 1 AND h.transaction IN ('GI', 'TRANSFER', 'ADJ-IN', 'ADJ-OUT')
+                    UNION
+                    SELECT t.item_id, t.site_id, t.warehouse_id, t.trans_date
+                    FROM {schema}.lot_history t
+                    JOIN {schema}.lot_master lot ON lot.company_id = t.company_id AND lot.id = t.lot_id AND lot.item_id = t.item_id
+                    JOIN {schema}.inv_header h ON h.company_id = lot.company_id AND h.id = lot.inv_header_id
+                    WHERE h.company_id = :companyId AND h.status = 1 AND t.action IN ('SPLIT', 'MERGE')
+                        AND (t.action = 'MERGE' OR h.transaction = 'GR')
+                ) source
+                WHERE (CAST(:fromDate AS timestamp) IS NULL OR trans_date >= CAST(:fromDate AS timestamp))
+                    AND (CAST(:toDate AS timestamp) IS NULL OR trans_date <= CAST(:toDate AS timestamp))
+                    AND (-1 IN (:itemIds) OR item_id IN (:itemIds))
+                """.replace("{schema}", dbSchema);
+        return jdbcTemplate.query(sql, parameters(cid, request, 0, 1, ItemHistoryReportSort.TRANSACTION_DATE, "DESC"),
+                (rs, rowNum) -> new Object[]{nullableLong(rs, "item_id"), nullableLong(rs, "site_id"),
+                        nullableLong(rs, "warehouse_id"), null});
     }
 
     private MapSqlParameterSource parameters(
@@ -97,8 +144,9 @@ public class ItemHistoryReportCustomRepository {
 
     // Ánh xạ cột/JSON đã tổng hợp trong SQL sang dữ liệu báo cáo; không tính lại nghiệp vụ hay gom snapshot
     // thêm tại bước mapping.
+    /** Giai đoạn 2: phiên bản đọc danh mục Kho.
     private DataRow mapRow(ResultSet rs, int rowNum) throws SQLException {
-        java.sql.Timestamp date = rs.getTimestamp("transaction_date");
+        Timestamp date = rs.getTimestamp("transaction_date");
         ItemHistoryReportRow row =
                 new ItemHistoryReportRow(
                         nullableLong(rs, "item_id"),
@@ -131,7 +179,36 @@ public class ItemHistoryReportCustomRepository {
                 );
         return new DataRow(row, rs.getLong("total_elements"));
     }
+    */
 
+    private DataRow mapRow(ResultSet rs, int rowNum) throws SQLException {
+        Timestamp date = rs.getTimestamp("transaction_date");
+        ItemHistoryReportRow row =
+                new ItemHistoryReportRow(
+                        nullableLong(rs, "item_id"),
+                        nullableLong(rs, "site_id"),
+                        nullableLong(rs, "warehouse_id"),
+                        rs.getString("transaction_type"),
+                        nullableLong(rs, "lot_id"),
+                        rs.getString("batch_number"),
+                        rs.getString("transaction_code"),
+                        rs.getString("document_number"),
+                        date == null ? null : date.toInstant(),
+                        rs.getBigDecimal("quantity"),
+                        rs.getBigDecimal("unit_cost"),
+                        rs.getBigDecimal("amount"),
+                        rs.getObject("canceled", Boolean.class),
+                        rs.getString("ref_code"),
+                        rs.getString("ref_type"),
+                        rs.getString("exchange_unit"),
+                        rs.getString("ref_header_code"),
+                        nullableLong(rs, "ref_id"),
+                        rs.getString("adjustment_type")
+                );
+        return new DataRow(row, rs.getLong("total_elements"));
+    }
+
+    /** Giai đoạn 2: phiên bản đọc danh mục Kho.
     private List<ItemUnitExchange> exchanges(String json) throws SQLException {
         if (json == null || json.isBlank()) return List.of();
         try {
@@ -140,6 +217,9 @@ public class ItemHistoryReportCustomRepository {
             throw new SQLException("Cannot map item unit exchanges", exception);
         }
     }
+    */
+
+
 
     private Long nullableLong(ResultSet rs, String column) throws SQLException {
         long value = rs.getLong(column);

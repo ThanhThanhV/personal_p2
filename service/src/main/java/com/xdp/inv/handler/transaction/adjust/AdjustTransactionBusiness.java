@@ -1,11 +1,12 @@
 package com.xdp.inv.handler.transaction.adjust;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
-import com.xdp.inv.service.ItemExchangeService;
+import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.service.PackagingResolverService;
 import com.xdp.inv.service.support.EntityReferenceResolver;
@@ -14,7 +15,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
@@ -51,8 +51,8 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         return StaticContextAccessor.getBean(InvAccountingService.class);
     }
 
-    protected ItemExchangeService itemExchangeService() {
-        return StaticContextAccessor.getBean(ItemExchangeService.class);
+    protected MdItemExchangeService mdItemExchangeService() {
+        return StaticContextAccessor.getBean(MdItemExchangeService.class);
     }
 
     protected PackagingResolverService packagingResolverService() {
@@ -104,7 +104,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         record.setStandardCost(itemDTO.getStandardCost());
 
         ApplicationConstants.ValidationCode packagingError =
-                packagingResolverService().resolve(context, header.getTransaction(), record);
+                packagingResolverService().resolve(header.getTransaction(), record, refResponse.getPackagingSnapshot());
         if (packagingError != null) {
             handleInfoMessages(showError, infoMessages, checkId, "itemPackagingId", packagingError);
             return;
@@ -160,7 +160,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         BigDecimal baseQuantity = Optional.ofNullable(record.getQuantity()).orElse(BigDecimal.ZERO);
         String baseUnit = record.getUnit();
         if (!Objects.equals(record.getUnit(), itemDTO.getUnit()) && ObjectUtils.isNotEmpty(baseQuantity)) {
-            baseQuantity = itemExchangeService()
+            baseQuantity = mdItemExchangeService()
                     .convertQuantity(context, itemDTO.getCode(), record.getUnit(), itemDTO.getUnit(), record.getQuantity(), itemDTO);
             baseUnit = itemDTO.getUnit();
         }

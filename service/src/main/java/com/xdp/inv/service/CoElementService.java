@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.integration.MasterDataService;
 import com.xdp.inv.model.CoElement;
@@ -26,13 +27,14 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 public class CoElementService {
     private final CoElementRepo repo;
+    private final MdInventoryCatalog mdCatalog;
     private final InvAccountingRepo invAccountingRepo;
     private final MasterDataService masterDataService;
 
     @Transactional(readOnly = true)
     public List<InvAccountDTO> getByHeaderId(RequestContext context, Long headerId) {
 
-        try (Stream<AccountResponse> stream = invAccountingRepo.getInvAccountByHeader(context.getCompanyId(), headerId)) {
+        try (Stream<AccountResponse> stream = mdCatalog.readCatalogRows(context, invAccountingRepo.getInvAccountByHeader(context.getCompanyId(), headerId)).stream()) {
             List<InvAccountDTO> accounts = stream.map(e -> JsonObject.mapFrom(e).mapTo(InvAccountDTO.class)).toList();
             if (accounts.isEmpty()) {
                 return Collections.emptyList();

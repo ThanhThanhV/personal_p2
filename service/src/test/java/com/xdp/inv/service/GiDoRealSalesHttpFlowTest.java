@@ -1,20 +1,28 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.wms.service.WmsConfigService;
+import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import com.xdp.inv.integration.MdInventoryCatalog;
+
+import com.xdp.inv.integration.MdItemExchangeService;
+
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.dto.projection.GiDoIssueLine;
 import com.xdp.inv.handler.sync_calculation.gi.GICalculationHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.RefUsageRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.service.external.DoInventoryReferenceClient;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -48,13 +56,13 @@ class GiDoRealSalesHttpFlowTest {
         ReflectionTestUtils.setField(client, "serviceKey", "simulation-key");
         InvTransactionRepo transactions = mock(InvTransactionRepo.class);
         ItemWarehouseAllocationRepo allocations = mock(ItemWarehouseAllocationRepo.class);
-        ItemExchangeService exchanges = mock(ItemExchangeService.class);
+        MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
         ItemWarehouseService stocks = mock(ItemWarehouseService.class);
-        WarehouseService warehouses = mock(WarehouseService.class);
-        WarehouseLocationService locations = mock(WarehouseLocationService.class);
-        SiteService sites = mock(SiteService.class);
+        MdInventoryCatalog catalog = mock(MdInventoryCatalog.class);
         GiDoReferenceService service = new GiDoReferenceService(
-                client, transactions, allocations, exchanges, stocks, warehouses, locations, sites);
+                client, transactions, allocations, mdItemExchangeService, stocks, catalog, mock(RefUsageRepo.class),
+                new StaticListableBeanFactory().getBeanProvider(WmsConfigService.class),
+                new StaticListableBeanFactory().getBeanProvider(WmsTaskLineRepo.class));
         InvHeader header = InvHeader.builder().id(100L).code("GI-HTTP-001").transType("GI-SO").build();
         ItemDTO item = ItemDTO.builder().id(10L).companyId(137L).code("HH-001").name("Thép tấm").unit("PCS").build();
         ItemWarehouseDTO stock = ItemWarehouseDTO.builder().id(500L).itemId(10L).siteId(20L).warehouseId(30L)
@@ -74,17 +82,17 @@ class GiDoRealSalesHttpFlowTest {
         when(allocations.findData(eq(137L), anySet(), anySet(), any(), anySet())).thenAnswer(call ->
                 submitted.get() && "GI".equals(call.getArgument(3)) ? Stream.of(own) : Stream.empty());
         when(allocations.streamGiDoHoldDetails(eq(137L), anySet())).thenAnswer(call -> Stream.empty());
-        when(exchanges.getItemMapWithExchanges(context, Set.of(10L))).thenReturn(Map.of(10L, item));
-        when(exchanges.convertQuantity(eq(10L), any(), eq("PCS"), any(), eq(item))).thenAnswer(call -> {
+        when(mdItemExchangeService.loadMdItemsWithExchanges(context, Set.of(10L))).thenReturn(Map.of(10L, item));
+        when(mdItemExchangeService.convertQuantity(eq(10L), any(), eq("PCS"), any(), eq(item))).thenAnswer(call -> {
             BigDecimal quantity = call.getArgument(3);
             return "BOX".equals(call.getArgument(1)) ? quantity.multiply(BigDecimal.TEN) : quantity;
         });
         when(stocks.getItemWarehouseDTOByIdsMap(eq(context), anySet(), anySet(), anySet()))
                 .thenReturn(Map.of("stock", stock));
         when(stocks.buildItemWarehouseKey("PCS", 10L, 20L, 30L, null)).thenReturn("stock");
-        when(warehouses.findMapByIds(context, Set.of(30L))).thenReturn(Map.of(30L,
+        when(catalog.warehousesByIds(context, Set.of(30L))).thenReturn(Map.of(30L,
                 WarehouseDTO.builder().id(30L).siteId(20L).siteCode("SITE-A").code("WH-A").name("Kho A").build()));
-        when(sites.findMapByIds(context, Set.of(20L))).thenReturn(Map.of(20L,
+        when(catalog.sitesByIds(context, Set.of(20L))).thenReturn(Map.of(20L,
                 SiteDTO.builder().id(20L).code("SITE-A").isLocation(false).status(1).build()));
 
         // Lưu: Item/Site/kho so bằng mã, ID SO cố ý khác ID Kho. Lượng còn được SO chuẩn hóa từ 100 PCS → 10 BOX.

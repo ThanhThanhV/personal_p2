@@ -19,8 +19,9 @@ import java.time.Instant;
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
-@Schema(description = "Báo cáo tồn kho hiện tại tại một vị trí, vật tư và lô cụ thể. Mã/tên được join trực tiếp từ dữ liệu master trong DB.")
+@Schema(description = "Báo cáo tồn kho hiện tại tại một vị trí, vật tư và lô cụ thể. Mã/tên được bổ sung theo batch từ MD.")
 public class ItemLocationViewDTO {
+
     @Schema(description = "ID dòng tồn vị trí")
     Long id;
 
@@ -116,6 +117,33 @@ public class ItemLocationViewDTO {
 
     @Schema(description = "Thời điểm cập nhật tồn gần nhất")
     Instant modifiedDate;
+
+    /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
+    public ItemLocationViewDTO(
+            Long id, Long siteId, Long warehouseId, Long locationId, String locationType, Long itemId, Long lotId,
+            String lotCode, Instant lotReceiverDate, Instant lotExpiredDate, String unit, BigDecimal onHand,
+            BigDecimal allocated, BigDecimal available, BigDecimal allocatedSo, BigDecimal allocatedGi,
+            Integer status, Instant createDate, Instant modifiedDate) {
+        this.id = id;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
+        this.locationType = locationType;
+        this.itemId = itemId;
+        this.lotId = lotId;
+        this.lotCode = lotCode;
+        this.lotReceiverDate = lotReceiverDate;
+        this.lotExpiredDate = lotExpiredDate;
+        this.unit = unit;
+        this.onHand = onHand;
+        this.allocated = allocated;
+        this.available = available;
+        this.allocatedSo = allocatedSo;
+        this.allocatedGi = allocatedGi;
+        this.status = status;
+        this.createDate = createDate;
+        this.modifiedDate = modifiedDate;
+    }
 
     public static ItemLocationViewDTO from(ItemLocationViewProjection row) {
         return ItemLocationViewDTO.builder()

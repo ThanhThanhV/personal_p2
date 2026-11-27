@@ -1,5 +1,14 @@
 package com.xdp.inv.service.report;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.dto.report.response.InvHeaderResponse;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+
 import com.xdp.inv.dto.filter.InvHeaderFilter;
 import com.xdp.inv.dto.report.request.OpeningBalanceRequest;
 import com.xdp.inv.dto.report.request.PeriodTransactionRequest;
@@ -7,10 +16,6 @@ import com.xdp.inv.dto.report.request.TransactionRequest;
 import com.xdp.inv.dto.request.*;
 import com.xdp.inv.dto.report.response.InventoryReportResponse;
 import com.xdp.inv.dto.report.filter.InventoryReportFilter;
-import com.xdp.inv.model.Category;
-import com.xdp.inv.model.Item;
-import com.xdp.inv.model.Site;
-import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.utils.helper.ConfigUtils;
@@ -19,7 +24,6 @@ import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -40,12 +44,14 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class InventoryReportService {
 
+    private final MdInventoryCatalog mdCatalog;
+
+
     private final InvHeaderRepo invHeaderRepo;
-    private final ItemRepo itemRepo;
-    private final WarehouseRepo warehouseRepo;
-    private final SiteRepo siteRepo;
+
+
     private final UnitSharedService unitSharedService;
-    private final CategoryRepo categoryRepo;
+
     private final ConfigService configService;
     private final ItemSiteHistoryRepo itemSiteHistoryRepo;
     private final ItemWarehouseHistoryRepo itemWarehouseHistoryRepo;
@@ -141,7 +147,6 @@ public class InventoryReportService {
         return result;
     }
 
-    /**
     @Deprecated(forRemoval = true)
     public List<FullDataRequest> computeFullData(Long companyId, InventoryReportFilter search) {
         Instant startInstant = search.getStartDate() != null ? search.getStartDate() : Instant.EPOCH;
@@ -189,7 +194,6 @@ public class InventoryReportService {
         return buildFullData(periodMap, openingMap, itemInfoMap, siteNameMap, warehouseNameMap,
                 openingOnHandMap, openingAverageCostMap, companyId);
     }
-     */
 
     /**
      * Báo cáo tồn kho nhóm theo site.
@@ -200,8 +204,8 @@ public class InventoryReportService {
     @Deprecated(forRemoval = true)
     public List<InventoryReportResponse> reportBySite(Long companyId, InventoryReportFilter search) {
         List<InventoryReportResponse> flat = report(companyId, search);
-        Set<String> stockItemCodes = itemRepo.findByCompanyIdAndStockTrue(companyId).stream()
-                .map(Item::getCode)
+        Set<String> stockItemCodes = mdCatalog.allItems(RequestContext.of(companyId, "system")).stream().filter(item -> Boolean.TRUE.equals(item.getStock())).toList().stream()
+                .map(ItemDTO::getCode)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         flat.removeIf(row -> !stockItemCodes.contains(row.getItemCode()));
@@ -375,6 +379,7 @@ public class InventoryReportService {
     }
      */
 
+    /** Giai đoạn 2: luồng cũ đọc danh mục Kho.
     public List<TransactionRequest> loadAllTransactionsByFilter(InvHeaderFilter filter) {
 
         List<TransactionRequest> list = new ArrayList<>();
@@ -406,25 +411,74 @@ public class InventoryReportService {
                 ))
                 .values());
     }
+    */
 
-    @Cacheable(value = "siteNames", key = "#companyId")
+    public List<TransactionRequest> loadAllTransactionsByFilter(InvHeaderFilter filter) {
+
+        List<TransactionRequest> list = new ArrayList<>();
+
+        // MD chỉ cấp cấu hình giá và tên hàng để lọc; query giữ dimensions/số liệu nghiệp vụ.
+        Set<Long> itemIds = invHeaderRepo.findReportItemIds(filter);
+        if (itemIds.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, ItemDTO> items = mdCatalog.itemsByIds(RequestContext.of(filter.getCompanyId(), "system"), itemIds);
+        if (!items.keySet().containsAll(itemIds)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+        }
+        Set<Long> averageItemIds = mdCatalog.averageCostItemIds(items.values());
+        Set<Long> otherItemIds = mdCatalog.otherCostItemIds(items.values());
+        List<Long> matchingItemIds = items.values().stream()
+                .filter(item -> filter.getItemNameList() == null || filter.getItemNameList().isEmpty()
+                        || filter.getItemNameList().contains(item.getName()))
+                .map(ItemDTO::getId).toList();
+        if (matchingItemIds.isEmpty()) {
+            return List.of();
+        }
+        InvHeaderFilter queryFilter = InvHeaderFilter.builder()
+                .companyId(filter.getCompanyId()).warehouseIdList(filter.getWarehouseIdList())
+                .siteIdList(filter.getSiteIdList()).itemIdList(matchingItemIds)
+                .itemNameList(filter.getItemNameList()).startDate(filter.getStartDate()).endDate(filter.getEndDate())
+                .build();
+        List<Object[]> inbound = invHeaderRepo.loadInboundKByFilter(queryFilter);
+        List<Object[]> outboundAlert = invHeaderRepo.loadOutboundAlertKByFilter(queryFilter, averageItemIds);
+        List<Object[]> otherOutbound = invHeaderRepo.loadOtherOutboundKByFilter(queryFilter, otherItemIds);
+        List<InvHeaderResponse> adjustment = invHeaderRepo.loadAdjustmentByFilter(queryFilter);
+        List<InvHeaderResponse> stockTakeAdjustment = invHeaderRepo.loadStockTakeAdjustmentByFilter(queryFilter);
+        List<InvHeaderResponse> transfer = invHeaderRepo.loadTransferByFilter(queryFilter);
+        List<InvHeaderResponse> lotSplit = invHeaderRepo.loadLotSplitByFilter(queryFilter);
+        List<InvHeaderResponse> transferMerge = invHeaderRepo.loadTransferMergeByFilter(queryFilter);
+
+        inbound.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        outboundAlert.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        otherOutbound.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        adjustment.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        stockTakeAdjustment.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        transfer.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        lotSplit.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        transferMerge.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+
+        return new ArrayList<>(list.stream()
+                .collect(Collectors.toMap(
+                        t -> Arrays.asList(t.getTransactionCode(), t.getLotId(), t.getItemId(), t.getSiteId(), t.getWarehouseId()),
+                        Function.identity(),
+                        (existing, replacement) -> existing
+                ))
+                .values());
+    }
     public Map<Long, String> fetchSiteNameMap(Long companyId) {
-        return siteRepo.findByCompanyId(companyId).stream()
-                .collect(Collectors.toMap(Site::getId, Site::getName));
+        return mdCatalog.allSites(RequestContext.of(companyId, "system")).stream()
+                .collect(Collectors.toMap(SiteDTO::getId, SiteDTO::getName));
     }
-
-    @Cacheable(value = "warehouseNames", key = "#companyId")
     public Map<Long, String> fetchWarehouseNameMap(Long companyId) {
-        return warehouseRepo.findByCompanyId(companyId).stream()
-                .collect(Collectors.toMap(Warehouse::getId, Warehouse::getName));
+        return mdCatalog.allWarehouses(RequestContext.of(companyId, "system")).stream()
+                .collect(Collectors.toMap(WarehouseDTO::getId, WarehouseDTO::getName));
     }
-
-    @Cacheable(value = "itemInfo", key = "#companyId")
     public Map<Long, ItemInfo> fetchItemInfoMap(Long companyId) {
-        Map<String, String> categoryNameMap = categoryRepo.findByCompanyId(companyId).stream()
+        Map<String, String> categoryNameMap = mdCatalog.allCategories(RequestContext.of(companyId, "system")).stream()
                 .collect(Collectors.toMap(
                         c -> c.getId() + "_" + c.getType(),
-                        Category::getName
+                        CategoryDetailsDTO::getName
                 ));
 
         Map<String, UnitInfo> unitMap;
@@ -442,10 +496,10 @@ public class InventoryReportService {
             unitMap = Collections.emptyMap();
         }
 
-        List<Item> items = itemRepo.findByCompanyId(companyId);
+        List<ItemDTO> items = mdCatalog.allItems(RequestContext.of(companyId, "system"));
         Map<Long, ItemInfo> map = new HashMap<>(items.size());
 
-        for (Item item : items) {
+        for (ItemDTO item : items) {
             String unitName = Optional.ofNullable(item.getUnit())
                     .map(unitMap::get)
                     .map(UnitInfo::getName)
@@ -805,11 +859,11 @@ public class InventoryReportService {
                     .add(pt.getGtGopGiamTk())
                     .abs(), scale));
 
-            // Closing balance
+            // Outbound is displayed as a magnitude; subtract it regardless of the source sign.
             BigDecimal closingQuantity = ConfigUtils.scale(
-                    slTonDau.add(SlNhapTK).add(SlXuatTK), exScale);
+                    slTonDau.add(SlNhapTK).subtract(SlXuatTK.abs()), exScale);
             BigDecimal closingAmount = ConfigUtils.scale(
-                    gtTonDau.add(GtNhapTK).add(GtXuatTK), scale);
+                    gtTonDau.add(GtNhapTK).subtract(GtXuatTK.abs()), scale);
             fd.setSlTonCuoi(closingQuantity);
             fd.setGtTonCuoi(normalizeClosingAmount(closingQuantity, closingAmount));
 

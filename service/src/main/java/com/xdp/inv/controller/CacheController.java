@@ -1,3 +1,4 @@
+/** Cache danh mục đã chuyển sang MD; giữ source để gỡ ở giai đoạn 4.
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.CacheFlushRequest;
@@ -5,10 +6,7 @@ import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
-import com.xdp.scm_inv.sdk.client.CategoryClient;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
+import com.xdp.inv.service.support.CatalogCacheMaintenance;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -35,10 +33,7 @@ import java.util.Set;
 public class CacheController {
 
     RedissonClient redissonClient;
-    ItemClient itemClient;
-    WarehouseClient warehouseClient;
-    SiteClient siteClient;
-    CategoryClient categoryClient;
+    CatalogCacheMaintenance catalogCache;
 
     @PostMapping("/flush")
     @Operation(summary = "Flush cache of item, warehouse, site, and category (fully, by company, or by specific ids/codes)")
@@ -69,37 +64,37 @@ public class CacheController {
 
                 // Item IDs/Codes
                 if (ObjectUtils.isNotEmpty(request.getItemIds())) {
-                    itemClient.removeCache(context, request.getItemIds());
+                    catalogCache.removeItemIds(context, request.getItemIds());
                     results.put("deletedItemIdsCount", request.getItemIds().size());
                 }
                 if (ObjectUtils.isNotEmpty(request.getItemCodes())) {
-                    itemClient.removeCacheByIndex(context, "code", request.getItemCodes());
+                    catalogCache.removeItemCodes(context, request.getItemCodes());
                     results.put("deletedItemCodesCount", request.getItemCodes().size());
                 }
 
                 // Warehouse IDs/Codes
                 if (ObjectUtils.isNotEmpty(request.getWarehouseIds())) {
-                    warehouseClient.removeCache(context, request.getWarehouseIds());
+                    catalogCache.removeWarehouseIds(context, request.getWarehouseIds());
                     results.put("deletedWarehouseIdsCount", request.getWarehouseIds().size());
                 }
                 if (ObjectUtils.isNotEmpty(request.getWarehouseCodes())) {
-                    warehouseClient.removeCacheByIndex(context, "code", request.getWarehouseCodes());
+                    catalogCache.removeWarehouseCodes(context, request.getWarehouseCodes());
                     results.put("deletedWarehouseCodesCount", request.getWarehouseCodes().size());
                 }
 
                 // Site IDs/Codes
                 if (ObjectUtils.isNotEmpty(request.getSiteIds())) {
-                    siteClient.removeCache(context, request.getSiteIds());
+                    catalogCache.removeSiteIds(context, request.getSiteIds());
                     results.put("deletedSiteIdsCount", request.getSiteIds().size());
                 }
                 if (ObjectUtils.isNotEmpty(request.getSiteCodes())) {
-                    siteClient.removeCacheByIndex(context, "code", request.getSiteCodes());
+                    catalogCache.removeSiteCodes(context, request.getSiteCodes());
                     results.put("deletedSiteCodesCount", request.getSiteCodes().size());
                 }
 
                 // Category IDs
                 if (ObjectUtils.isNotEmpty(request.getCategoryIds())) {
-                    categoryClient.removeCache(context, request.getCategoryIds());
+                    catalogCache.removeCategoryIds(context, request.getCategoryIds());
                     results.put("deletedCategoryIdsCount", request.getCategoryIds().size());
                 }
 
@@ -160,3 +155,5 @@ public class CacheController {
         }
     }
 }
+
+*/

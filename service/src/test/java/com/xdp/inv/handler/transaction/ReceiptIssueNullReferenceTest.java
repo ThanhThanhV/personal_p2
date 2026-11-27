@@ -1,5 +1,10 @@
 package com.xdp.inv.handler.transaction;
 
+import com.xdp.inv.integration.MdItemExchangeService;
+
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.gr.BaseGRTransactionBusiness;
 import com.xdp.inv.handler.transaction.gi.BaseGITransactionBusiness;
@@ -50,10 +55,10 @@ class ReceiptIssueNullReferenceTest {
         when(accounting.processInvAccounting(any(), any(InvHeader.class), any(), any(), anyBoolean(), anyMap()))
                 .thenReturn(true);
         var business = business(direction, accounting, insufficient);
-        ItemExchangeService exchanges = mock(ItemExchangeService.class);
-        when(exchanges.convertQuantity(anyLong(), anyString(), anyString(), any(), any()))
+        MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
+        when(mdItemExchangeService.convertQuantity(anyLong(), anyString(), anyString(), any(), any(ItemDTO.class)))
                 .thenAnswer(call -> call.getArgument(3));
-        ReflectionTestUtils.setField(business, "quantityPolicyService", exchanges);
+        ReflectionTestUtils.setField(business, "mdItemExchangeService", mdItemExchangeService);
         var errors = new ConcurrentHashMap<Long, List<InfoMessageDTO>>();
         assertThatCode(() -> business.processBusiness(RequestContext.of(137L, "test"),
                 InvHeader.builder().id(99L).transaction(direction).build(),
@@ -78,7 +83,7 @@ class ReceiptIssueNullReferenceTest {
 
     private AbstractBusinessHandler<InvTransactionDTO> business(String direction, InvAccountingService accounting, boolean insufficient) {
         var packaging = mock(PackagingResolverService.class);
-        var resolver = new EntityReferenceResolver(null, null, null, null);
+        EntityReferenceResolver resolver = new EntityReferenceResolver(null);
         LotAssignmentPolicyService lotPolicy = new LotAssignmentPolicyService(mock(ManualLotReceiptCustomRepo.class));
         var lots = mock(LotService.class);
         when(lots.processUpdateLot(any(), anyBoolean(), anyMap(), any(InvTransactionDTO.class),

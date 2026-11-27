@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.dto.request.GrPoRefRequest;
 import com.xdp.inv.dto.response.GrPoLineResponse;
 import com.xdp.inv.model.InvHeader;
@@ -7,8 +9,8 @@ import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.lib.dto.PageResponse;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.utils.UnitConverter;
+import com.xdp.inv.service.support.MdUnitConverter;
+import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_po.sdk.api.SharedGrHeaderAPI;
 import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
 import com.xdp.scm_po.sdk.dto.GrHeaderDTO;
@@ -19,13 +21,11 @@ import com.xdp.scm_po.sdk.dto.RefUsagePoDTO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import javax.sql.DataSource;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -36,24 +36,30 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import javax.sql.DataSource;
 
 import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 
-/** Kho xac dinh scope/nhap; PO query nguon/usage va phan trang truoc khi tra du lieu. */
+/**
+ * Kho xac dinh scope/nhap; PO query nguon/usage va phan trang truoc khi tra du lieu.
+ */
 @Service
 @RequiredArgsConstructor
 public class GrPoRefQueryService {
+
+    private static final int MAX_REFERENCE_PAGE_SIZE = 200;
+    private static final int MAX_LINE_PAGE_SIZE = 1000;
 
     private final InvHeaderRepo localHeaders;
     private final SharedGrHeaderAPI headers;
     private final SharedGrTransactionAPI transactions;
     private final GrPoRefService references;
-    private final ItemService items;
+    private final MdInventoryCatalog mdCatalog;
     private final DataSource dataSource;
 
     @Transactional(readOnly = true)
     public Page<GrHeaderDTO> refs(RequestContext context, GrPoRefRequest request, Pageable pageable) {
-        checkPage(pageable);
+        checkPage(pageable, MAX_REFERENCE_PAGE_SIZE);
 
         InvHeader receipt = resolve(context, request.getReceiptCode());
         String bound = receipt == null ? null : references.sourceCode(receipt);
@@ -61,13 +67,21 @@ public class GrPoRefQueryService {
         PageResponse<GrHeaderDTO> result = headers.inventoryReferencePage(
                 context, search, pageable.getPageNumber(), pageable.getPageSize());
 
+        List<GrHeaderDTO> content = result.getContent();
+        if (request.getVendorCode() != null && !request.getVendorCode().isBlank()) {
+            String target = request.getVendorCode().trim();
+            content = content.stream()
+                    .filter(h -> target.equalsIgnoreCase(h.getVendorCode()))
+                    .toList();
+        }
+
         // PO da loc kha dung truoc COUNT/phan trang; kho giu nguyen content va total.
-        return new PageImpl<>(result.getContent(), pageable, result.getTotal());
+        return new PageImpl<>(content, pageable, result.getTotal());
     }
 
     @Transactional(readOnly = true)
     public Page<GrPoLineResponse> lines(RequestContext context, GrPoRefRequest request, Pageable pageable) {
-        checkPage(pageable);
+        checkPage(pageable, MAX_LINE_PAGE_SIZE);
 
         InvHeader receipt = resolve(context, request.getReceiptCode());
         String bound = receipt == null ? null : references.sourceCode(receipt);
@@ -93,7 +107,7 @@ public class GrPoRefQueryService {
                         .anyMatch(ref -> !Objects.equals(ref.getUnit(), line.source().getUnit())))
                 .map(line -> line.source().getItemId())
                 .collect(Collectors.toSet());
-        Map<Long, ItemDTO> itemMap = convertedIds.isEmpty() ? Map.of() : items.getMapByIds(context, convertedIds);
+        Map<Long, ItemDTO> itemMap = mdCatalog.itemsWithExchangesByIds(context, convertedIds);
         List<GrPoLineResponse> rows = result.getContent().stream()
                 .map(line -> new GrPoLineResponse(
                         line.source(),
@@ -154,7 +168,7 @@ public class GrPoRefQueryService {
         BigDecimal total = BigDecimal.ZERO;
         for (RefUsagePoDTO ref : own) {
             BigDecimal quantity = Objects.equals(ref.getUnit(), source.getUnit()) ? ref.getQuantity()
-                    : UnitConverter.convertAll(item, ref.getUnit(), ref.getQuantity()).get(source.getUnit());
+                    : MdUnitConverter.convertAll(item, ref.getUnit(), ref.getQuantity()).get(source.getUnit());
             if (quantity == null) {
                 throw new BusinessException(ValidationCode.transaction_validate_not_found_quantity_exchange);
             }
@@ -176,8 +190,25 @@ public class GrPoRefQueryService {
         return receipt;
     }
 
-    private void checkPage(Pageable page) {
-        if (page.isUnpaged() || page.getPageSize() > 200 || page.getOffset() > Integer.MAX_VALUE) {
+    /**
+     * Preflight cho PO thu hồi GR: đọc DB active và kiểm mã phiếu, không lọc trạng thái.
+     * Transaction ghi (dù chỉ SELECT) tránh replica trễ trả rỗng và cho phép PO hủy sai.
+     */
+    @Transactional
+    public Set<String> existingSources(Long companyId, Set<String> codes) {
+        if (companyId == null || companyId <= 0 || codes == null || codes.isEmpty() || codes.size() > 200
+                || codes.stream().anyMatch(code -> code == null || code.isBlank() || code.length() > 50)) {
+            throw new BusinessException(MessageContext.getMessage("gr_po.migration.scope_invalid"));
+        }
+        // GrSyncHandler giữ nguyên mã GR làm mã phiếu Kho; dùng lại repository kiểm mã có sẵn.
+        // codes đã được kiểm không null/rỗng nên không đưa IN () xuống DB.
+        Set<String> normalizedCodes = codes.stream().map(String::trim).collect(Collectors.toSet());
+        return localHeaders.findAllByCompanyIdAndCodeIn(companyId, normalizedCodes).stream()
+                .map(InvHeader::getCode).collect(Collectors.toSet());
+    }
+
+    private void checkPage(Pageable page, int maxSize) {
+        if (page.isUnpaged() || page.getPageSize() > maxSize || page.getOffset() > Integer.MAX_VALUE) {
             throw new BusinessException(ValidationCode.invalid_request);
         }
     }

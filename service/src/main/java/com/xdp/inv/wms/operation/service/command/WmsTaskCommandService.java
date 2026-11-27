@@ -37,14 +37,16 @@ public class WmsTaskCommandService {
     }
 
     private WmsTaskDTO assignLocked(RequestContext context, Long id, String operatorId) {
-        TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
-        if (config == null || !config.isEnableWarehouseLogistics()) {
-            throw new BusinessException(
-                    ApplicationConstants.ValidationCode.wms_config_validate_not_equals_enable_warehouse_logistics);
-        }
         WmsTask task = taskRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(
                         ApplicationConstants.ValidationCode.wms_task_validate_not_found_id, id));
+
+        TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+        boolean isLogisticsEnabled = config != null && config.isEnableWarehouseLogistics();
+        if (!isLogisticsEnabled) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_config_validate_not_equals_enable_warehouse_logistics);
+        }
         boolean assignable = ApplicationConstants.WmsTaskState.NEW.getCode().equals(task.getState())
                 || ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode().equals(task.getState());
         if (!assignable) {

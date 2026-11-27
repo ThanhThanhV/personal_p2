@@ -1,7 +1,6 @@
 package com.xdp.inv.wms.request.service.workflow;
 
-import com.xdp.inv.repository.ItemRepo;
-import com.xdp.inv.service.ItemService;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.wms.request.handler.workflow.WmsRequestWorkflowHandler;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
@@ -12,13 +11,13 @@ import com.xdp.inv.wms.request.service.outbound.WmsAutomaticPickingService;
 import com.xdp.inv.wms.request.service.workflow.WmsRequestWorkflowService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -51,7 +50,7 @@ class WmsRequestWorkflowServiceTest {
     @Mock
     private WmsAutomaticPickingService automaticPickingService;
     @Mock
-    private ItemService itemService;
+    private MdInventoryCatalog mdCatalog;
 
     private WmsRequestWorkflowService service;
     private RequestContext context;
@@ -65,7 +64,7 @@ class WmsRequestWorkflowServiceTest {
                 redisLockService,
                 transactionTemplate,
                 automaticPickingService,
-                itemService
+                mdCatalog
         );
         context = RequestContext.of(1L, "approver");
         when(redisLockService.execute(anyString(), any())).thenAnswer(invocation ->
@@ -109,7 +108,7 @@ class WmsRequestWorkflowServiceTest {
         assertThatThrownBy(() -> service.approve(context, 10L)).isInstanceOf(BusinessException.class);
 
         assertThat(header.getStatus()).isEqualTo(ApplicationConstants.STATUS_PENDING);
-        verifyNoInteractions(handler, automaticPickingService, itemService);
+        verifyNoInteractions(handler, automaticPickingService, mdCatalog);
         verify(headerRepo, never()).save(any());
     }
 
@@ -122,11 +121,9 @@ class WmsRequestWorkflowServiceTest {
         WmsRequestHeader header = WmsRequestHeader.builder().id(10L).companyId(1L)
                 .code(type + "-001").type(type).status(ApplicationConstants.STATUS_NEW).build();
         when(handler.supports(header)).thenReturn(true);
-        ItemRepo itemRepo = mock(ItemRepo.class);
-        ReflectionTestUtils.setField(itemService, "itemRepo", itemRepo);
-        doCallRealMethod().when(itemService).validateActiveItems(context, Set.of(20L));
-        when(itemRepo.findItemDTOByIds(1L, Set.of(20L))).thenAnswer(call -> Stream.of(
-                ItemDTO.builder().id(20L).code("ITEM-20").status(status).itemType(itemType).build()));
+        doCallRealMethod().when(mdCatalog).validateActiveItems(context, Set.of(20L));
+        when(mdCatalog.validationItemsByIds(context, Set.of(20L))).thenReturn(Map.of(
+                20L, ItemDTO.builder().id(20L).code("ITEM-20").status(status).itemType(itemType).build()));
         when(lineRepo.findByCompanyIdAndHeaderId(1L, 10L)).thenReturn(List.of(
                 WmsRequestLine.builder().itemId(20L).build(),
                 WmsRequestLine.builder().itemId(20L).build()));
@@ -141,7 +138,7 @@ class WmsRequestWorkflowServiceTest {
                 .isInstanceOfSatisfying(BusinessException.class,
                         error -> assertThat(error.getCode()).isEqualTo(code));
         assertThat(header.getStatus()).isEqualTo(ApplicationConstants.STATUS_PENDING);
-        verify(itemRepo, times(2)).findItemDTOByIds(1L, Set.of(20L));
+        verify(mdCatalog, times(2)).validationItemsByIds(context, Set.of(20L));
         verify(handler, never()).onStartRequest(any(), any());
         verify(handler, never()).startWorkflow(any(), any());
         verify(handler, never()).onApprove(any(), any());

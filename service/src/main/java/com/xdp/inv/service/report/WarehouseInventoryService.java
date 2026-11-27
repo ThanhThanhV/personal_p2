@@ -1,24 +1,43 @@
-/**
 package com.xdp.inv.service.report;
 
-import com.xdp.inv.dto.report.response.InvHeaderResponse;
-import com.xdp.inv.dto.report.request.TransactionRequest;
-import com.xdp.inv.dto.report.response.TransactionResponse;
 import com.xdp.inv.dto.report.filter.InventoryReportFilter;
+import com.xdp.inv.dto.report.request.TransactionRequest;
+import com.xdp.inv.dto.report.response.InvHeaderResponse;
+import com.xdp.inv.dto.report.response.TransactionResponse;
 import com.xdp.inv.dto.request.FullDataRequest;
 import com.xdp.inv.dto.response.InputItemsResponse;
 import com.xdp.inv.dto.response.InputReportsByAccountResponse;
 import com.xdp.inv.dto.response.InputWarehouseResponse;
-import com.xdp.inv.model.Category;
-import com.xdp.inv.model.Item;
-import com.xdp.inv.model.Site;
-import com.xdp.inv.model.Warehouse;
-import com.xdp.inv.repository.*;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.utils.helper.ConfigUtils;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.BinaryOperator;
+import java.util.stream.Collector;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -26,29 +45,18 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.util.*;
-import java.util.function.BinaryOperator;
-import java.util.stream.Collector;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
-
 @Deprecated(forRemoval = true)
 @Service
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WarehouseInventoryService {
+
+    private final MdInventoryCatalog mdCatalog;
     private final InvHeaderRepo invHeaderRepo;
-    private final ItemRepo itemRepo;
-    private final WarehouseRepo warehouseRepo;
-    private final SiteRepo siteRepo;
+
     private final UnitSharedService unitSharedService;
-    private final CategoryRepo categoryRepo;
+
     private final ConfigService configService;
     private final InventoryReportService inventoryReportService;
 
@@ -127,9 +135,9 @@ public class WarehouseInventoryService {
             BigDecimal slTonCuoi = slTonDau.add(slNhapTk).subtract(slXuatTk);
 
             // Lấy thông tin master
-            Item item = md.items().get(gk.itemId());
-            Site site = md.sites().get(gk.siteId());
-            Warehouse wh = md.warehouses().get(gk.warehouseId());
+            ItemDTO item = md.items().get(gk.itemId());
+            SiteDTO site = md.sites().get(gk.siteId());
+            WarehouseDTO wh = md.warehouses().get(gk.warehouseId());
             String unitName = item != null ? md.units().get(item.getUnit()) : null;
             String itemGroup = item != null && item.getGoodsGroupId() != null ? md.categories().get(item.getGoodsGroupId()) : null;
             String itemType = item != null && item.getGoodsTypeId() != null ? md.categories().get(item.getGoodsTypeId()) : null;
@@ -186,6 +194,13 @@ public class WarehouseInventoryService {
         List<Long> warehouseIds = resolveWarehouseCodes(companyId, search.getWarehouseCodes());
         List<Long> itemIds = resolveItemCodes(companyId, search.getItemCodes());
 
+        // Giữ nguyên phạm vi lọc khi mã không tồn tại bên MD.
+        if (search.getItemCodes() != null && !search.getItemCodes().isEmpty() && itemIds.isEmpty()
+                ||
+                search.getWarehouseCodes() != null && !search.getWarehouseCodes().isEmpty() && warehouseIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+
         // Dùng startDate / endDate (Instant) trực tiếp thay vì periods
         Instant startInstant = search.getStartDate();
         Instant endInstant = search.getEndDate();
@@ -200,10 +215,10 @@ public class WarehouseInventoryService {
     }
 
     private void enrichCodes(Long companyId, List<FullDataRequest> list) {
-        Map<Long, String> warehouseCodeMap = warehouseRepo.findByCompanyId(companyId).stream()
-                .collect(Collectors.toMap(Warehouse::getId, Warehouse::getCode, (a, b) -> a));
-        Map<Long, String> siteCodeMap = siteRepo.findByCompanyId(companyId).stream()
-                .collect(Collectors.toMap(Site::getId, Site::getCode, (a, b) -> a));
+        Map<Long, String> warehouseCodeMap = mdCatalog.allWarehouses(RequestContext.of(companyId, "system")).stream()
+                .collect(Collectors.toMap(WarehouseDTO::getId, WarehouseDTO::getCode, (a, b) -> a));
+        Map<Long, String> siteCodeMap = mdCatalog.allSites(RequestContext.of(companyId, "system")).stream()
+                .collect(Collectors.toMap(SiteDTO::getId, SiteDTO::getCode, (a, b) -> a));
         for (FullDataRequest d : list) {
             if (d.getWarehouseId() != null) d.setWarehouseCode(warehouseCodeMap.get(d.getWarehouseId()));
             if (d.getSiteId() != null) d.setSiteCode(siteCodeMap.get(d.getSiteId()));
@@ -212,15 +227,15 @@ public class WarehouseInventoryService {
 
     private List<Long> resolveWarehouseCodes(Long companyId, List<String> codes) {
         if (codes == null || codes.isEmpty()) return Collections.emptyList();
-        try (Stream<Warehouse> stream = warehouseRepo.findByCompanyIdAndCodeIn(companyId, new HashSet<>(codes))) {
-            return stream.map(Warehouse::getId).collect(Collectors.toList());
+        try (Stream<WarehouseDTO> stream = mdCatalog.warehousesByCodes(RequestContext.of(companyId, "system"), new HashSet<>(codes)).values().stream()) {
+            return stream.map(WarehouseDTO::getId).collect(Collectors.toList());
         }
     }
 
     private List<Long> resolveItemCodes(Long companyId, List<String> codes) {
         if (codes == null || codes.isEmpty()) return Collections.emptyList();
-        return itemRepo.findByCompanyIdAndCodeIn(companyId, new HashSet<>(codes))
-                .stream().map(Item::getId).collect(Collectors.toList());
+        return mdCatalog.itemsByCodes(RequestContext.of(companyId, "system"), new HashSet<>(codes)).values()
+                .stream().map(ItemDTO::getId).collect(Collectors.toList());
     }
 
     private InventoryReportFilter buildReportFilter(InventoryReportFilter search,
@@ -275,10 +290,14 @@ public class WarehouseInventoryService {
     // ===================== LOAD GIAO DỊCH =====================
 
     private List<TransactionRequest> loadAll(Long companyId) {
+        MdInventoryCatalog.CatalogReferences references = mdCatalog.references(RequestContext.of(companyId, "system"),
+                invHeaderRepo.findLegacyReportDimensions(companyId));
+        Set<Long> averageItemIds = mdCatalog.averageCostItemIds(references.getItems().values());
+        Set<Long> otherItemIds = mdCatalog.otherCostItemIds(references.getItems().values());
         return Stream.of(
                         invHeaderRepo.loadInbound(companyId),
-                        invHeaderRepo.loadOutboundAlert(companyId),
-                        invHeaderRepo.loadOtherOutbound(companyId),
+                        invHeaderRepo.loadOutboundAlert(companyId, averageItemIds),
+                        invHeaderRepo.loadOtherOutbound(companyId, otherItemIds),
                         invHeaderRepo.loadAdjustment(companyId),
                         invHeaderRepo.loadTransfer(companyId),
                         invHeaderRepo.loadLotSplit(companyId),
@@ -300,14 +319,15 @@ public class WarehouseInventoryService {
                                       Set<Long> itemIds,
                                       Set<Long> siteIds,
                                       Set<Long> warehouseIds) {
-        Map<Long, Item> items = itemRepo.findAllByCompanyIdAndIdIn(companyId, itemIds)
-                .stream().collect(Collectors.toMap(Item::getId, i -> i, (a, b) -> a));
+        Map<Long, ItemDTO> items = mdCatalog.itemsByIds(RequestContext.of(companyId, "system"), itemIds).values()
+                .stream().collect(Collectors.toMap(ItemDTO::getId, i -> i, (a, b) -> a));
 
-        Map<Long, Site> sites = siteRepo.findAllByCompanyIdAndIdIn(companyId, siteIds)
-                .stream().collect(Collectors.toMap(Site::getId, s -> s, (a, b) -> a));
+        Map<Long, SiteDTO> sites = mdCatalog.sitesByIds(RequestContext.of(companyId, "system"), siteIds).values()
+                .stream().collect(Collectors.toMap(SiteDTO::getId, s -> s, (a, b) -> a));
 
-        Map<Long, Warehouse> warehouses = warehouseRepo.findAllByCompanyIdAndIdIn(companyId, warehouseIds)
-                .stream().collect(Collectors.toMap(Warehouse::getId, w -> w, (a, b) -> a));
+        Map<Long, WarehouseDTO> warehouses =
+                mdCatalog.warehousesByIds(RequestContext.of(companyId, "system"), warehouseIds).values()
+                        .stream().collect(Collectors.toMap(WarehouseDTO::getId, w -> w, (a, b) -> a));
 
         List<UnitInfo> unitInfos = unitSharedService.getAllUnitInfoByCompany(companyId, null, 1);
         Map<String, String> units = unitInfos.stream()
@@ -323,9 +343,9 @@ public class WarehouseInventoryService {
             if (i.getGoodsGroupId() != null) categoryIds.add(i.getGoodsGroupId());
             if (i.getGoodsTypeId() != null) categoryIds.add(i.getGoodsTypeId());
         });
-        Map<Long, String> categories = categoryRepo.findAllByIdInAndCompanyIdAndTypeIn(categoryIds, companyId,
-                        Arrays.asList("goods-group", "goods-type"))
-                .stream().collect(Collectors.toMap(Category::getId, Category::getName));
+        Map<Long, String> categories =
+                mdCatalog.categoriesByIds(RequestContext.of(companyId, "system"), categoryIds).values()
+                        .stream().collect(Collectors.toMap(CategoryDetailsDTO::getId, CategoryDetailsDTO::getName));
 
         return new MasterData(items, sites, warehouses, units, categories);
     }
@@ -487,9 +507,9 @@ public class WarehouseInventoryService {
     }
 
     record MasterData(
-            Map<Long, Item> items,
-            Map<Long, Site> sites,
-            Map<Long, Warehouse> warehouses,
+            Map<Long, ItemDTO> items,
+            Map<Long, SiteDTO> sites,
+            Map<Long, WarehouseDTO> warehouses,
             Map<String, String> units,
             Map<Long, String> categories
     ) {
@@ -501,8 +521,13 @@ public class WarehouseInventoryService {
         List<String> itemCodesFilter = search.getItemCodes();
         Set<Long> itemIdsFilter = null;
         if (itemCodesFilter != null && !itemCodesFilter.isEmpty()) {
-            itemIdsFilter = itemRepo.findAllByCompanyIdAndCodeIn(companyId, new HashSet<>(itemCodesFilter))
-                    .stream().map(Item::getId).collect(Collectors.toSet());
+            itemIdsFilter =
+                    mdCatalog.itemsByCodes(RequestContext.of(companyId, "system"), new HashSet<>(itemCodesFilter))
+                            .values()
+                            .stream().map(ItemDTO::getId).collect(Collectors.toSet());
+            if (itemIdsFilter.isEmpty()) {
+                return Collections.emptyList();
+            }
         }
         LocalDateTime fromDate = search.getFromDate() != null ? search.getFromDate() : DateUtils.startOfYear(now);
         LocalDateTime toDate = search.getToDate() != null ? search.getToDate() : DateUtils.endOfYear(now);
@@ -559,7 +584,7 @@ public class WarehouseInventoryService {
                 Map<Long, List<TransactionRequest>> itemMap = whEntry.getValue();
 
                 InputWarehouseResponse whRes = new InputWarehouseResponse();
-                Warehouse wh = masterData.warehouses.get(warehouseId);
+                WarehouseDTO wh = masterData.warehouses.get(warehouseId);
                 if (wh != null) {
                     whRes.setWarehouseCode(wh.getCode());
                     whRes.setWarehouseName(wh.getName());
@@ -609,7 +634,7 @@ public class WarehouseInventoryService {
                     BigDecimal gtTonCuoi = gtTonDau.add(gtNhap).subtract(gtXuat);
 
                     InputItemsResponse itemRes = new InputItemsResponse();
-                    Item item = masterData.items().get(itemId);
+                    ItemDTO item = masterData.items().get(itemId);
                     if (item != null) {
                         itemRes.setItemCode(item.getCode());
                         itemRes.setItemName(item.getName());
@@ -683,4 +708,3 @@ public class WarehouseInventoryService {
         return val == null ? BigDecimal.ZERO : val;
     }
 }
- */

@@ -9,6 +9,7 @@ import com.xdp.inv.dto.response.ItemWarehouseAvailabilitySummary;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.SoTransactionService;
 import com.xdp.inv.service.stock.ItemWarehouseAvailabilityService;
+import com.xdp.inv.service.stock.ItemWarehouseSuggestionService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import io.swagger.v3.core.converter.ModelConverters;
@@ -42,7 +43,7 @@ class ItemWarehouseAvailabilityListContractTest {
     private final ItemWarehouseAvailabilityService service = mock(ItemWarehouseAvailabilityService.class);
 
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ItemWarehouseController(
-            mock(ItemWarehouseService.class), mock(SoTransactionService.class), service)).build();
+            mock(ItemWarehouseService.class), mock(SoTransactionService.class), service, mock(ItemWarehouseSuggestionService.class))).build();
 
     @Test
     void bindsCodesAndOffsetDatesAndReturnsIdsNamesAndSiteTotalsWithoutPaging() throws Exception {
@@ -123,7 +124,7 @@ class ItemWarehouseAvailabilityListContractTest {
     void emptyFiltersReturnEmptyListsThroughTheRealService() throws Exception {
         MockMvc realMvc = MockMvcBuilders.standaloneSetup(new ItemWarehouseController(
                 mock(ItemWarehouseService.class), mock(SoTransactionService.class),
-                new ItemWarehouseAvailabilityService(null))).build();
+                new ItemWarehouseAvailabilityService(null, null), mock(ItemWarehouseSuggestionService.class))).build();
         realMvc.perform(post("/item-warehouse/availability/list").header("cid", 137)
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isOk())

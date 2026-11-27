@@ -2,6 +2,8 @@ package com.xdp.inv.handler.cancel_document;
 
 import com.xdp.inv.handler.cancel_document.process.InventoryCancellationPlanner;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import static org.mockito.Mockito.mock;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -134,7 +136,7 @@ class CancelDocumentV2BetaSmokeTest {
         DocumentResult probe = new DocumentResult();
         probe.setItemSites(List.of(probeSite));
         try (Connection connection = jdbc.getJdbcTemplate().getDataSource().getConnection()) {
-            assertThat(new InventoryCancellationPlanner().prepare(connection,
+            assertThat(new InventoryCancellationPlanner(mock(MdInventoryCatalog.class)).prepare(connection,
                     RequestContext.of(companyId, "cancel-document-read-only-audit"), probe))
                     .isNotNull();
         }

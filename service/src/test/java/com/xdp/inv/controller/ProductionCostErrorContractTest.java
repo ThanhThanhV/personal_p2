@@ -1,5 +1,6 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.dto.ProductionCostData.Accounting;
 import com.xdp.inv.dto.ProductionCostData.Header;
@@ -77,7 +78,7 @@ class ProductionCostErrorContractTest {
         beans.when(() -> StaticContextAccessor.getBean(GlobalExceptionHandler.class)).thenReturn(handler);
 
         validators = Validation.buildDefaultValidatorFactory();
-        ProductionCostService service = new ProductionCostService(repository, locks, validators.getValidator());
+        ProductionCostService service = new ProductionCostService(repository, locks, validators.getValidator(), mock(MdInventoryCatalog.class));
         mvc = MockMvcBuilders.standaloneSetup(new ProductionCostController(service)).build();
         when(repository.resolveHeaders(any(), anyList())).thenReturn(List.of(new HeaderMatch(0, 1L)));
         when(repository.lockHeaders(any(), anyList())).thenReturn(List.of(header(1)));
@@ -107,7 +108,7 @@ class ProductionCostErrorContractTest {
     void knownItemNameIsShownWithoutAMissingCodePlaceholder() throws Exception {
         when(repository.lockLines(any(), anyList())).thenReturn(List.of(new Line(11L, 1L, 0L, 99L,
                 "MRP-INV-REQ", null, null, new BigDecimal("2"), BigDecimal.ZERO, BigDecimal.ZERO,
-                false, null, null, null, "Thành phẩm thử nghiệm", "BOX")));
+                false, null, null, null, "Thành phẩm thử nghiệm", "BOX", null)));
 
         String message = error(List.of(ProductionCostServiceTest.request("1997")), "PROD_COST_007");
 
@@ -157,7 +158,7 @@ class ProductionCostErrorContractTest {
     void ambiguousSourceNamesTheItemsToCheckWithoutTechnicalReferences() throws Exception {
         Line other = new Line(12L, 1L, 0L, 99L, "OTHER-SOURCE", 88L, "PRO-88",
                 new BigDecimal("2"),
-                null, BigDecimal.ZERO, false, null, null, "FG-02", "Thành phẩm khác", "BOX");
+                null, BigDecimal.ZERO, false, null, null, "FG-02", "Thành phẩm khác", "BOX", null);
         when(repository.lockLines(any(), anyList()))
                 .thenReturn(List.of(line(11L, "2", null), line(13L, "3", null), line(14L, "4", null), other));
         ProductionCostUpdateRequest request = ProductionCostServiceTest.request("1997");
@@ -173,7 +174,7 @@ class ProductionCostErrorContractTest {
     void legacyLineWithExplicitTypeAndHeaderOrderCanBePricedThroughRest() throws Exception {
         when(repository.lockLines(any(), anyList())).thenReturn(List.of(new Line(11L, 1L, 0L, 99L, null,
                 null, null, new BigDecimal("100"), null, BigDecimal.ZERO, false, null, null,
-                "FG-01", "Thành phẩm thử nghiệm", "BOX")));
+                "FG-01", "Thành phẩm thử nghiệm", "BOX", null)));
 
         mvc.perform(post("/inv-header/production-costs").header("cid", "137").header("uid", "legacy-test")
                         .contentType(MediaType.APPLICATION_JSON).content(new ObjectMapper().writeValueAsString(
@@ -225,7 +226,7 @@ class ProductionCostErrorContractTest {
         when(repository.lockLines(any(), anyList())).thenReturn(List.of(new Line(11L, 1L, 1L, 99L,
                 "MRP-INV-REQ", 88L, "PRO-88", new BigDecimal("2"), new BigDecimal("2000"),
                 new BigDecimal("4000"), true, new BigDecimal("1997"), new BigDecimal("3994"),
-                "FG-01", "Thành phẩm thử nghiệm", "BOX")));
+                "FG-01", "Thành phẩm thử nghiệm", "BOX", null)));
 
         String message = error(List.of(ProductionCostServiceTest.request("1997")), "PROD_COST_007");
 
@@ -422,7 +423,7 @@ class ProductionCostErrorContractTest {
         when(repository.lockLines(any(), anyList())).thenReturn(List.of(line(firstQuantity, null),
                 new Line(21L, 2L, 0L, 99L, "MRP-INV-REQ", null, null, new BigDecimal("2"),
                         secondPrice == null ? null : new BigDecimal(secondPrice), BigDecimal.ZERO, false, null, null,
-                        "FG-02", "Thành phẩm thứ hai", "BOX")));
+                        "FG-02", "Thành phẩm thứ hai", "BOX", null)));
     }
 
     private String error(List<ProductionCostUpdateRequest> payload, String code) throws Exception {
@@ -463,6 +464,6 @@ class ProductionCostErrorContractTest {
     private Line line(Long id, String quantity, String unitCost) {
         return new Line(id, 1L, 0L, 99L, "MRP-INV-REQ", 88L, "PRO-88", new BigDecimal(quantity),
                 unitCost == null ? null : new BigDecimal(unitCost), BigDecimal.ZERO, false, null, null,
-                "FG-01", "Thành phẩm thử nghiệm", "BOX");
+                "FG-01", "Thành phẩm thử nghiệm", "BOX", null);
     }
 }

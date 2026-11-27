@@ -5,7 +5,8 @@ import com.xdp.inv.model.ItemExchangeHistory;
 import com.xdp.inv.dto.response.ItemExchangeHistoryResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistoryAction;
 import com.xdp.inv.service.ItemExchangeService;
-import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import com.xdp.inv.integration.MdItemExchangeService;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -20,7 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class ItemExchangeUiContractTest {
     private final ItemExchangeService service = mock(ItemExchangeService.class);
-    private final ItemExchangeController controller = new ItemExchangeController(service);
+    private final ItemExchangeController controller = new ItemExchangeController(service, mock(MdItemExchangeService.class));
 
     @Test
     void historyPreservesStoredCodesOutsideTheCurrentEnums() throws Exception {

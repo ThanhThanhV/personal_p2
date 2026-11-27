@@ -2,7 +2,6 @@ package com.xdp.inv.repository;
 
 import com.xdp.inv.model.ItemSiteHistory;
 import com.xdp.lib.repo.BaseRepo;
-import com.xdp.scm_inv.sdk.dto.ItemSiteHistoryDTO;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -41,6 +40,7 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
             @Param("siteIdsEmpty") boolean siteIdsEmpty
     );
 
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.ItemSiteHistoryDTO(
                     ish.id, ish.itemSiteId, ish.siteId, ish.itemId, site.code, item.code, ish.invHeaderId,
@@ -63,7 +63,10 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
             Set<String> siteCodes,
             Set<String> itemCodes
     );
+     */
 
+
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.ItemSiteHistoryDTO(
                         ish.id, ish.itemSiteId, ish.siteId, ish.itemId, site.code, item.code, ish.invHeaderId,
@@ -94,15 +97,16 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
             @Param("cid") Long cid,
             @Param("headerIds") Set<Long> headerIds
     );
+     */
 
-    /**
+
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
-                site_name       AS "Tên nhà máy",
-                warehouse_name  AS "Tên kho",
-                item_code       AS "Mã HHVT",
-                item_name       AS "Tên HHVT",
+                /* site_name AS "Tên nhà máy", warehouse_name AS "Tên kho", item_code AS "Mã HHVT", item_name AS "Tên HHVT", */
+                site_id,
+                warehouse_id,
+                item_id,
                 average_cost    AS "Giá trung bình",
                 create_date     AS "Ngày tạo",
                 code            AS "Mã giao dịch",
@@ -110,10 +114,10 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
                 ref_type        AS "Loại tham chiếu"
             FROM (
                 SELECT
-                    s."name" AS site_name,
-                    w."name" AS warehouse_name,
-                    i.code AS item_code,
-                    i."name" AS item_name,
+                    /* s."name" AS site_name, w."name" AS warehouse_name, i.code AS item_code, i."name" AS item_name, */
+                    iw.site_id,
+                    iw.warehouse_id,
+                    ish.item_id,
                     ish.average_cost,
                     ish.create_date,
                     ih.code,
@@ -122,21 +126,17 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
                 FROM scm_inv_service.item_site_history ish
                 INNER JOIN scm_inv_service.item_warehouse iw
                     ON iw.item_id = ish.item_id AND iw.company_id = :companyId
-                INNER JOIN scm_inv_service.warehouse w
-                    ON iw.warehouse_id = w.id AND w.company_id = :companyId
-                INNER JOIN scm_inv_service.site s
-                    ON iw.site_id = s.id AND s.company_id = :companyId
-                INNER JOIN scm_inv_service.item i
-                    ON i.id = ish.item_id AND i.company_id = :companyId
+                /* INNER JOIN scm_inv_service.warehouse w ON iw.warehouse_id = w.id AND w.company_id = :companyId
+                INNER JOIN scm_inv_service.site s ON iw.site_id = s.id AND s.company_id = :companyId
+                INNER JOIN scm_inv_service.item i ON i.id = ish.item_id AND i.company_id = :companyId */
                 INNER JOIN scm_inv_service.inv_header ih
                     ON ih.id = ish.inv_header_id AND ih.company_id = :companyId
-                INNER JOIN md_service.unit u
-                    ON u.code = ish.unit AND u.company_id = :companyId
+                /* INNER JOIN md_service.unit u ON u.code = ish.unit AND u.company_id = :companyId */
                 WHERE ish.company_id = :companyId
-                ORDER BY s."name", w."name", i."name", ish.create_date
+                /* ORDER BY s."name", w."name", i."name", ish.create_date */
+                ORDER BY iw.site_id, iw.warehouse_id, ish.item_id, ish.create_date
             ) AS virtual_table
             """, nativeQuery = true)
     List<Object[]> getItemSiteHistory(@Param("companyId") Long companyId);
-     */
 
 }

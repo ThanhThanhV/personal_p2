@@ -1,29 +1,36 @@
 package com.xdp.inv.service.summary;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.dto.record.WarehouseMonthlySummaryRecord;
 import com.xdp.inv.dto.report.projection.WarehouseMonthlyAmountProjection;
 import com.xdp.inv.dto.report.projection.WarehouseMonthlyQtyProjection;
 import com.xdp.inv.dto.request.WarehouseMonthlySummaryRequest;
-import com.xdp.inv.job.service.business.PartitionMaintenanceService;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.job.core.JobProgressReporter;
+import com.xdp.inv.job.service.business.PartitionMaintenanceService;
+import com.xdp.inv.migrate.service.inventory.InventoryResyncScope;
+import com.xdp.inv.migrate.service.revalue.InventoryRevalueService;
 import com.xdp.inv.model.WarehouseMonthlySummary;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
-import com.xdp.inv.migrate.service.revalue.InventoryRevalueService;
-import com.xdp.inv.migrate.service.inventory.InventoryResyncScope;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseMonthlySummaryDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.redisson.api.RLock;
-import org.redisson.api.RedissonClient;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -32,11 +39,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import java.util.concurrent.TimeUnit;
-import java.util.function.Supplier;
 
 @Service
 @RequiredArgsConstructor
@@ -56,6 +63,8 @@ public class WarehouseMonthlySummaryService {
     private final PartitionMaintenanceService partitionMaintenanceService;
     private final EntityManager entityManager;
     private final InventoryRevalueService revaluation;
+    private final MdInventoryCatalog mdCatalog;
+    private final ObjectMapper objectMapper;
 
     public Object execute(
             RequestContext context,
@@ -286,8 +295,10 @@ public class WarehouseMonthlySummaryService {
         Map<WarehouseSummaryKey, WarehouseMonthlySummary> currentMap =
                 toSummaryMap(summaryRepo.findByCompanyIdAndMonthDate(cid, monthDate));
 
+        Map<Long, ItemDTO> items = movementItems(context, fromDate, toDate);
+        String catalog = catalogJson(items);
         Map<WarehouseSummaryKey, WarehouseMonthlySummaryDTO> movementMap =
-                loadMovement(cid, fromDate, toDate);
+                loadMovement(cid, fromDate, toDate, catalog);
 
         Set<WarehouseSummaryKey> keys = new HashSet<>();
         keys.addAll(prevMap.keySet());
@@ -297,6 +308,8 @@ public class WarehouseMonthlySummaryService {
 
         List<WarehouseMonthlySummary> saveList = new ArrayList<>();
         Instant now = Instant.now();
+        WarehouseSummaryKey shortageKey = null;
+        IllegalArgumentException valuationFailure = null;
 
         for (WarehouseSummaryKey key : keys) {
             WarehouseMonthlySummary prev = prevMap.get(key);
@@ -319,24 +332,9 @@ public class WarehouseMonthlySummaryService {
                         openingQty, openingAmount, importQty, importAmount,
                         exportQty, fixedExportQty, fixedExportAmount);
             } catch (IllegalArgumentException exception) {
-                BigDecimal decreaseQty = exportQty.add(fixedExportQty);
-                BigDecimal availableQty = openingQty.add(importQty);
-                BigDecimal shortageQty = decreaseQty.subtract(availableQty);
-                // Không tự ép số âm về 0. Báo lỗi kèm đúng kho, item và danh sách phiếu để
-                // người dùng sửa thứ tự ngày hoặc dữ liệu tồn trước khi rebuild lại.
-                throw new BusinessException(String.format(
-                        "Không thể rebuild tồn kho tháng %s vì xuất vượt tồn. %s; "
-                                + "openingQty=%s, importQty=%s, decreaseQty=%s, availableQty=%s, shortageQty=%s; "
-                                + "các phiếu giảm trong tháng: %s; nguyên nhân kỹ thuật: %s",
-                        monthDate,
-                        describeShortage(context.getCompanyId(), key, fromDate, toDate),
-                        openingQty.stripTrailingZeros().toPlainString(),
-                        importQty.stripTrailingZeros().toPlainString(),
-                        decreaseQty.stripTrailingZeros().toPlainString(),
-                        availableQty.stripTrailingZeros().toPlainString(),
-                        shortageQty.stripTrailingZeros().toPlainString(),
-                        describeDecreaseDocuments(context.getCompanyId(), key, fromDate, toDate),
-                        exception.getMessage()));
+                shortageKey = key;
+                valuationFailure = exception;
+                break;
             }
 
             BigDecimal exportAmount = valuation.decreaseAmount();
@@ -403,9 +401,35 @@ public class WarehouseMonthlySummaryService {
             }
         }
 
+        if (shortageKey != null) {
+            WarehouseMonthlySummary prev = prevMap.get(shortageKey);
+            WarehouseMonthlySummaryDTO movement = movementMap.get(shortageKey);
+            BigDecimal openingQty = nvl(prev == null ? null : prev.getClosingQty());
+            BigDecimal importQty = nvl(movement == null ? null : movement.getImportQty());
+            BigDecimal exportQty = nvl(movement == null ? null : movement.getExportQty());
+            BigDecimal fixedExportQty = nvl(movement == null ? null : movement.getFixedExportQty());
+            BigDecimal decreaseQty = exportQty.add(fixedExportQty);
+            BigDecimal availableQty = openingQty.add(importQty);
+            BigDecimal shortageQty = decreaseQty.subtract(availableQty);
+            // Chỉ đọc nhãn/phiếu sau khi dừng vòng tính; không có I/O theo từng bucket.
+            throw new BusinessException(String.format(
+                    "Không thể rebuild tồn kho tháng %s vì xuất vượt tồn. %s; "
+                            + "openingQty=%s, importQty=%s, decreaseQty=%s, availableQty=%s, shortageQty=%s; "
+                            + "các phiếu giảm trong tháng: %s; nguyên nhân kỹ thuật: %s",
+                    monthDate,
+                    describeShortage(context, shortageKey, items),
+                    openingQty.stripTrailingZeros().toPlainString(),
+                    importQty.stripTrailingZeros().toPlainString(),
+                    decreaseQty.stripTrailingZeros().toPlainString(),
+                    availableQty.stripTrailingZeros().toPlainString(),
+                    shortageQty.stripTrailingZeros().toPlainString(),
+                    describeDecreaseDocuments(cid, shortageKey, fromDate, toDate),
+                    valuationFailure.getMessage()));
+        }
+
         saveSummaryBatch(saveList);
         // Giá phiếu xuất và checkpoint được ghi trong cùng transaction của tháng.
-        repriceAverageGi(context, monthDate, fromDate, toDate, revaluedItems);
+        repriceAverageGi(context, monthDate, fromDate, toDate, revaluedItems, items);
 
         log.info(
                 "Rebuild WarehouseMonthlySummary done companyId={}, month={}, rows={}",
@@ -446,9 +470,13 @@ public class WarehouseMonthlySummaryService {
         Map<WarehouseSummaryKey, WarehouseMonthlySummary> baseMap =
                 toSummaryMap(summaryRepo.findByCompanyIdAndMonthDate(cid, baseMonthDate));
 
-        Map<WarehouseSummaryKey, WarehouseMonthlySummaryDTO> openingMap = loadMovement(cid, openingFrom, openingTo);
+        // Hai khoảng ngày dùng chung cấu hình MD, không nạp lại theo lượng/tiền hoặc từng bucket.
+        String catalog = catalogJson(movementItems(context, openingFrom, periodTo));
+        Map<WarehouseSummaryKey, WarehouseMonthlySummaryDTO> openingMap =
+                loadMovement(cid, openingFrom, openingTo, catalog);
 
-        Map<WarehouseSummaryKey, WarehouseMonthlySummaryDTO> periodMap = loadMovement(cid, periodFrom, periodTo);
+        Map<WarehouseSummaryKey, WarehouseMonthlySummaryDTO> periodMap =
+                loadMovement(cid, periodFrom, periodTo, catalog);
 
         Set<WarehouseSummaryKey> keys = new HashSet<>();
         keys.addAll(baseMap.keySet());
@@ -469,14 +497,33 @@ public class WarehouseMonthlySummaryService {
                 .toList();
     }
 
+    private Map<Long, ItemDTO> movementItems(RequestContext context, Instant from, Instant to) {
+        Set<Long> itemIds = new HashSet<>(summaryRepo.findMovementItemIds(context.getCompanyId(), from, to));
+        Map<Long, ItemDTO> items = mdCatalog.itemsByIds(context, itemIds);
+        // Thiếu cấu hình giá không được làm mất movement qua INNER JOIN rồi chốt nhầm số dư.
+        if (!items.keySet().containsAll(itemIds)) {
+            throw new BusinessException(ValidationCode.request_invalid);
+        }
+        return items;
+    }
+
+    private String catalogJson(Map<Long, ItemDTO> items) {
+        try {
+            return objectMapper.writeValueAsString(mdCatalog.itemConfigurations(items.values()));
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Cannot serialize MD valuation configuration", exception);
+        }
+    }
+
     private Map<WarehouseSummaryKey, WarehouseMonthlySummaryDTO> loadMovement(
             Long cid,
             Instant from,
-            Instant to
+            Instant to,
+            String catalog
     ) {
         Map<WarehouseSummaryKey, WarehouseMonthlySummaryDTO> result = new HashMap<>();
 
-        try (Stream<WarehouseMonthlyQtyProjection> qtyStream = summaryRepo.sumQtyByMonth(cid, from, to)) {
+        try (Stream<WarehouseMonthlyQtyProjection> qtyStream = summaryRepo.sumQtyByMonth(cid, from, to, catalog)) {
             qtyStream.forEach(p -> {
                 WarehouseSummaryKey key = WarehouseSummaryKey.from(p);
                 WarehouseMonthlySummaryDTO dto = getOrCreate(result, key);
@@ -491,7 +538,7 @@ public class WarehouseMonthlySummaryService {
             });
         }
 
-        try (Stream<WarehouseMonthlyAmountProjection> amountStream = summaryRepo.sumAmountByMonth(cid, from, to)) {
+        try (Stream<WarehouseMonthlyAmountProjection> amountStream = summaryRepo.sumAmountByMonth(cid, from, to, catalog)) {
             amountStream.forEach(p -> {
                 WarehouseSummaryKey key = WarehouseSummaryKey.from(p);
                 WarehouseMonthlySummaryDTO dto = getOrCreate(result, key);
@@ -610,11 +657,7 @@ public class WarehouseMonthlySummaryService {
         }
     }
 
-    /**
-     * Chỉ tra mã/tên site, kho, item khi rebuild thất bại để thông báo dễ đọc.
-     * Luồng thành công không phát sinh query phụ; nếu có lỗi thì thông tin này giúp
-     * xác định đúng dữ liệu cần sửa.
-     */
+    /** Giai đoạn 2: query nhãn danh mục cũ.
     private String describeShortage(
             Long companyId,
             WarehouseSummaryKey key,
@@ -648,6 +691,26 @@ public class WarehouseMonthlySummaryService {
         );
         return description == null ? "siteId=" + key.siteId()
                 + ", warehouseId=" + key.warehouseId() + ", itemId=" + key.itemId() : description;
+    }
+
+    */
+
+    /** Chỉ đọc nhãn MD khi lỗi, tái dùng Item đã nạp cho phép tính giá. */
+    private String describeShortage(RequestContext context, WarehouseSummaryKey key, Map<Long, ItemDTO> items) {
+        boolean resolvedItem = items.containsKey(key.itemId());
+        MdInventoryCatalog.CatalogReferences references = mdCatalog.references(context,
+                List.<Object[]>of(new Object[]{resolvedItem ? null : key.itemId(), key.siteId(), key.warehouseId(), null}));
+        SiteDTO site = key.siteId() == null ? null : references.getSites().get(key.siteId());
+        WarehouseDTO warehouse = key.warehouseId() == null ? null : references.getWarehouses().get(key.warehouseId());
+        ItemDTO item = resolvedItem ? items.get(key.itemId()) : references.getItems().get(key.itemId());
+        return "site=" + Objects.toString(site == null ? null : site.getCode(), String.valueOf(key.siteId()))
+                + " (" + Objects.toString(site == null ? null : site.getName(), "unknown") + ")"
+                + ", warehouse=" + Objects.toString(warehouse == null ? null : warehouse.getCode(),
+                        String.valueOf(key.warehouseId()))
+                + " (" + Objects.toString(warehouse == null ? null : warehouse.getName(), "unknown") + ")"
+                + ", item=" + Objects.toString(item == null ? null : item.getCode(), String.valueOf(key.itemId()))
+                + " (" + Objects.toString(item == null ? null : item.getName(), "unknown") + ")"
+                + ", locationType=" + key.locationType() + ", locationId=" + key.locationId();
     }
 
     private String describeDecreaseDocuments(
@@ -835,6 +898,7 @@ public class WarehouseMonthlySummaryService {
         entities.clear();
     }
 
+    /** Giai đoạn 2: định giá với danh mục cũ, giữ để đối chiếu các câu UPDATE.
     private void repriceAverageGi(
             RequestContext context,
             LocalDate monthDate,
@@ -955,6 +1019,158 @@ public class WarehouseMonthlySummaryService {
                   AND ih.status = 1 AND ih.transaction = 'GI'
                   AND UPPER(item.pricing_method) = 'MOVING_AVERAGE'
                   AND NOT (item.id=ANY(CAST(:revaluedItems AS bigint[])))
+                  AND COALESCE(UPPER(ih.trans_type), '') <> 'GI-RET'
+                  AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL'
+                  AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                """, parameters);
+
+        jdbcTemplate.update("""
+                UPDATE scm_inv_service.inv_header ih
+                SET total_amount = totals.total_amount,
+                    update_by = :requester,
+                    modified_date = NOW(),
+                    version = COALESCE(ih.version, 0) + 1
+                FROM (
+                    SELECT it.inv_header_id, SUM(COALESCE(it.total_amount, 0)) total_amount
+                    FROM scm_inv_service.inv_transaction it
+                    JOIN scm_inv_service.inv_header h ON h.company_id = it.company_id AND h.id = it.inv_header_id
+                    WHERE it.company_id = :companyId AND it.status <> 0
+                      AND h.status = 1 AND h.transaction = 'GI'
+                      AND COALESCE(UPPER(h.trans_type), '') <> 'GI-RET'
+                      AND COALESCE(h.ref_type, '') <> 'DOCUMENT-CANCEL'
+                      AND h.trans_date >= :fromDate AND h.trans_date < :toDate
+                    GROUP BY it.inv_header_id
+                ) totals
+                WHERE ih.company_id = :companyId AND ih.id = totals.inv_header_id
+                """, parameters);
+
+        log.info("Repriced AVERAGE GI set-based companyId={}, month={}, lotRows={}",
+                context.getCompanyId(), monthDate, updatedLots);
+    }
+    */
+
+    private void repriceAverageGi(
+            RequestContext context,
+            LocalDate monthDate,
+            Instant fromDate,
+            Instant toDate,
+            Set<Long> revaluedItems,
+            Map<Long, ItemDTO> items
+    ) {
+        Set<Long> movingAverageItems = items.values().stream()
+                .filter(item -> "MOVING_AVERAGE".equalsIgnoreCase(item.getPricingMethod()))
+                .map(ItemDTO::getId).collect(Collectors.toSet());
+        if (movingAverageItems.isEmpty()) {
+            return;
+        }
+        Map<String, Object> parameters = Map.of(
+                "companyId", context.getCompanyId(),
+                "monthDate", monthDate,
+                "fromDate", Timestamp.from(fromDate),
+                "toDate", Timestamp.from(toDate),
+                "requester", context.getRequester(),
+                "revaluedItems", InventoryResyncScope.bindIds(revaluedItems),
+                "movingAverageItems", InventoryResyncScope.bindIds(movingAverageItems)
+        );
+
+        // Set-based SQL: không kéo hàng triệu lot_transaction về JVM.
+        int updatedLots = jdbcTemplate.update("""
+                UPDATE scm_inv_service.lot_transaction lt
+                SET unit_cost = CASE
+                        WHEN s.opening_qty + s.import_qty = 0 THEN 0
+                        ELSE (s.opening_amount + s.import_amount) / (s.opening_qty + s.import_qty)
+                    END,
+                    unit_cost_at_time = CASE
+                        WHEN s.opening_qty + s.import_qty = 0 THEN 0
+                        ELSE (s.opening_amount + s.import_amount) / (s.opening_qty + s.import_qty)
+                    END,
+                    update_by = :requester,
+                    modified_date = NOW(),
+                    version = COALESCE(lt.version, 0) + 1
+                FROM scm_inv_service.inv_transaction it,
+                     scm_inv_service.inv_header ih,
+                     scm_inv_service.warehouse_monthly_summary s
+                WHERE lt.company_id = :companyId
+                  AND lt.status <> 0
+                  AND it.company_id = lt.company_id AND it.id = lt.inv_transaction_id AND it.status <> 0
+                  AND ih.company_id = lt.company_id AND ih.id = it.inv_header_id AND ih.status = 1
+                  AND lt.item_id = ANY(CAST(:movingAverageItems AS bigint[]))
+                  AND NOT (lt.item_id=ANY(CAST(:revaluedItems AS bigint[])))
+                  AND ih.transaction = 'GI'
+                  AND COALESCE(UPPER(ih.trans_type), '') <> 'GI-RET'
+                  AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL'
+                  AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                  AND s.company_id = lt.company_id AND s.month_date = :monthDate
+                  AND s.site_id = lt.site_id AND s.warehouse_id = lt.warehouse_id
+                  AND s.location_id IS NOT DISTINCT FROM lt.location_id
+                  AND s.location_type = COALESCE(NULLIF(LOWER(lt.location_type), ''),
+                        CASE WHEN lt.location_id IS NULL THEN 'warehouse' ELSE 'location' END)
+                  AND s.item_id = lt.item_id
+                """, parameters);
+        if (updatedLots == 0) {
+            return;
+        }
+
+        jdbcTemplate.update("""
+                UPDATE scm_inv_service.lot_history lh
+                SET unit_cost = lt.unit_cost,
+                    total_amount = ABS(COALESCE(lt.quantity, 0)) * COALESCE(lt.unit_cost, 0),
+                    update_by = :requester,
+                    modified_date = NOW(),
+                    version = COALESCE(lh.version, 0) + 1
+                FROM scm_inv_service.lot_transaction lt,
+                     scm_inv_service.inv_transaction it,
+                     scm_inv_service.inv_header ih
+                WHERE lh.company_id = :companyId AND lh.status <> 0 AND lh.action = 'GI'
+                  AND lt.company_id = lh.company_id AND lt.id = lh.inv_transaction_id
+                  AND it.company_id = lt.company_id AND it.id = lt.inv_transaction_id
+                  AND ih.company_id = it.company_id AND ih.id = it.inv_header_id
+                  AND lt.item_id = ANY(CAST(:movingAverageItems AS bigint[]))
+                  AND NOT (lt.item_id=ANY(CAST(:revaluedItems AS bigint[])))
+                  AND ih.status = 1 AND ih.transaction = 'GI'
+                  AND COALESCE(UPPER(ih.trans_type), '') <> 'GI-RET'
+                  AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL'
+                  AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                """, parameters);
+
+        jdbcTemplate.update("""
+                UPDATE scm_inv_service.inv_transaction it
+                SET total_amount = totals.total_amount,
+                    unit_cost = CASE WHEN ABS(COALESCE(it.quantity, 0)) = 0 THEN 0
+                                     ELSE totals.total_amount / ABS(it.quantity) END,
+                    update_by = :requester,
+                    modified_date = NOW(),
+                    version = COALESCE(it.version, 0) + 1
+                FROM (
+                    SELECT lt.inv_transaction_id, SUM(ABS(COALESCE(lt.quantity, 0)) * COALESCE(lt.unit_cost, 0)) total_amount
+                    FROM scm_inv_service.lot_transaction lt
+                    JOIN scm_inv_service.inv_transaction tx ON tx.company_id = lt.company_id AND tx.id = lt.inv_transaction_id
+                    JOIN scm_inv_service.inv_header ih ON ih.company_id = tx.company_id AND ih.id = tx.inv_header_id
+                    WHERE lt.company_id = :companyId AND lt.status <> 0 AND tx.status <> 0
+                      AND ih.status = 1 AND ih.transaction = 'GI'
+                      AND lt.item_id = ANY(CAST(:movingAverageItems AS bigint[]))
+                      AND NOT (lt.item_id=ANY(CAST(:revaluedItems AS bigint[])))
+                      AND COALESCE(UPPER(ih.trans_type), '') <> 'GI-RET'
+                      AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL'
+                      AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                    GROUP BY lt.inv_transaction_id
+                ) totals
+                WHERE it.company_id = :companyId AND it.id = totals.inv_transaction_id
+                """, parameters);
+
+        jdbcTemplate.update("""
+                UPDATE scm_inv_service.inv_accounting ia
+                SET amount = it.total_amount,
+                    update_by = :requester,
+                    modified_date = NOW(),
+                    version = COALESCE(ia.version, 0) + 1
+                FROM scm_inv_service.inv_transaction it
+                JOIN scm_inv_service.inv_header ih ON ih.company_id = it.company_id AND ih.id = it.inv_header_id
+                WHERE ia.company_id = :companyId AND ia.status <> 0
+                  AND ia.inv_transaction_id = it.id
+                  AND ih.status = 1 AND ih.transaction = 'GI'
+                  AND it.item_id = ANY(CAST(:movingAverageItems AS bigint[]))
+                  AND NOT (it.item_id=ANY(CAST(:revaluedItems AS bigint[])))
                   AND COALESCE(UPPER(ih.trans_type), '') <> 'GI-RET'
                   AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL'
                   AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate

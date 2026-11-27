@@ -5,12 +5,15 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import io.hypersistence.utils.hibernate.type.json.JsonType;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.Type;
 
 import java.time.Instant;
+import java.util.Map;
 
 @Entity
 @Setter
@@ -69,9 +72,41 @@ public class LogSyncData extends PersistableEntity<Long> {
 
     String state;
 
+    @Column(name = "replay_key", length = 100)
+    String replayKey;
+
+    @Type(JsonType.class)
+    @Column(name = "replay_payload", columnDefinition = "jsonb")
+    Map<String, Object> replayPayload;
+
     @PostPersist
     void markPersisted() {
         markNotNew();
+    }
+
+    @Override
+    @PrePersist
+    public void preCreate() {
+        // Callback cha lấy ThreadLocal có thể rỗng/cũ ở async; giữ audit đã chụp từ request của log.
+        ensureAuditFields();
+        if (getStatus() == null) {
+            setStatus(ApplicationConstants.STATUS_ACTIVE);
+        }
+    }
+
+    public void ensureAuditFields() {
+        if (getCreateDate() == null) {
+            setCreateDate(startDate != null ? startDate : Instant.now());
+        }
+        if (getModifiedDate() == null) {
+            setModifiedDate(endDate != null ? endDate : getCreateDate());
+        }
+        if (getCreateBy() == null || getCreateBy().isBlank()) {
+            setCreateBy(getUpdateBy() == null || getUpdateBy().isBlank() ? "system" : getUpdateBy());
+        }
+        if (getUpdateBy() == null || getUpdateBy().isBlank()) {
+            setUpdateBy(getCreateBy());
+        }
     }
 
     public static LogSyncData of(
@@ -80,6 +115,11 @@ public class LogSyncData extends PersistableEntity<Long> {
             String type, String state
     ) {
         Instant now = Instant.now();
+        Instant requestTime = context.getRequestTime() != null ? context.getRequestTime() : now;
+        String requester = context.getRequester();
+        if (requester == null || requester.isBlank()) {
+            requester = "system";
+        }
 
         return LogSyncData.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -90,10 +130,10 @@ public class LogSyncData extends PersistableEntity<Long> {
                 .startDate(now)
                 .state(state)
                 .status(ApplicationConstants.STATUS_ACTIVE)
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
+                .createDate(requestTime)
+                .modifiedDate(requestTime)
+                .createBy(requester)
+                .updateBy(requester)
                 //.version(0L)
                 .isNew(true)
                 .build();

@@ -1,5 +1,12 @@
 package com.xdp.inv.handler.import_data;
 
+import com.xdp.inv.integration.MdItemExchangeService;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
@@ -10,6 +17,7 @@ import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
 import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.service.external.ExecuteErpMdService;
+import com.xdp.inv.service.header.InventoryTransactionTime;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -78,16 +86,10 @@ public abstract class AbstractImportHandler implements ImportHandler {
     protected InvHeaderService invHeaderService;
 
     @Autowired
-    protected WarehouseService warehouseService;
+    protected MdInventoryCatalog mdCatalog;
 
-    @Autowired
-    protected ItemService itemService;
 
-    @Autowired
-    protected SiteService siteService;
 
-    @Autowired
-    protected WarehouseLocationService warehouseLocationService;
 
     @Autowired
     protected ItemWarehouseService itemWarehouseService;
@@ -105,7 +107,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
     protected AccountUsageValidator accountUsageValidator;
 
     @Autowired
-    protected ItemExchangeService itemExchangeService;
+    protected MdItemExchangeService mdItemExchangeService;
 
     @Autowired
     protected SupportService supportService;
@@ -198,7 +200,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
         if (ObjectUtils.isNotEmpty(idCollector.getWarehouseCodes())) {
             try {
                 warehouseMap.putAll(loadReferenceMap(context, "warehouseDatabase",
-                        () -> warehouseService.findMapByCodes(
+                        () -> mdCatalog.warehousesByCodes(
                                 context, idCollector.getWarehouseCodes())));
                 if (ObjectUtils.isNotEmpty(warehouseMap)) {
                     for (InvHeaderDTO header : headers) {
@@ -238,7 +240,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
         ImportErrors errors = new ImportErrors();
         int successCount = 0;
 
-        prepareImportCorrelations(headers);
+        prepareImportHeaders(headers, context.getRequestTime());
         preprocessImportRecords(context, headers, errors);
 
         // Khoi tao va lay du lieu
@@ -428,13 +430,18 @@ public abstract class AbstractImportHandler implements ImportHandler {
         // No-op.
     }
 
-    private void prepareImportCorrelations(List<InvHeaderDTO> headers) {
-        headers.forEach(header -> getImportRecords(header).forEach(record -> {
-            if (record.getCheckId() == null) {
-                record.setCheckId(record.getId() != null
-                        ? record.getId() : SnowflakeId.getInstance().nextId());
-            }
-        }));
+    private void prepareImportHeaders(List<InvHeaderDTO> headers, Instant requestTime) {
+        headers.forEach(header -> {
+            // Route handler quyết định ghép giờ; GR giữ nguyên ngày giờ nguồn, batch GI dùng chung giờ nhận.
+            header.setTransDate(InventoryTransactionTime.fillMidnight(
+                    header.getNullableTransDate(), requestTime, getType().getValue()));
+            getImportRecords(header).forEach(record -> {
+                if (record.getCheckId() == null) {
+                    record.setCheckId(record.getId() != null
+                            ? record.getId() : SnowflakeId.getInstance().nextId());
+                }
+            });
+        });
     }
 
     /**
@@ -500,7 +507,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
             return;
         }
         try {
-            record.setBaseQuantity(itemExchangeService.convertQuantity(
+            record.setBaseQuantity(mdItemExchangeService.convertQuantity(
                     item.getId(), record.getUnit(), item.getUnit(), record.getQuantity(), item));
         } catch (BusinessException exception) {
             errors.addTransactionText(record.getCheckId(), "quantity", exception.getMessage());
@@ -630,12 +637,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
             // Lay danh sach du lieu Item
             Set<String> filterItemCodes = idCollector.getItemCodes();
             Map<String, ItemDTO> items = loadReferenceMap(context, "itemDatabase",
-                    () -> itemService.findMapByCodes(context, filterItemCodes));
+                    () -> mdCatalog.itemsWithExchangesByCodes(context, filterItemCodes));
 
             // Lay danh sach du lieu Site
             Set<String> siteCodes = idCollector.getSiteCodes();
             Map<String, SiteDTO> sites = loadReferenceMap(context, "siteDatabase",
-                    () -> siteService.findMapByCodes(context, siteCodes));
+                    () -> mdCatalog.sitesByCodes(context, siteCodes));
 
             // Lay du lieu Item Warehouse
             Set<String> warehouseCodes = idCollector.getWarehouseCodes();
@@ -644,7 +651,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
             missingWarehouseCodes.removeAll(warehouses.keySet());
             if (ObjectUtils.isNotEmpty(missingWarehouseCodes)) {
                 warehouses.putAll(loadReferenceMap(context, "warehouseDatabase",
-                        () -> warehouseService.findMapByCodes(context, missingWarehouseCodes)));
+                        () -> mdCatalog.warehousesByCodes(context, missingWarehouseCodes)));
             }
 
             // Result
@@ -720,7 +727,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
         Set<String> missingLocationCodes = new HashSet<>(collector.getLocationCodes());
         missingLocationCodes.removeAll(locations.keySet());
         Map<String, WarehouseLocationDTO> locationsByCode =
-                warehouseLocationService.findMapByCodes(context, missingLocationCodes);
+                mdCatalog.locationsByCodes(context, missingLocationCodes);
         if (ObjectUtils.isNotEmpty(locationsByCode)) {
             locations.putAll(locationsByCode);
         }
@@ -732,7 +739,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                 .filter(Objects::nonNull)
                 .forEach(missingLocationIds::remove);
         Map<Long, WarehouseLocationDTO> locationsById =
-                warehouseLocationService.findMapByIds(context, missingLocationIds);
+                mdCatalog.locationsByIds(context, missingLocationIds);
         if (ObjectUtils.isNotEmpty(locationsById)) {
             locationsById.values().stream()
                     .filter(Objects::nonNull)
@@ -758,7 +765,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                 new HashMap<>(response.getWarehouseDTOMap());
         warehouseCodes.removeAll(warehouses.keySet());
         Map<String, WarehouseDTO> warehousesByCode =
-                warehouseService.findMapByCodes(context, warehouseCodes);
+                mdCatalog.warehousesByCodes(context, warehouseCodes);
         if (ObjectUtils.isNotEmpty(warehousesByCode)) {
             warehouses.putAll(warehousesByCode);
         }
@@ -769,7 +776,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                 .filter(Objects::nonNull)
                 .forEach(warehouseIds::remove);
         Map<Long, WarehouseDTO> warehousesById =
-                warehouseService.findMapByIds(context, warehouseIds);
+                mdCatalog.warehousesByIds(context, warehouseIds);
         if (ObjectUtils.isNotEmpty(warehousesById)) {
             warehousesById.values().stream()
                     .filter(Objects::nonNull)
@@ -795,7 +802,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
         siteCodes.removeAll(sites.keySet());
         if (ObjectUtils.isNotEmpty(siteCodes)) {
             sites.putAll(loadReferenceMap(context, "siteDatabase",
-                    () -> siteService.findMapByCodes(context, siteCodes)));
+                    () -> mdCatalog.sitesByCodes(context, siteCodes)));
         }
 
         sites.values().stream()
@@ -803,7 +810,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                 .map(SiteDTO::getId)
                 .filter(Objects::nonNull)
                 .forEach(siteIds::remove);
-        Map<Long, SiteDTO> sitesById = siteService.findMapByIds(context, siteIds);
+        Map<Long, SiteDTO> sitesById = mdCatalog.sitesByIds(context, siteIds);
         if (ObjectUtils.isNotEmpty(sitesById)) {
             sitesById.values().stream()
                     .filter(Objects::nonNull)

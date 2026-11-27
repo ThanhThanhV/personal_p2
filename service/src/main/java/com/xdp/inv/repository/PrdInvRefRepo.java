@@ -83,6 +83,7 @@ public interface PrdInvRefRepo extends JpaRepository<PrdInvRef, Long> {
             @Param("excludeHeaderId") Long excludeHeaderId
     );
 
+    /** Giai đoạn 2: query danh mục cũ; hàm không còn caller chỉ giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.PrdMatIssueLineDTO(
                 ref.invTransactionId, ref.invHeaderId, ref.invHeaderCode, ref.transType, 1,
@@ -106,7 +107,43 @@ public interface PrdInvRefRepo extends JpaRepository<PrdInvRef, Long> {
             @Param("toDate") Instant toDate,
             @Param("itemId") Long itemId
     );
+     */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.PrdMatIssueLineDTO(
+                ref.invTransactionId,
+                ref.invHeaderId,
+                ref.invHeaderCode,
+                ref.transType,
+                1,
+                ref.transactionDate,
+                ref.documentDate,
+                ref.prdOrdId,
+                ref.prdOrdCode,
+                ref.itemId,
+                ref.baseQuantity,
+                ref.baseUnit,
+                ref.siteId,
+                ref.warehouseId,
+                ref.unitCost,
+                ref.totalAmount
+            )
+            FROM PrdInvRef ref
+            WHERE ref.companyId = :companyId
+              AND ref.transType = 'GI-MATERIAL'
+              AND ref.entryType = 'NORMAL'
+              AND ref.transactionDate >= :fromDate
+              AND ref.transactionDate <= :toDate
+              AND (:itemId IS NULL OR ref.itemId = :itemId)
+            ORDER BY ref.transactionDate ASC, ref.invHeaderCode ASC, ref.invTransactionId ASC
+            """)
+    List<PrdMatIssueLineDTO> findMaterialIssueLines(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemId") Long itemId
+    );
 
+    /** Giai đoạn 2: query danh mục cũ; hàm không còn caller chỉ giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.PrdProdReceiptLineDTO(
                 ref.invTransactionId, ref.invHeaderId, ref.invHeaderCode, ref.transType, 1,
@@ -130,6 +167,42 @@ public interface PrdInvRefRepo extends JpaRepository<PrdInvRef, Long> {
             @Param("toDate") Instant toDate,
             @Param("itemId") Long itemId
     );
+     */
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.PrdProdReceiptLineDTO(
+                ref.invTransactionId,
+                ref.invHeaderId,
+                ref.invHeaderCode,
+                ref.transType,
+                1,
+                ref.transactionDate,
+                ref.documentDate,
+                ref.prdOrdId,
+                ref.prdOrdCode,
+                ref.itemId,
+                ref.baseQuantity,
+                ref.baseUnit,
+                ref.siteId,
+                ref.warehouseId,
+                ref.unitCost
+            )
+            FROM PrdInvRef ref
+            WHERE ref.companyId = :companyId
+              AND ref.transType = 'GR-PROD'
+              AND ref.entryType = 'NORMAL'
+              AND ref.transactionDate >= :fromDate
+              AND ref.transactionDate <= :toDate
+              AND (:itemId IS NULL OR ref.itemId = :itemId)
+            ORDER BY ref.transactionDate, ref.invHeaderCode, ref.invTransactionId
+            """)
+    List<PrdProdReceiptLineDTO> findProductReceiptLines(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemId") Long itemId
+    );
+
 
     @Query("""
             SELECT ref.originalRefId

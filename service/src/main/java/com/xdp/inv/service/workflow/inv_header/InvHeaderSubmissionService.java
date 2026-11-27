@@ -13,6 +13,7 @@ import com.xdp.inv.service.ItemWarehouseAllocationService;
 import com.xdp.inv.service.ReceiptExpiryService;
 import com.xdp.inv.service.header.InvHeaderDocumentReader;
 import com.xdp.inv.service.header.InvHeaderWriter;
+import com.xdp.inv.service.header.InventoryTransactionTime;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
 import com.xdp.inv.service.stock.InventoryDocumentValidator;
 import com.xdp.inv.service.support.SupportService;
@@ -100,6 +101,12 @@ public class InvHeaderSubmissionService {
             throw new BusinessException(ValidationCode.inv_header_not_init);
         }
 
+        // Nháp GI/ADJ/TRANSFER cũ còn 00:00 dùng chung giờ khi kiểm tồn và ghi cuối; GR giữ nguyên giờ nguồn.
+        if (!RefType.DOCUMENT_CANCEL.getValue().equalsIgnoreCase(invHeader.getRefType())) {
+            invHeader.setTransDate(InventoryTransactionTime.fillMidnight(
+                    invHeader.getTransDate(), Instant.now(), invHeader.getTransaction()));
+        }
+
         // Kiểm lại toàn phiếu GR: catalog/binding/phạm vi lô thủ công và HSD phải hợp lệ trước workflow,
         // serial hoặc chuyển PENDING; không dồn lỗi lựa chọn lô đến callback finish-request.
         receiptExpiryService.validateDraft(context, invHeader, false, true);
@@ -108,7 +115,7 @@ public class InvHeaderSubmissionService {
         // Chặn kỳ đã khóa trước khi thay đổi claim, serial hoặc gọi workflow ngoài.
         supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, invHeader.getTransDate());
 
-        if (isWmsRequestGI(invHeader)) {
+        if (isWmsRequestGI(invHeader) && !allocationService.getObject().isDoPickingGoodsIssue(context, invHeader)) {
             List<InvTransaction> transactions = documents.findInvTransactions(context, invHeader.getId());
             allocationService.getObject().normalizeRequestGiStorageEntities(
                     context,
@@ -155,7 +162,9 @@ public class InvHeaderSubmissionService {
 
         // GI từ request chỉ claim phần đã giữ; GI trực tiếp mới tạo phần giữ của chính phiếu.
         if (Objects.equals(invHeader.getTransaction(), TransactionType.GI.getValue())) {
-            if (ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+            if (allocationService.getObject().isDoPickingGoodsIssue(context, invHeader)) {
+                allocationService.getObject().claimDoPickingGI(context, invHeader);
+            } else if (ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
                     .equals(invHeader.getRequestSourceType())) {
                 allocationService.getObject().claimRequestGI(
                         context,

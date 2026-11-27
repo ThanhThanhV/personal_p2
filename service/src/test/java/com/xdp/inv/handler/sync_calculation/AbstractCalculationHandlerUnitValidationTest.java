@@ -1,15 +1,16 @@
 package com.xdp.inv.handler.sync_calculation;
 
-import com.xdp.inv.service.ItemExchangeService;
+import com.xdp.inv.integration.MdInventoryCatalog;
+
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionTransferDTO;
-import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.service.ItemWarehouseService;
@@ -77,8 +78,8 @@ class AbstractCalculationHandlerUnitValidationTest {
 
     @Test
     void shouldUseCompleteStoredSnapshotWithoutConvertingAgain() {
-        ItemExchangeService exchangeService = mock(ItemExchangeService.class);
-        handler.setExchangeService(exchangeService);
+        MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
+        handler.setExchangeService(mdItemExchangeService);
         InvTransactionDTO row = InvTransactionDTO.builder()
                 .itemId(10L)
                 .unit("BOX")
@@ -92,14 +93,14 @@ class AbstractCalculationHandlerUnitValidationTest {
 
         assertThat(result).isEqualByComparingTo("20");
         assertThat(row.getUnitBase()).isEqualTo("EA");
-        verifyNoInteractions(exchangeService);
+        verifyNoInteractions(mdItemExchangeService);
     }
 
     @Test
     void shouldFallbackToCurrentItemUnitWhenSnapshotIsIncomplete() {
-        ItemExchangeService exchangeService = mock(ItemExchangeService.class);
+        MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
         RequestContext context = mock(RequestContext.class);
-        handler.setExchangeService(exchangeService);
+        handler.setExchangeService(mdItemExchangeService);
         InvTransactionDTO row = InvTransactionDTO.builder()
                 .itemId(10L)
                 .unit("BOX")
@@ -107,7 +108,7 @@ class AbstractCalculationHandlerUnitValidationTest {
                 .baseQuantity(new BigDecimal("999"))
                 .build();
         ItemDTO item = ItemDTO.builder().id(10L).companyId(7L).unit("EA").status(1).build();
-        when(exchangeService.convertQuantity(10L, "BOX", "EA", new BigDecimal("2"), item))
+        when(mdItemExchangeService.convertQuantity(10L, "BOX", "EA", new BigDecimal("2"), item))
                 .thenReturn(new BigDecimal("20"));
 
         BigDecimal result = handler.resolveBase(context, row, item, true);
@@ -115,8 +116,8 @@ class AbstractCalculationHandlerUnitValidationTest {
         assertThat(result).isEqualByComparingTo("20");
         assertThat(row.getUnitBase()).isEqualTo("EA");
         assertThat(row.getBaseQuantity()).isEqualByComparingTo("20");
-        verify(exchangeService).convertQuantity(10L, "BOX", "EA", new BigDecimal("2"), item);
-        verifyNoMoreInteractions(exchangeService);
+        verify(mdItemExchangeService).convertQuantity(10L, "BOX", "EA", new BigDecimal("2"), item);
+        verifyNoMoreInteractions(mdItemExchangeService);
     }
 
     @ParameterizedTest
@@ -130,10 +131,10 @@ class AbstractCalculationHandlerUnitValidationTest {
             default -> new TransferV2CalculationHandler();
         };
         RequestContext context = RequestContext.of(10L, "test");
-        ItemService itemService = mock(ItemService.class);
+        MdInventoryCatalog mdCatalog = mock(MdInventoryCatalog.class);
         ItemWarehouseService warehouses = mock(ItemWarehouseService.class);
-        ItemExchangeService exchanges = mock(ItemExchangeService.class);
-        ReflectionTestUtils.setField(calculation, "itemService", itemService);
+        MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
+        ReflectionTestUtils.setField(calculation, "mdCatalog", mdCatalog);
         ReflectionTestUtils.setField(calculation, "configService", mock(ConfigService.class));
         ReflectionTestUtils.setField(calculation, "lotService", mock(LotService.class));
         com.xdp.inv.repository.LotTransactionRepo lotTransactions = mock(com.xdp.inv.repository.LotTransactionRepo.class);
@@ -141,8 +142,8 @@ class AbstractCalculationHandlerUnitValidationTest {
                 .thenAnswer(call -> java.util.stream.Stream.empty());
         ReflectionTestUtils.setField(calculation, "lotTransactionRepo", lotTransactions);
         ReflectionTestUtils.setField(calculation, "itemWarehouseService", warehouses);
-        ReflectionTestUtils.setField(calculation, "itemExchangeService", exchanges);
-        when(itemService.findMapByIds(context, Set.of(10L))).thenReturn(Map.of(10L,
+        ReflectionTestUtils.setField(calculation, "mdItemExchangeService", mdItemExchangeService);
+        when(mdCatalog.itemsWithExchangesByIds(context, Set.of(10L))).thenReturn(Map.of(10L,
                 ItemDTO.builder().id(10L).code("ITEM-01").unit("EA").status(status).itemType(itemType).build()));
         InvTransactionDTO transaction = InvTransactionDTO.builder().id(1L).itemId(10L).itemCode("ITEM-01")
                 .unit("EA").unitBase("EA").quantity(BigDecimal.ONE).baseQuantity(BigDecimal.ONE)
@@ -170,8 +171,8 @@ class AbstractCalculationHandlerUnitValidationTest {
             ReflectionTestUtils.invokeMethod(calculation, "processCalculation", calculationArgs);
             assertThat(result.getValidate().get("status")).isEqualTo("error");
         }
-        verify(itemService, times(1)).findMapByIds(context, Set.of(10L));
-        verifyNoInteractions(warehouses, exchanges);
+        verify(mdCatalog, times(1)).itemsWithExchangesByIds(context, Set.of(10L));
+        verifyNoInteractions(warehouses, mdItemExchangeService);
     }
 
     static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> inventoryItemCases() {
@@ -189,20 +190,20 @@ class AbstractCalculationHandlerUnitValidationTest {
             boolean nestedTarget, boolean isThrow, int status, String type, String code) {
         TransferV2CalculationHandler calculation = new TransferV2CalculationHandler();
         RequestContext context = RequestContext.of(10L, "test");
-        ItemService items = mock(ItemService.class);
+        MdInventoryCatalog mdCatalog = mock(MdInventoryCatalog.class);
         ItemWarehouseService warehouses = mock(ItemWarehouseService.class);
         ItemSiteService sites = mock(ItemSiteService.class);
         LotService lots = mock(LotService.class);
-        ReflectionTestUtils.setField(calculation, "itemService", items);
+        ReflectionTestUtils.setField(calculation, "mdCatalog", mdCatalog);
         ReflectionTestUtils.setField(calculation, "configService", mock(ConfigService.class));
-        ReflectionTestUtils.setField(calculation, "itemExchangeService", mock(ItemExchangeService.class));
+        ReflectionTestUtils.setField(calculation, "mdItemExchangeService", mock(MdItemExchangeService.class));
         ReflectionTestUtils.setField(calculation, "itemWarehouseService", warehouses);
         ReflectionTestUtils.setField(calculation, "itemSiteService", sites);
         ReflectionTestUtils.setField(calculation, "lotService", lots);
         ItemDTO sourceItem = ItemDTO.builder().id(10L).code("SOURCE-ITEM").unit("EA").status(1).build();
         ItemDTO targetItem = ItemDTO.builder().id(20L).code("TARGET-ITEM").unit("EA").status(status).itemType(type).build();
-        when(items.findMapByIds(context, Set.of(10L))).thenReturn(Map.of(10L, sourceItem));
-        when(items.findMapByIds(context, Set.of(10L, 20L))).thenReturn(Map.of(10L, sourceItem, 20L, targetItem));
+        when(mdCatalog.itemsWithExchangesByIds(context, Set.of(10L))).thenReturn(Map.of(10L, sourceItem));
+        when(mdCatalog.itemsWithExchangesByIds(context, Set.of(10L, 20L))).thenReturn(Map.of(10L, sourceItem, 20L, targetItem));
         LotTransactionDTO source = LotTransactionDTO.builder().id(1L).itemId(10L)
                 .refCode("TRF-1").refType("source").lotId(3L).unit("EA").unitBase("EA")
                 .quantity(BigDecimal.ONE).baseQuantity(BigDecimal.ONE).pricingMethod("FIFO").build();
@@ -229,8 +230,8 @@ class AbstractCalculationHandlerUnitValidationTest {
                     .contains(MessageContext.getMessage(status == 0 ? "item.validate.inactive"
                             : "item.validate.non_inventory_type", new Object[]{"TARGET-ITEM"}));
         }
-        verify(items).findMapByIds(context, Set.of(10L, 20L));
-        verifyNoMoreInteractions(items);
+        verify(mdCatalog).itemsWithExchangesByIds(context, Set.of(10L, 20L));
+        verifyNoMoreInteractions(mdCatalog);
         verifyNoInteractions(warehouses, sites, lots);
     }
 
@@ -243,8 +244,8 @@ class AbstractCalculationHandlerUnitValidationTest {
     }
 
     private static class ExposedCalculationHandler extends AbstractCalculationHandler {
-        void setExchangeService(ItemExchangeService exchangeService) {
-            this.itemExchangeService = exchangeService;
+        void setExchangeService(MdItemExchangeService mdItemExchangeService) {
+            this.mdItemExchangeService = mdItemExchangeService;
         }
 
         BigDecimal resolveBase(

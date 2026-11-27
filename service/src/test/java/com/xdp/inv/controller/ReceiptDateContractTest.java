@@ -1,5 +1,6 @@
 package com.xdp.inv.controller;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.config.JsonObjectConfig;
 import com.xdp.inv.dto.request.InvRequest;
@@ -8,7 +9,6 @@ import com.xdp.inv.service.ReceiptExpiryPolicy;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ExpiryCalculationMethod;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import org.junit.jupiter.params.ParameterizedTest;

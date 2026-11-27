@@ -1,5 +1,10 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdItemExchangeService;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.projection.PickingLocationStock;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
@@ -10,9 +15,11 @@ import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsPickingExecutionCode;
 import com.xdp.inv.wms.operation.model.WmsPickingIssueLink;
 import com.xdp.inv.wms.operation.model.WmsTask;
+import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionCodeRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingIssueLinkRepo;
+import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
 import com.xdp.inv.wms.request.model.WmsRequestFulfillment;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
@@ -22,7 +29,6 @@ import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AllocationPolicy;
@@ -61,14 +67,12 @@ public class ItemWarehouseAllocationService {
     final ItemLocationRepo itemLocationRepo;
     final LotTransactionRepo lotTransactionRepo;
     final InvTransactionRepo invTransactionRepo;
-    final ItemClient itemClient;
+    final MdInventoryCatalog mdCatalog;
 
     final ItemSiteService itemSiteService;
     final ItemWarehouseService itemWarehouseService;
-    final SiteService siteService;
-    final WarehouseService warehouseService;
     final LotService lotService;
-    final ItemExchangeService itemExchangeService;
+    final MdItemExchangeService mdItemExchangeService;
     final ConfigService configService;
     final WmsRequestFulfillmentRepo fulfillmentRepo;
     final WmsRequestLineRepo requestLineRepo;
@@ -79,6 +83,7 @@ public class ItemWarehouseAllocationService {
     final WmsTaskRepo taskRepo;
     final LotExpiryValidationService expiryValidation;
     final GiDoReferenceService giDoReferences;
+    final org.springframework.beans.factory.ObjectProvider<WmsTaskLineRepo> taskLineRepoProvider;
 
     private boolean isZero(BigDecimal val) {
         return val == null || val.abs().compareTo(ApplicationConstants.EPSILON) < 0;
@@ -108,6 +113,119 @@ public class ItemWarehouseAllocationService {
             Collection<? extends BaseTransactionDTO> transactions
     ) {
         normalizeRequestGiStorage(context, null, transactions);
+    }
+
+    public boolean isDoPickingTransactions(
+            RequestContext context,
+            Collection<? extends BaseTransactionDTO> transactions
+    ) {
+        if (transactions == null || transactions.isEmpty() || context == null) {
+            return false;
+        }
+        boolean hasDoRefType = transactions.stream()
+                .anyMatch(t -> "DO".equalsIgnoreCase(t.getRefType()));
+        if (hasDoRefType) {
+            return false;
+        }
+        Set<Long> refIds = transactions.stream()
+                .map(BaseTransactionDTO::getRefId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (refIds.isEmpty()) {
+            return false;
+        }
+        WmsTaskLineRepo taskLineRepo = taskLineRepoProvider.getIfAvailable();
+        if (taskLineRepo == null) {
+            return false;
+        }
+        List<WmsTaskLine> lines = taskLineRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), refIds);
+        return lines.stream().anyMatch(l -> "DO".equalsIgnoreCase(l.getRefType())
+                || ApplicationConstants.TransactionType.DO.getValue().equalsIgnoreCase(l.getRefType()));
+    }
+
+    @Transactional(readOnly = true)
+    public void normalizeDoPickingStorage(
+            RequestContext context,
+            InvHeader invHeader,
+            Collection<? extends BaseTransactionDTO> transactions
+    ) {
+        if (transactions == null || transactions.isEmpty()) {
+            return;
+        }
+
+        Set<Long> executionIds = transactions.stream()
+                .map(BaseTransactionDTO::getPickingExecutionId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<Long> taskLineIds = transactions.stream()
+                .map(BaseTransactionDTO::getRefId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<Long, WmsPickingExecution> executions = new HashMap<>();
+        if (!executionIds.isEmpty()) {
+            executions.putAll(loadPickingExecutions(context, executionIds));
+        }
+        if (!taskLineIds.isEmpty()) {
+            try (Stream<WmsPickingExecution> stream = pickingExecutionRepo
+                    .streamAllByCompanyIdAndTaskLineIdIn(context.getCompanyId(), taskLineIds)) {
+                stream.filter(e -> Objects.equals(ApplicationConstants.STATUS_ACTIVE, e.getStatus()))
+                        .forEach(e -> executions.putIfAbsent(e.getId(), e));
+            }
+        }
+
+        WmsTaskLineRepo taskLineRepo = taskLineRepoProvider.getIfAvailable();
+        Map<Long, WmsTaskLine> taskLineMap = (taskLineRepo != null && !taskLineIds.isEmpty())
+                ? taskLineRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), taskLineIds).stream()
+                .collect(Collectors.toMap(WmsTaskLine::getId, Function.identity()))
+                : Map.of();
+
+        for (BaseTransactionDTO transaction : transactions) {
+            if (transaction.getPickingExecutionId() == null && transaction.getRefId() != null) {
+                WmsPickingExecution found = executions.values().stream()
+                        .filter(e -> Objects.equals(e.getTaskLineId(), transaction.getRefId()))
+                        .findFirst()
+                        .orElse(null);
+                if (found != null) {
+                    transaction.setPickingExecutionId(found.getId());
+                }
+            }
+        }
+
+        if (invHeader != null && !executions.isEmpty()) {
+            validatePickingReferenceQuantity(context, invHeader, transactions, executions);
+        }
+
+        List<PickingClaim> claims = transactions.stream()
+                .filter(transaction -> transaction.getPickingExecutionId() != null
+                        && executions.containsKey(transaction.getPickingExecutionId()))
+                .map(transaction -> new PickingClaim(
+                        executions.get(transaction.getPickingExecutionId()), transaction.getQuantity()))
+                .toList();
+        if (!claims.isEmpty()) {
+            validatePickingStock(context, claims);
+        }
+
+        transactions.forEach(transaction -> {
+            WmsPickingExecution execution = transaction.getPickingExecutionId() != null
+                    ? executions.get(transaction.getPickingExecutionId())
+                    : null;
+            if (execution != null) {
+                transaction.setLotId(execution.getLotId());
+                Long locId = execution.getInventoryLocationId() != null
+                        ? execution.getInventoryLocationId()
+                        : execution.getSourceLocationId();
+                if (locId != null) {
+                    transaction.setLocationId(locId);
+                }
+            }
+            WmsTaskLine taskLine = taskLineMap.get(transaction.getRefId());
+            if (taskLine != null && transaction.getRefHeaderCode() == null) {
+                transaction.setRefHeaderCode(taskLine.getRefHeaderCode());
+            }
+            transaction.setLocationCode(null);
+            transaction.setLocationName(null);
+        });
     }
 
     @Transactional(readOnly = true)
@@ -599,7 +717,7 @@ public class ItemWarehouseAllocationService {
             transIds.add(t.getId());
         }
 
-        Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByIds(context, itemIds);
+        Map<Long, ItemDTO> itemDTOMap = mdCatalog.itemsByIds(context, itemIds);
 
         Map<String, ItemWarehouse> itemWarehouseMap = itemWarehouseService
                 .getItemWarehouseByIdsMap(cid, itemIds, warehouseIds, siteIds);
@@ -1084,6 +1202,297 @@ public class ItemWarehouseAllocationService {
         itemWarehouseAllocationRepo.saveAll(children);
         fulfillmentRepo.saveAll(links);
         pickingIssueLinkRepo.saveAll(pickingLinks);
+    }
+
+    public boolean isDoPickingGoodsIssue(RequestContext context, InvHeader header) {
+        if (header == null) {
+            return false;
+        }
+        return isDoPickingGoodsIssue(context, header.getId());
+    }
+
+    public boolean isDoPickingGoodsIssue(RequestContext context, Long headerId) {
+        if (headerId == null || context == null) {
+            return false;
+        }
+        List<InvTransaction> transactions;
+        try (Stream<InvTransaction> s = invTransactionRepo.findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId)) {
+            transactions = s.toList();
+        }
+        if (transactions.isEmpty()) {
+            return false;
+        }
+        Set<Long> refIds = transactions.stream()
+                .map(InvTransaction::getRefId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (refIds.isEmpty()) {
+            return false;
+        }
+        WmsTaskLineRepo taskLineRepo = taskLineRepoProvider.getIfAvailable();
+        if (taskLineRepo == null) {
+            return false;
+        }
+        List<WmsTaskLine> lines = taskLineRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), refIds);
+        return lines.stream().anyMatch(l -> "DO".equalsIgnoreCase(l.getRefType())
+                || ApplicationConstants.TransactionType.DO.getValue().equalsIgnoreCase(l.getRefType()));
+    }
+
+    /**
+     * Claim giu hang DO khi GI duoc tao tu Nhiem vu Lay hang (Picking).
+     */
+    @Transactional
+    public void claimDoPickingGI(RequestContext context, InvHeader header) {
+        AllocationData data = initContext(context, header);
+        if (data.transactions().isEmpty()) {
+            return;
+        }
+
+        Set<Long> taskLineIds = data.transactions().stream()
+                .map(InvTransaction::getRefId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        WmsTaskLineRepo taskLineRepo = taskLineRepoProvider.getIfAvailable();
+        if (taskLineRepo == null) {
+            throw new BusinessException(ValidationCode.invalid_request);
+        }
+
+        Map<Long, WmsTaskLine> taskLineMap = taskLineRepo
+                .findAllByCompanyIdAndIdIn(context.getCompanyId(), taskLineIds).stream()
+                .collect(Collectors.toMap(WmsTaskLine::getId, Function.identity()));
+
+        Set<Long> doTransIds = new HashSet<>();
+        for (WmsTaskLine line : taskLineMap.values()) {
+            Long doTranId = line.getRefLineId() != null ? line.getRefLineId() : line.getRefId();
+            if (doTranId != null) {
+                doTransIds.add(doTranId);
+            }
+        }
+
+        Map<Long, ItemWarehouseAllocation> doAllocationMap = new HashMap<>();
+        if (!doTransIds.isEmpty()) {
+            try (Stream<ItemWarehouseAllocation> s = itemWarehouseAllocationRepo.findData(
+                    context.getCompanyId(),
+                    Set.of(-1L),
+                    doTransIds,
+                    ApplicationConstants.AllocationType.DO.getValue(),
+                    Set.of(AllocationState.CANCELLED.name())
+            )) {
+                s.forEach(a -> doAllocationMap.put(a.getTransactionId(), a));
+            }
+            Set<Long> missingTransIds = doTransIds.stream()
+                    .filter(id -> !doAllocationMap.containsKey(id))
+                    .collect(Collectors.toSet());
+            if (!missingTransIds.isEmpty()) {
+                try (Stream<ItemWarehouseAllocation> s = itemWarehouseAllocationRepo.findData(
+                        context.getCompanyId(),
+                        Set.of(-1L),
+                        missingTransIds,
+                        ApplicationConstants.AllocationType.SO.getValue(),
+                        Set.of(AllocationState.CANCELLED.name())
+                )) {
+                    s.forEach(a -> doAllocationMap.put(a.getTransactionId(), a));
+                }
+            }
+        }
+
+        Map<Long, List<WmsPickingExecution>> executionsByTaskLine = new HashMap<>();
+        try (Stream<WmsPickingExecution> stream = pickingExecutionRepo
+                .streamAllByCompanyIdAndTaskLineIdIn(context.getCompanyId(), taskLineIds)) {
+            stream.filter(e -> Objects.equals(ApplicationConstants.STATUS_ACTIVE, e.getStatus()))
+                    .forEach(e -> executionsByTaskLine.computeIfAbsent(e.getTaskLineId(), k -> new ArrayList<>()).add(e));
+        }
+
+        Set<ItemWarehouseAllocation> updatedDoAllocations = new LinkedHashSet<>();
+        List<ItemWarehouseAllocation> giAllocations = new ArrayList<>();
+        List<WmsPickingIssueLink> pickingLinks = new ArrayList<>();
+        List<PickingClaim> stockClaims = new ArrayList<>();
+
+        for (InvTransaction tran : data.transactions()) {
+            processLotAndCostForTransaction(context, data, tran);
+
+            String key = itemWarehouseService.buildItemWarehouseKey(tran);
+            ItemWarehouse itemWarehouse = data.itemWarehouseMap().get(key);
+            if (itemWarehouse == null) {
+                ItemDTO item = data.itemDTOMap().get(tran.getItemId());
+                String itemCode = item != null ? item.getCode() : String.valueOf(tran.getItemId());
+                String itemName = item != null ? item.getName() : "";
+                throw new BusinessException(
+                        ValidationCode.item_warehouse_validate_not_found_detail,
+                        itemCode, itemName, tran.getWarehouseId()
+                );
+            }
+
+            BigDecimal qty = MapUtils.safe(tran.getQuantity());
+            WmsTaskLine taskLine = taskLineMap.get(tran.getRefId());
+            Long doTranId = taskLine != null
+                    ? (taskLine.getRefLineId() != null ? taskLine.getRefLineId() : taskLine.getRefId())
+                    : null;
+            ItemWarehouseAllocation doParent = doTranId != null ? doAllocationMap.get(doTranId) : null;
+
+            ItemWarehouseAllocation allocation = ItemWarehouseAllocation.ofGI(
+                    context, itemWarehouse.getId(), tran, qty);
+
+            if (doParent != null) {
+                claimParentAllocation(doParent, qty);
+                updatedDoAllocations.add(doParent);
+                allocation.setRefId(doParent.getId());
+                updateWarehouseAllocation(itemWarehouse, ApplicationConstants.AllocationType.SO, qty.negate());
+            } else {
+                BigDecimal available = MapUtils.safe(itemWarehouse.getAvailable());
+                if (available.compareTo(qty) < 0) {
+                    ItemDTO item = data.itemDTOMap().get(tran.getItemId());
+                    String itemCode = item != null ? item.getCode() : String.valueOf(tran.getItemId());
+                    String itemName = item != null ? item.getName() : "";
+                    throw new BusinessException(
+                            ValidationCode.item_warehouse_validate_not_enough_detail,
+                            itemCode, itemName, available, qty
+                    );
+                }
+            }
+
+            giAllocations.add(allocation);
+            updateWarehouseAllocation(itemWarehouse, ApplicationConstants.AllocationType.GI, qty);
+
+            Long executionId = tran.getPickingExecutionId();
+            WmsPickingExecution pickedExec = null;
+            if (executionId != null) {
+                final Long targetExecId = executionId;
+                pickedExec = executionsByTaskLine.values().stream()
+                        .flatMap(List::stream)
+                        .filter(e -> Objects.equals(e.getId(), targetExecId))
+                        .findFirst()
+                        .orElse(null);
+            } else if (taskLine != null) {
+                List<WmsPickingExecution> execList = executionsByTaskLine.get(taskLine.getId());
+                if (execList != null && !execList.isEmpty()) {
+                    pickedExec = execList.getFirst();
+                    executionId = pickedExec.getId();
+                    tran.setPickingExecutionId(executionId);
+                }
+            }
+
+            if (executionId != null) {
+                pickingLinks.add(WmsPickingIssueLink.of(
+                        context,
+                        executionId,
+                        header.getId(),
+                        tran.getId(),
+                        qty
+                ));
+                if (pickedExec != null) {
+                    stockClaims.add(new PickingClaim(pickedExec, qty));
+                }
+            }
+        }
+
+        if (!stockClaims.isEmpty()) {
+            validatePickingStock(context, stockClaims);
+        }
+        if (!updatedDoAllocations.isEmpty()) {
+            itemWarehouseAllocationRepo.saveAll(updatedDoAllocations);
+        }
+        itemWarehouseAllocationRepo.saveAll(giAllocations);
+        itemWarehouseRepo.saveAll(data.itemWarehouseMap().values());
+        lotTransactionRepo.saveAll(data.lotTransactions());
+        invTransactionRepo.saveAll(data.transactions());
+        if (!pickingLinks.isEmpty()) {
+            pickingIssueLinkRepo.saveAll(pickingLinks);
+        }
+    }
+
+    @Transactional
+    public void completeDoPickingGI(RequestContext context, Long headerId) {
+        List<ItemWarehouseAllocation> allocations = getAllocations(context, headerId);
+        for (ItemWarehouseAllocation allocation : allocations) {
+            if (ApplicationConstants.AllocationType.GI.getValue().equals(allocation.getType())) {
+                allocation.setExecutedQuantity(MapUtils.safe(allocation.getReservedQuantity()));
+                allocation.setRemainingQuantity(BigDecimal.ZERO);
+                allocation.setState(ApplicationConstants.AllocationState.EXECUTED.name());
+                allocation.setModifiedDate(Instant.now());
+                allocation.setUpdateBy(context.getRequester());
+            }
+        }
+        if (!allocations.isEmpty()) {
+            itemWarehouseAllocationRepo.saveAll(allocations);
+        }
+        completePickingIssueLinks(context, headerId);
+    }
+
+    @Transactional
+    public void cancelDoPickingGI(RequestContext context, Long headerId) {
+        List<ItemWarehouseAllocation> giAllocations = getAllocations(context, headerId);
+        if (giAllocations.isEmpty()) {
+            return;
+        }
+
+        Set<Long> parentIds = giAllocations.stream()
+                .map(ItemWarehouseAllocation::getRefId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<Long, ItemWarehouseAllocation> parentMap = new HashMap<>();
+        if (!parentIds.isEmpty()) {
+            try (Stream<ItemWarehouseAllocation> s = itemWarehouseAllocationRepo.findByCompanyIdAndIdIn(context.getCompanyId(), parentIds)) {
+                s.forEach(p -> parentMap.put(p.getId(), p));
+            }
+        }
+
+        Set<Long> stockIds = giAllocations.stream()
+                .map(ItemWarehouseAllocation::getItemWarehouseId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, ItemWarehouse> stockMap = new HashMap<>();
+        if (!stockIds.isEmpty()) {
+            try (Stream<ItemWarehouse> s = itemWarehouseRepo.findByCompanyIdAndIdIn(context.getCompanyId(), stockIds)) {
+                s.forEach(st -> stockMap.put(st.getId(), st));
+            }
+        }
+
+        for (ItemWarehouseAllocation giAlloc : giAllocations) {
+            BigDecimal qty = MapUtils.safe(giAlloc.getRemainingQuantity());
+            if (isZero(qty)) {
+                qty = MapUtils.safe(giAlloc.getReservedQuantity());
+            }
+
+            ItemWarehouse stock = stockMap.get(giAlloc.getItemWarehouseId());
+            if (stock != null) {
+                cancelWarehouseAllocation(stock, ApplicationConstants.AllocationType.GI, qty);
+                if (giAlloc.getRefId() != null && parentMap.containsKey(giAlloc.getRefId())) {
+                    updateWarehouseAllocation(stock, ApplicationConstants.AllocationType.SO, qty);
+                }
+            }
+
+            if (giAlloc.getRefId() != null) {
+                ItemWarehouseAllocation parent = parentMap.get(giAlloc.getRefId());
+                if (parent != null) {
+                    parent.setExecutedQuantity(MapUtils.safe(parent.getExecutedQuantity()).subtract(qty).max(BigDecimal.ZERO));
+                    parent.setRemainingQuantity(MapUtils.safe(parent.getRemainingQuantity()).add(qty));
+                    updateAllocationState(parent);
+                }
+            }
+
+            giAlloc.updateStateCanceled(context);
+        }
+
+        if (!parentMap.isEmpty()) {
+            itemWarehouseAllocationRepo.saveAll(parentMap.values());
+        }
+        itemWarehouseAllocationRepo.saveAll(giAllocations);
+        if (!stockMap.isEmpty()) {
+            itemWarehouseRepo.saveAll(stockMap.values());
+        }
+
+        List<WmsPickingIssueLink> pickingLinks;
+        try (Stream<WmsPickingIssueLink> stream = pickingIssueLinkRepo
+                .streamAllByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId)) {
+            pickingLinks = stream.filter(link -> Objects.equals(ApplicationConstants.STATUS_ACTIVE, link.getStatus())).toList();
+        }
+        if (!pickingLinks.isEmpty()) {
+            pickingLinks.forEach(link -> link.cancel(context));
+            pickingIssueLinkRepo.saveAll(pickingLinks);
+        }
     }
 
     @Transactional
@@ -1612,8 +2021,8 @@ public class ItemWarehouseAllocationService {
      * Không cho retry/source trùng tạo thêm giữ; SO phải đối soát kết quả cũ trước khi gửi lại.
      */
     @Transactional
-    public void processSO(RequestContext context, String policy, List<BaseTransactionDTO> DTOs) {
-        if (ObjectUtils.isEmpty(DTOs) || AllocationPolicy.fromValue(policy) != AllocationPolicy.AUTO) {
+    public void processSO(RequestContext context, List<BaseTransactionDTO> DTOs) {
+        if (ObjectUtils.isEmpty(DTOs)) {
             return;
         }
         Long cid = context.getCompanyId();
@@ -1648,9 +2057,9 @@ public class ItemWarehouseAllocationService {
                         });
             }
         }
-        Map<Long, ItemDTO> catalog = itemExchangeService.getItemMapWithExchanges(context, itemIds);
-        Map<Long, SiteDTO> siteMap = siteService.findMapByIds(context, siteIds);
-        Map<Long, WarehouseDTO> warehouseMap = warehouseService.findMapByIds(context, warehouseIds);
+        Map<Long, ItemDTO> catalog = mdItemExchangeService.loadMdItemsWithExchanges(context, itemIds);
+        Map<Long, SiteDTO> siteMap = mdCatalog.sitesByIds(context, siteIds);
+        Map<Long, WarehouseDTO> warehouseMap = mdCatalog.warehousesByIds(context, warehouseIds);
         Map<String, ItemWarehouse> stockMap = itemWarehouseService.getItemWarehouseByCodesMap(
                 cid, itemCodes, warehouseCodes, siteCodes);
         Set<Long> seen = new HashSet<>();
@@ -1732,16 +2141,10 @@ public class ItemWarehouseAllocationService {
     @Transactional
     public void processCancelSO(
             RequestContext context,
-            String policy,
             List<BaseTransactionDTO> DTOs
     ) {
         if (ObjectUtils.isEmpty(DTOs)) {
             return;
-        }
-
-        AllocationPolicy allocationPolicy = AllocationPolicy.fromValue(policy);
-        if (allocationPolicy != AllocationPolicy.AUTO) {
-            return; // NO / MANUAL -> khong reserve thi cung khong can cancel reserve
         }
 
         Long cid = context.getCompanyId();
@@ -1794,21 +2197,20 @@ public class ItemWarehouseAllocationService {
                 throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
             }
 
-            // So luong ban dau
-            BigDecimal reserved = MapUtils.safe(allocation.getReservedQuantity());
+            // Case 8: Khi SO đã bị kéo 1 phần sang DO (remaining < reserved)
+            // Chỉ giải phóng phần remainingQuantity còn lại về kho; phần đã chuyển sang DO (executed) vẫn do DO giữ
             BigDecimal remaining = MapUtils.safe(allocation.getRemainingQuantity());
 
-            if (remaining.subtract(reserved).compareTo(BigDecimal.ZERO) < 0) {
-                throw new BusinessException(ValidationCode.item_warehouse_allocation_validate_not_enough);
+            if (remaining.signum() > 0) {
+                cancelWarehouseAllocation(
+                        itemWarehouse,
+                        ApplicationConstants.AllocationType.SO,
+                        remaining
+                );
             }
 
-            cancelWarehouseAllocation(
-                    itemWarehouse,
-                    ApplicationConstants.AllocationType.SO,
-                    reserved
-            );
-
             // Update trang thai
+            allocation.setRemainingQuantity(BigDecimal.ZERO);
             allocation.updateStateCanceled(context);
         }
 
@@ -1825,6 +2227,8 @@ public class ItemWarehouseAllocationService {
     ) {
         if (ObjectUtils.isEmpty(DTOs)) return;
 
+        Long cid = context.getCompanyId();
+
         Set<Long> refTransactionIds = DTOs.stream()
                 .map(BaseTransactionDTO::getRefId)
                 .filter(Objects::nonNull)
@@ -1832,54 +2236,102 @@ public class ItemWarehouseAllocationService {
 
         Map<Long, ItemWarehouseAllocation> soAllocationMap = getAllocationByMap(context, refTransactionIds);
 
-        if (ObjectUtils.isEmpty(soAllocationMap)) {
-            return;
+        Set<Long> itemIds = new HashSet<>();
+        Set<String> itemCodes = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
+
+        for (BaseTransactionDTO dto : DTOs) {
+            if (dto.getItemId() != null) itemIds.add(dto.getItemId());
+            if (dto.getItemCode() != null) itemCodes.add(dto.getItemCode());
+            if (dto.getSiteCode() != null) siteCodes.add(dto.getSiteCode());
+            if (dto.getWarehouseCode() != null) warehouseCodes.add(dto.getWarehouseCode());
         }
+
+        if (!soAllocationMap.isEmpty()) {
+            for (ItemWarehouseAllocation so : soAllocationMap.values()) {
+                itemIds.add(so.getItemId());
+            }
+        }
+
+        Map<Long, ItemDTO> items = mdItemExchangeService.loadMdItemsWithExchanges(context, itemIds);
+        Map<String, ItemWarehouse> stockMap = itemWarehouseService.getItemWarehouseByCodesMap(
+                cid, itemCodes, warehouseCodes, siteCodes);
 
         List<ItemWarehouseAllocation> newAllocations = new ArrayList<>();
         List<ItemWarehouseAllocation> updatedSoAllocations = new ArrayList<>();
-        Set<Long> itemIds = soAllocationMap.values().stream().map(ItemWarehouseAllocation::getItemId)
-                .collect(Collectors.toSet());
-        Map<Long, ItemDTO> items = itemExchangeService.getItemMapWithExchanges(context, itemIds);
+        Set<ItemWarehouse> updatedStocks = new HashSet<>();
 
         for (BaseTransactionDTO dto : DTOs) {
-            ItemWarehouseAllocation so = soAllocationMap.get(dto.getRefId());
+            ItemWarehouseAllocation so = dto.getRefId() != null ? soAllocationMap.get(dto.getRefId()) : null;
 
-            // SO khong reserve ---> DO bo qua
-            if (ObjectUtils.isEmpty(so)) {
-                continue;
+            if (so != null) {
+                // Nhánh 1: Kế thừa giữ hàng từ SO (Case 4, Case 6, dòng SO-A của Case 5)
+                ItemDTO item = items.get(so.getItemId());
+                if (item == null || !Objects.equals(item.getCode(), dto.getItemCode())
+                        || !Objects.equals(so.getSiteId(), dto.getSiteId())
+                        || !Objects.equals(so.getWarehouseId(), dto.getWarehouseId())
+                        || !Objects.equals(so.getLocationId(), dto.getLocationId())) {
+                    throw new BusinessException(ValidationCode.item_warehouse_allocation_validate_not_found);
+                }
+                // Allocation SO và DO đều giữ đơn vị gốc, không trừ trực tiếp đơn vị giao hàng vào lượng giữ.
+                BigDecimal qty = mdItemExchangeService.convertQuantity(item.getId(), dto.getUnit(), item.getUnit(),
+                        dto.getQuantity(), item);
+                BigDecimal remaining = MapUtils.safe(so.getRemainingQuantity());
+
+                if (qty.compareTo(remaining.add(ApplicationConstants.EPSILON)) > 0) {
+                    String itemCode = dto.getItemCode();
+                    String itemName = dto.getItemName();
+                    throw new BusinessException(
+                            ValidationCode.item_warehouse_allocation_validate_not_enough_detail,
+                            itemCode, itemName, remaining, qty
+                    );
+                }
+
+                // consume SO
+                so.setRemainingQuantity(remaining.subtract(qty));
+                so.setExecutedQuantity(MapUtils.safe(so.getExecutedQuantity()).add(qty));
+
+                updateAllocationState(so);
+
+                updatedSoAllocations.add(so);
+
+                newAllocations.add(ItemWarehouseAllocation.ofDO(context, so, dto, qty));
+            } else {
+                // Nhánh 2: DO tự tích giữ hoặc dòng SO không giữ (Case 2, dòng SO-B của Case 5 Gom đơn)
+                ItemDTO item = items.get(dto.getItemId());
+                if (item == null) {
+                    throw new BusinessException(ValidationCode.item_warehouse_allocation_validate_not_found);
+                }
+
+                String key = itemWarehouseService.buildItemWarehouseKey(item.getUnit(), item.getId(),
+                        dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId());
+                ItemWarehouse stock = stockMap.get(key);
+                if (stock == null || !Objects.equals(stock.getStatus(), ApplicationConstants.STATUS_ACTIVE)) {
+                    throw new BusinessException(ValidationCode.so_reservation_stock_missing,
+                            dto.getHeaderCode(), dto.getCode(), item.getCode(), item.getName(),
+                            dto.getSiteCode(), dto.getSiteName(),
+                            dto.getWarehouseCode(), dto.getWarehouseName(), item.getUnit(), dto.getQuantity(), dto.getUnit());
+                }
+
+                BigDecimal qty = mdItemExchangeService.convertQuantity(item.getId(), dto.getUnit(), item.getUnit(),
+                        dto.getQuantity(), item);
+
+                if (MapUtils.safe(stock.getAvailable()).compareTo(qty) < 0
+                        || MapUtils.safe(stock.getOnHand()).compareTo(qty) < 0) {
+                    throw new BusinessException(ValidationCode.so_reservation_stock_insufficient,
+                            dto.getHeaderCode(), dto.getCode(), item.getCode(), item.getName(),
+                            dto.getSiteCode(), dto.getSiteName(),
+                            dto.getWarehouseCode(), dto.getWarehouseName(), MapUtils.safe(stock.getOnHand()),
+                            MapUtils.safe(stock.getAllocated()), MapUtils.safe(stock.getAvailable()),
+                            qty, item.getUnit());
+                }
+
+                updateWarehouseAllocation(stock, ApplicationConstants.AllocationType.DO, qty);
+                updatedStocks.add(stock);
+
+                newAllocations.add(ItemWarehouseAllocation.ofDO(context, stock, dto, qty));
             }
-
-            ItemDTO item = items.get(so.getItemId());
-            if (item == null || !Objects.equals(item.getCode(), dto.getItemCode())
-                    || !Objects.equals(so.getSiteId(), dto.getSiteId())
-                    || !Objects.equals(so.getWarehouseId(), dto.getWarehouseId())
-                    || !Objects.equals(so.getLocationId(), dto.getLocationId())) {
-                throw new BusinessException(ValidationCode.item_warehouse_allocation_validate_not_found);
-            }
-            // Allocation SO và DO đều giữ đơn vị gốc, không trừ trực tiếp đơn vị giao hàng vào lượng giữ.
-            BigDecimal qty = itemExchangeService.convertQuantity(item.getId(), dto.getUnit(), item.getUnit(),
-                    dto.getQuantity(), item);
-            BigDecimal remaining = MapUtils.safe(so.getRemainingQuantity());
-
-            if (qty.compareTo(remaining.add(ApplicationConstants.EPSILON)) > 0) {
-                String itemCode = dto.getItemCode();
-                String itemName = dto.getItemName();
-                throw new BusinessException(
-                        ValidationCode.item_warehouse_allocation_validate_not_enough_detail,
-                        itemCode, itemName, remaining, qty
-                );
-            }
-
-            // consume SO
-            so.setRemainingQuantity(remaining.subtract(qty));
-            so.setExecutedQuantity(MapUtils.safe(so.getExecutedQuantity()).add(qty));
-
-            updateAllocationState(so);
-
-            updatedSoAllocations.add(so);
-
-            newAllocations.add(ItemWarehouseAllocation.ofDO(context, so, dto, qty));
         }
 
         if (ObjectUtils.isNotEmpty(updatedSoAllocations)) {
@@ -1887,6 +2339,9 @@ public class ItemWarehouseAllocationService {
         }
         if (ObjectUtils.isNotEmpty(newAllocations)) {
             itemWarehouseAllocationRepo.saveAll(newAllocations);
+        }
+        if (ObjectUtils.isNotEmpty(updatedStocks)) {
+            itemWarehouseRepo.saveAll(updatedStocks);
         }
     }
 
@@ -1921,50 +2376,69 @@ public class ItemWarehouseAllocationService {
             return;
         }
 
+        // DO đã cấp giữ cho GI phải hủy GI trước, kể cả parent DO đã RELEASED.
+        if (doAllocations.stream().anyMatch(row -> MapUtils.safe(row.getExecutedQuantity()).signum() > 0)) {
+            throw new BusinessException(ValidationCode.item_warehouse_allocation_validate_not_enough_detail);
+        }
+
         Set<Long> soAllocationIds = doAllocations.stream()
                 .map(ItemWarehouseAllocation::getRefId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        if (ObjectUtils.isEmpty(soAllocationIds)) {
-            return;
-        }
+        Map<Long, ItemWarehouseAllocation> soAllocationMap = soAllocationIds.isEmpty()
+                ? Map.of()
+                : itemWarehouseAllocationRepo.findByCompanyIdAndIdIn(cid, soAllocationIds)
+                        .collect(Collectors.toMap(ItemWarehouseAllocation::getId, Function.identity()));
 
-        Map<Long, ItemWarehouseAllocation> soAllocationMap = itemWarehouseAllocationRepo
-                .findByCompanyIdAndIdIn(cid, soAllocationIds)
-                .collect(Collectors.toMap(ItemWarehouseAllocation::getId, Function.identity()));
+        Set<Long> warehouseStockIds = doAllocations.stream()
+                .filter(d -> d.getRefId() == null || !soAllocationMap.containsKey(d.getRefId()))
+                .map(ItemWarehouseAllocation::getItemWarehouseId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<Long, ItemWarehouse> itemWarehouseMap = warehouseStockIds.isEmpty()
+                ? Map.of()
+                : itemWarehouseService.getItemWarehouseByMap(context, warehouseStockIds);
 
         List<ItemWarehouseAllocation> updatedSoAllocations = new ArrayList<>();
         List<ItemWarehouseAllocation> updatedDoAllocations = new ArrayList<>();
+        Set<ItemWarehouse> updatedStocks = new HashSet<>();
 
         for (ItemWarehouseAllocation doAllocation : doAllocations) {
-            // GI đã claim hoặc đã xuất thì không được trả toàn bộ DO về SO.
-            if (MapUtils.safe(doAllocation.getExecutedQuantity()).signum() > 0) {
-                throw new BusinessException(ValidationCode.item_warehouse_allocation_validate_not_enough);
-            }
-            ItemWarehouseAllocation soAllocation = soAllocationMap.get(doAllocation.getRefId());
-
-            if (ObjectUtils.isEmpty(soAllocation)) {
-                throw new BusinessException(ValidationCode.item_warehouse_allocation_validate_not_found);
+            BigDecimal remainingToCancel = MapUtils.safe(doAllocation.getRemainingQuantity());
+            if (remainingToCancel.signum() <= 0) {
+                // Đã bàn giao/xuất hết, không còn lượng giữ dở dang nào cần hoàn trả
+                doAllocation.updateStateCanceled(context);
+                updatedDoAllocations.add(doAllocation);
+                continue;
             }
 
-            BigDecimal qty = MapUtils.safe(doAllocation.getReservedQuantity());
+            if (doAllocation.getRefId() != null && soAllocationMap.containsKey(doAllocation.getRefId())) {
+                // Nhánh 7A / Case 11: Hoàn trả lại giữ hàng cho SO gốc theo lượng remainingToCancel còn lại
+                ItemWarehouseAllocation soAllocation = soAllocationMap.get(doAllocation.getRefId());
 
-            BigDecimal executed = MapUtils.safe(soAllocation.getExecutedQuantity());
-            BigDecimal remaining = MapUtils.safe(soAllocation.getRemainingQuantity());
+                BigDecimal executed = MapUtils.safe(soAllocation.getExecutedQuantity());
+                BigDecimal remaining = MapUtils.safe(soAllocation.getRemainingQuantity());
 
-            if (executed.compareTo(qty.subtract(ApplicationConstants.EPSILON)) < 0) {
-                throw new BusinessException(ValidationCode.item_warehouse_allocation_validate_not_enough);
+                BigDecimal returnQty = remainingToCancel.min(executed);
+                soAllocation.setExecutedQuantity(executed.subtract(returnQty));
+                soAllocation.setRemainingQuantity(remaining.add(returnQty));
+
+                updateAllocationState(soAllocation);
+
+                updatedSoAllocations.add(soAllocation);
+            } else {
+                // Nhánh 7B / Case 11: DO tự giữ (hoặc dòng SO không giữ) -> Hoàn trả thẳng về tồn tự do của Kho (available)
+                ItemWarehouse stock = itemWarehouseMap.get(doAllocation.getItemWarehouseId());
+                if (stock != null) {
+                    cancelWarehouseAllocation(stock, ApplicationConstants.AllocationType.DO, remainingToCancel);
+                    updatedStocks.add(stock);
+                }
             }
 
-            soAllocation.setExecutedQuantity(executed.subtract(qty));
-            soAllocation.setRemainingQuantity(remaining.add(qty));
-
-            updateAllocationState(soAllocation);
-
-            updatedSoAllocations.add(soAllocation);
-
-            // Update du lieu
+            // Update dữ liệu
+            doAllocation.setRemainingQuantity(BigDecimal.ZERO);
             doAllocation.updateStateCanceled(context);
             updatedDoAllocations.add(doAllocation);
         }
@@ -1975,6 +2449,10 @@ public class ItemWarehouseAllocationService {
 
         if (ObjectUtils.isNotEmpty(updatedDoAllocations)) {
             itemWarehouseAllocationRepo.saveAll(updatedDoAllocations);
+        }
+
+        if (ObjectUtils.isNotEmpty(updatedStocks)) {
+            itemWarehouseRepo.saveAll(updatedStocks);
         }
     }
 
@@ -2367,7 +2845,7 @@ public class ItemWarehouseAllocationService {
         BigDecimal onHand = MapUtils.safe(w.getOnHand());
 
         switch (type) {
-            case SO -> so = so.add(qty);
+            case SO, DO -> so = so.add(qty);
             case GI -> gi = gi.add(qty);
         }
 
@@ -2394,7 +2872,7 @@ public class ItemWarehouseAllocationService {
         BigDecimal onHand = MapUtils.safe(w.getOnHand());
 
         switch (type) {
-            case SO -> so = so.subtract(qty);
+            case SO, DO -> so = so.subtract(qty);
             case GI -> gi = gi.subtract(qty);
         }
 
@@ -2461,7 +2939,7 @@ public class ItemWarehouseAllocationService {
             return qty;
         }
 
-        return itemExchangeService.convertQuantity(itemDTO.getId(), unit, unitBase, qty, itemDTO);
+        return mdItemExchangeService.convertQuantity(itemDTO.getId(), unit, unitBase, qty, itemDTO);
     }
 
     public Map<Long, ItemWarehouseAllocationDTO> getAllocationDTOByMap(
@@ -2474,12 +2952,12 @@ public class ItemWarehouseAllocationService {
         }
 
         try (Stream<ItemWarehouseAllocationDTO> s =
-                     itemWarehouseAllocationRepo.getItemWarehouseAllocationDTOsBy(
+                     mdCatalog.readCatalogRows(context, itemWarehouseAllocationRepo.getItemWarehouseAllocationDTOsBy(
                              context.getCompanyId(),
                              transactionIds,
                              type,
                              Set.of(AllocationState.CANCELLED.name())
-                     )) {
+                     )).stream()) {
 
             return s.collect(Collectors.toMap(
                     ItemWarehouseAllocationDTO::getTransactionId,
@@ -2498,12 +2976,12 @@ public class ItemWarehouseAllocationService {
         }
 
         try (Stream<ItemWarehouseAllocationDTO> stream =
-                     itemWarehouseAllocationRepo.getItemWarehouseAllocationDTOsBy(
+                     mdCatalog.readCatalogRows(context, itemWarehouseAllocationRepo.getItemWarehouseAllocationDTOsBy(
                              context.getCompanyId(),
                              transactionIds,
                              type,
                              Set.of(AllocationState.CANCELLED.name())
-                     )) {
+                     )).stream()) {
             return stream.collect(Collectors.groupingBy(
                     ItemWarehouseAllocationDTO::getTransactionId
             ));
@@ -2519,12 +2997,12 @@ public class ItemWarehouseAllocationService {
         }
 
         try (Stream<ItemWarehouseAllocationDTO> s =
-                     itemWarehouseAllocationRepo.getItemWarehouseAllocationDTOsByIDs(
+                     mdCatalog.readCatalogRows(context, itemWarehouseAllocationRepo.getItemWarehouseAllocationDTOsByIDs(
                              context.getCompanyId(),
                              ids,
                              ApplicationConstants.Symbol.HASHTAG.getValue(),
                              Set.of(AllocationState.CANCELLED.name())
-                     )) {
+                     )).stream()) {
 
             return s.collect(Collectors.toMap(
                     ItemWarehouseAllocationDTO::getId,

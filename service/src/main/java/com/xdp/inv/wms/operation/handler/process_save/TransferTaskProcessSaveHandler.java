@@ -1,9 +1,9 @@
 package com.xdp.inv.wms.operation.handler.process_save;
 
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.LotTransaction;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
@@ -97,19 +97,9 @@ public class TransferTaskProcessSaveHandler
                 .map(this::normalizeKey)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        Map<String, Long> locationIdByCode;
-        try (Stream<WarehouseLocation> stream = locationCodes.isEmpty()
-                ? Stream.empty()
-                : warehouseLocationRepo.findByCompanyIdAndCodeIn(
-                        context.getCompanyId(),
-                        locationCodes
-                )) {
-            locationIdByCode = stream.collect(Collectors.toMap(
-                    WarehouseLocation::getCode,
-                    WarehouseLocation::getId,
-                    (first, ignored) -> first
-            ));
-        }
+        Map<String, Long> locationIdByCode = locationCodes.isEmpty() ? Map.of()
+                : mdCatalog.physicalLocationsByCodes(context, locationCodes).entrySet().stream()
+                        .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().getId()));
 
         Set<String> lotCodes = executions.stream()
                 .map(WmsTaskExecutionDTO::getActualLotCode)
@@ -188,7 +178,7 @@ public class TransferTaskProcessSaveHandler
             WmsTask task,
             WmsTaskLine line,
             WmsTaskExecutionDTO execution,
-            Map<String, WarehouseLocation> locationMap
+            Map<String, WarehouseLocationDTO> locationMap
     ) {
         if (!ApplicationConstants.WmsRefType.TRANSFER.getCode()
                 .equals(line.getRefType())
@@ -207,9 +197,9 @@ public class TransferTaskProcessSaveHandler
             );
         }
 
-        WarehouseLocation source =
+        WarehouseLocationDTO source =
                 locationMap.get(execution.getActualLocationCode());
-        WarehouseLocation target =
+        WarehouseLocationDTO target =
                 locationMap.get(execution.getToLocationCode());
         boolean validLocations = source != null
                 && target != null
@@ -376,17 +366,7 @@ public class TransferTaskProcessSaveHandler
                         execution.getToLocationCode()
                 ))
                 .collect(Collectors.toSet());
-        Map<String, WarehouseLocation> locations;
-        try (Stream<WarehouseLocation> stream =
-                     warehouseLocationRepo.findByCompanyIdAndCodeIn(
-                             context.getCompanyId(),
-                             locationCodes
-                     )) {
-            locations = stream.collect(Collectors.toMap(
-                    WarehouseLocation::getCode,
-                    Function.identity()
-            ));
-        }
+        Map<String, WarehouseLocationDTO> locations = mdCatalog.physicalLocationsByCodes(context, locationCodes);
 
         List<WmsTransferExecution> ledger = new ArrayList<>();
         for (WmsTaskExecutionDTO execution : executions) {

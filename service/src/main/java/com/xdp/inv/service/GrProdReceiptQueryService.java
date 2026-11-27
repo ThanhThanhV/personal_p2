@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.GrProdReceiptLineDTO;
 import com.xdp.scm_inv.sdk.dto.search.GrProdReceiptSearch;
@@ -19,6 +20,7 @@ import java.util.stream.Collectors;
 public class GrProdReceiptQueryService {
 
     private final InvHeaderRepo invHeaderRepo;
+    private final MdInventoryCatalog mdCatalog;
 
     @Transactional(readOnly = true)
     public List<GrProdReceiptLineDTO> search(RequestContext context, GrProdReceiptSearch search) {
@@ -27,6 +29,8 @@ public class GrProdReceiptQueryService {
         if (lines.isEmpty()) {
             return lines;
         }
+
+        mdCatalog.enrichCatalogRows(context, lines);
 
         Set<String> grCodes = lines.stream().map(GrProdReceiptLineDTO::getGrCode).collect(Collectors.toSet());
         Set<String> canceledCodes = invHeaderRepo.findCanceledDocumentCodes(context.getCompanyId(), grCodes);

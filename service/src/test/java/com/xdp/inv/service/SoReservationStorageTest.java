@@ -1,5 +1,12 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+
+import com.xdp.inv.integration.MdItemExchangeService;
+
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
@@ -7,9 +14,6 @@ import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,9 +52,8 @@ class SoReservationStorageTest {
     @Mock private ItemWarehouseAllocationRepo itemWarehouseAllocationRepo;
     @Mock private ItemWarehouseRepo itemWarehouseRepo;
     @Mock private ItemWarehouseService itemWarehouseService;
-    @Mock private ItemExchangeService itemExchangeService;
-    @Mock private SiteService siteService;
-    @Mock private WarehouseService warehouseService;
+    @Mock private MdItemExchangeService mdItemExchangeService;
+    @Mock private MdInventoryCatalog mdCatalog;
     @InjectMocks private ItemWarehouseAllocationService service;
     private final RequestContext context = RequestContext.of(137L, "tester");
     private ItemDTO item;
@@ -71,14 +74,14 @@ class SoReservationStorageTest {
                 .available(new BigDecimal("100")).build();
         lenient().when(itemWarehouseAllocationRepo.findData(eq(137L), anySet(), anySet(), eq("SO"), anySet()))
                 .thenAnswer(call -> Stream.empty());
-        when(itemExchangeService.getItemMapWithExchanges(context, Set.of(10L))).thenReturn(Map.of(10L, item));
-        when(siteService.findMapByIds(context, Set.of(20L))).thenReturn(Map.of(20L, site));
-        when(warehouseService.findMapByIds(context, Set.of(30L))).thenReturn(Map.of(30L, warehouse));
+        when(mdItemExchangeService.loadMdItemsWithExchanges(context, Set.of(10L))).thenReturn(Map.of(10L, item));
+        when(mdCatalog.sitesByIds(context, Set.of(20L))).thenReturn(Map.of(20L, site));
+        when(mdCatalog.warehousesByIds(context, Set.of(30L))).thenReturn(Map.of(30L, warehouse));
         stockRows = new HashMap<>(Map.of("stock", stock));
         when(itemWarehouseService.getItemWarehouseByCodesMap(137L, Set.of("TPS-000377"), Set.of("MLBEP0101"),
                 Set.of("06QTGINZA"))).thenReturn(stockRows);
         lenient().when(itemWarehouseService.buildItemWarehouseKey("CHAI", 10L, 20L, 30L, null)).thenReturn("stock");
-        lenient().when(itemExchangeService.convertQuantity(eq(10L), any(), eq("CHAI"), any(), eq(item)))
+        lenient().when(mdItemExchangeService.convertQuantity(eq(10L), any(), eq("CHAI"), any(), eq(item)))
                 .thenAnswer(call -> {
                     BigDecimal value = call.getArgument(3);
                     return "BOX".equals(call.getArgument(1)) ? value.multiply(BigDecimal.TEN) : value;
@@ -90,7 +93,7 @@ class SoReservationStorageTest {
     void reservationUsesActualWarehouseStockRegardlessOfLocationConfiguration(boolean siteLocations, String level) {
         site.setIsLocation(siteLocations);
         warehouse.setMaxLocationType(level);
-        service.processSO(context, "AUTO", List.of(line(200L, "10")));
+        service.processSO(context, List.of(line(200L, "10")));
         assertThat(stock.getAllocatedSo()).isEqualByComparingTo("10");
         assertThat(stock.getAvailable()).isEqualByComparingTo("90");
         verify(itemWarehouseAllocationRepo).saveAll(any());
@@ -101,7 +104,7 @@ class SoReservationStorageTest {
     void validWarehouseLevelHoldUpdatesBothTablesInBaseUnits() {
         BaseTransactionDTO row = line(200L, "2");
         row.setUnit("BOX");
-        service.processSO(context, "AUTO", List.of(row));
+        service.processSO(context, List.of(row));
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Iterable<ItemWarehouseAllocation>> saved = ArgumentCaptor.forClass(Iterable.class);
@@ -190,7 +193,7 @@ class SoReservationStorageTest {
     }
 
     private void assertFailure(String code, List<BaseTransactionDTO> rows) {
-        assertThatThrownBy(() -> service.processSO(context, "AUTO", rows))
+        assertThatThrownBy(() -> service.processSO(context, rows))
                 .isInstanceOfSatisfying(BusinessException.class, failure -> {
                     assertThat(failure.getCode()).isEqualTo(code);
                     assertThat(List.of(failure.getArgs())).contains("SO-001", "TPS-000377", "Komucha cam đào sả");

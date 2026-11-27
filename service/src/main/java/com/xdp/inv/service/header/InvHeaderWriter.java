@@ -2,6 +2,8 @@ package com.xdp.inv.service.header;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.custom.JdbcParameterBinder;
+import com.xdp.inv.service.backdate.BackdatedInventoryQueue;
+import com.xdp.inv.service.GrPoRefService;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
 import com.xdp.inv.service.stock.InventoryDocumentValidator;
 import com.xdp.lib.dto.RequestContext;
@@ -13,6 +15,7 @@ import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 
@@ -65,10 +68,38 @@ public class InvHeaderWriter {
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String schema;
 
+    private BackdatedInventoryQueue backdatedQueue;
+    private GrPoRefService grPoReferences;
+
+    @Autowired
+    public void setGrPoReferences(GrPoRefService service) {
+        this.grPoReferences = service;
+    }
+
+    private void notifyGrPo(RequestContext context, List<InvHeaderDTO> headers) {
+        if (grPoReferences != null) {
+            List<Long> ids = headers.stream()
+                    .filter(header -> ApplicationConstants.TransactionType.GR_PO.getValue()
+                            .equals(header.getTransType()))
+                    .map(InvHeaderDTO::getId).distinct().toList();
+            grPoReferences.registerProgress(context, ids);
+        }
+    }
+
+    @Autowired
+    public void setBackdatedQueue(BackdatedInventoryQueue queue) {
+        this.backdatedQueue = queue;
+    }
+
     /**
      * Tách riêng đầu phiếu để query giữa luồng không tự flush trạng thái chưa chốt.
      */
     public void snapshot(InvHeader header) {
+        if (grPoReferences != null &&
+                ApplicationConstants.TransactionType.GR_PO.getValue().equals(header.getTransType())) {
+            grPoReferences.captureProgress(RequestContext.of(header.getCompanyId(), header.getUpdateBy()),
+                    List.of(header.getId()));
+        }
         if (entityManager.contains(header)) {
             entityManager.detach(header);
         }
@@ -123,6 +154,7 @@ public class InvHeaderWriter {
                 fields.put("create_by", header.getCreateBy() == null ? context.getRequester() : header.getCreateBy());
                 fields.put("create_date", timestamp(header.getCreateDate() == null ? now : header.getCreateDate()));
             }
+            queuePostings(context, List.of(toDTO(header, insert)));
             write(connection, context, header.getId(), header.getVersion(), fields, insert, now);
             stamp(header, context, now, insert);
             return header;
@@ -155,6 +187,7 @@ public class InvHeaderWriter {
         if (header.getTotalAmount() != null) {
             fields.put("total_amount", header.getTotalAmount());
         }
+        queuePostings(context, List.of(header));
         Instant now = patchWithAudit(context, header.getId(), header.getVersion(), fields);
         header.setVersion(Optional.ofNullable(header.getVersion()).orElse(0L) + 1);
         header.setUpdateBy(context.getRequester());
@@ -166,6 +199,9 @@ public class InvHeaderWriter {
     }
 
     private Instant patchWithAudit(RequestContext context, Long id, Long version, Map<String, Object> fields) {
+        if (grPoReferences != null) {
+            grPoReferences.registerProgress(context, List.of(id));
+        }
         validate(context, id, null);
         // Chỉ nhận tên cột nội bộ; không cho payload thay tenant, khóa chính hay audit.
         if (!PATCH_FIELDS.containsAll(fields.keySet()) || fields.isEmpty()) {
@@ -186,6 +222,9 @@ public class InvHeaderWriter {
 
     public void patch(Connection connection, RequestContext context, Long id, Long version,
                       Map<String, Object> fields) {
+        if (grPoReferences != null) {
+            grPoReferences.registerProgress(context, List.of(id));
+        }
         validate(context, id, null);
         if (fields.isEmpty() || !PATCH_FIELDS.containsAll(fields.keySet())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_update_invalid);
@@ -230,6 +269,7 @@ public class InvHeaderWriter {
             historicalStockValidator.validate(connection, context, stockDocuments);
         }
         Instant now = auditTime(context);
+        queuePostings(context, headers);
         for (boolean insert : List.of(true, false)) {
             List<InvHeaderDTO> group = headers.stream().filter(h -> h.isNew() == insert).toList();
             if (group.isEmpty()) {
@@ -268,7 +308,7 @@ public class InvHeaderWriter {
     }
 
     private List<HistoricalStockValidator.Document> validateHeaders(RequestContext context, List<InvHeaderDTO> headers,
-            List<InventoryDocumentValidator.Document> inventoryDocuments) {
+                                                                    List<InventoryDocumentValidator.Document> inventoryDocuments) {
         List<HistoricalStockValidator.Document> stockDocuments = new ArrayList<>();
         if (headers == null || headers.isEmpty()) {
             return stockDocuments;
@@ -396,6 +436,9 @@ public class InvHeaderWriter {
             }
         }
         requireTransaction(connection);
+        if (grPoReferences != null) {
+            grPoReferences.registerProgress(context, List.copyOf(ids));
+        }
         Instant now = auditTime(context);
         try (PreparedStatement statement = connection.prepareStatement(sql(shape, false))) {
             for (int offset = 0; offset < patches.size(); offset += BATCH_SIZE) {
@@ -466,6 +509,9 @@ public class InvHeaderWriter {
         if (createdAndPosted) {
             saveAll(connection, context, headers);
         } else {
+            // Đăng ký trước khi đổi PENDING sang APPROVED: queue cần thấy trạng thái chưa ghi sổ.
+            // Cùng transaction với hủy; rollback hủy cũng phải rollback yêu cầu tính WAC/tổng hợp tháng.
+            queuePostings(context, headers);
             patchAll(connection, context, headers.stream().map(header -> new Patch(header.getId(), header.getVersion(),
                     Map.<String, Object>of("status", ApplicationConstants.STATUS_APPROVED))).toList());
         }
@@ -485,7 +531,7 @@ public class InvHeaderWriter {
         if (!insert) {
             fields.keySet().retainAll(Set.of("status", "trans_date", "period", "currency", "exchange_rate",
                     "exchange_type", "exchange_effect_date", "document_date", "expired_date", "total_amount",
-                    "description", "data"));
+                    "description", "data", "vendor_id", "customer_id"));
         } else {
             fields.put("status", Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
             fields.put("id", dto.getId());
@@ -525,6 +571,8 @@ public class InvHeaderWriter {
         fields.put("expired_date", timestamp(h.getExpiredDate()));
         fields.put("canceled", h.getCanceled());
         fields.put("description", h.getDescription());
+        fields.put("vendor_id", h.getVendorId());
+        fields.put("customer_id", h.getCustomerId());
         fields.put("sync_status", h.getSyncStatus());
         fields.put("data", DbSanitizer.toSafeJson(h.getData()));
         fields.put("status", h.getStatus());
@@ -532,7 +580,8 @@ public class InvHeaderWriter {
     }
 
     private static final Set<String> PATCH_FIELDS =
-            Set.of("status", "total_amount", "data", "canceled", "invoice_no", "sync_status");
+            Set.of("status", "total_amount", "data", "canceled", "invoice_no", "sync_status", "vendor_id",
+                    "customer_id");
 
     private String sql(Map<String, Object> fields, boolean insert) {
         if (insert) {
@@ -590,6 +639,30 @@ public class InvHeaderWriter {
 
     private static Timestamp timestamp(Instant value) {
         return value == null ? null : Timestamp.from(value);
+    }
+
+    private void queuePostings(RequestContext context, List<InvHeaderDTO> headers) {
+        notifyGrPo(context, headers);
+        if (backdatedQueue == null) {
+            return;
+        }
+        List<BackdatedInventoryQueue.Posting> postings = headers.stream().map(header -> {
+            String type = Optional.ofNullable(header.getTransaction()).orElse("");
+            Map<String, Object> data = header.getData() == null ? Map.of() : header.getData();
+            boolean physical = ApplicationConstants.STATUS_APPROVED.equals(header.getStatus())
+                    && (type.startsWith("GR") || type.startsWith("GI") || type.startsWith("ADJ")
+                    || ApplicationConstants.TransactionType.TRANSFER.getValue().equals(type))
+                    && !"RELEASED".equals(data.get("wmsGiExecutionState"))
+                    && !"RELEASED".equals(data.get("wmsTransferExecutionState"));
+            return new BackdatedInventoryQueue.Posting(header.getId(), header.getCode(), header.getVersion(),
+                    header.getNullableTransDate(), physical);
+        }).toList();
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        try {
+            backdatedQueue.record(connection, context, postings);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
     }
 
     private static void stamp(InvHeader header, RequestContext context, Instant now, boolean insert) {

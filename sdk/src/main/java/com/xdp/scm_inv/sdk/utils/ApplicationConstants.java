@@ -689,6 +689,8 @@ public class ApplicationConstants extends Constants {
             }
             return item.value.equalsIgnoreCase(value)
                     || semi_finished.value.equalsIgnoreCase(value)
+                    || raw_material.value.equalsIgnoreCase(value)
+                    || tools_equipment.value.equalsIgnoreCase(value)
                     || finished_goods.value.equalsIgnoreCase(value);
         }
 
@@ -1053,7 +1055,14 @@ public class ApplicationConstants extends Constants {
         HOLD, // Dang giu
         RELEASED, // Da huy giu
         CONFIRMED, // Da xac nhan giu
-        CANCELLED // Huy
+        CANCELLED, // Huy
+        EXECUTED // Da thuc thi xuat kho
+    }
+
+    public enum RefUsageState {
+        HOLD, // Dang giu han muc chung tu
+        EXECUTED, // Da thuc thi xuat/nhap kho
+        CANCELLED // Da huy thuc thi
     }
 
     @Getter
@@ -1414,6 +1423,7 @@ public class ApplicationConstants extends Constants {
         invalid_data_type("1801", "common.validate.invalid.data_type", "common.validate.invalid.data_type"),
         invalid_code_utf_8("1802", "common.validate.invalid.code.utf_8", "common.validate.invalid.code.utf_8"),
         invalid_code_special("1803", "common.validate.invalid.code.special", "common.validate.invalid.code.special"),
+        invalid_catalog_code("1806", "common.validate.invalid.catalog_code", "common.validate.invalid.catalog_code"),
         invalid_code_format("11460", "common.validate.invalid.code.format", "common.validate.invalid.code.format"),
         invalid_unit_format("1804", "common.validate.invalid.unit.format", "common.validate.invalid.unit.format"),
         invalid_pricing_method_format("1805", "common.validate.invalid.pricing_method.format", "common.validate.invalid.pricing_method.format"),
@@ -1479,18 +1489,21 @@ public class ApplicationConstants extends Constants {
         lot_transaction_validate_not_found_lot_target("4102", "lot_transaction.validate.not_found.lot_target", "lot_transaction.validate.not_found.lot_target"),
         lot_transaction_validate_insufficient_availability("4200", "lot_transaction.validate.insufficient_availability", "lot_transaction.validate.insufficient_availability"),
         lot_transaction_validate_insufficient_availability_detail("4201", "lot_transaction.validate.insufficient_availability_detail", "lot_transaction.validate.insufficient_availability_detail"),
-        lot_transaction_validate_transfer_availability_conflicts("4299", "lot_transaction.validate.transfer_availability_conflicts", "lot_transaction.validate.transfer_availability_conflicts"),
+        lot_transaction_validate_transfer_availability_conflicts("4299", "lot_transaction.validate.transfer_availability_title", "lot_transaction.validate.transfer_availability_conflicts"),
         lot_transaction_validate_invalid_transfer_pair("4202", "lot_transaction.validate.invalid_transfer_pair", "lot_transaction.validate.invalid_transfer_pair"),
         lot_transaction_validate_duplicate_transfer_ref_code("4203", "lot_transaction.validate.duplicate_transfer_ref_code", "lot_transaction.validate.duplicate_transfer_ref_code"),
         lot_transaction_validate_not_equals_transfer_quantity("4204", "lot_transaction.validate.not_equals_transfer_quantity", "lot_transaction.validate.not_equals_transfer_quantity"),
         lot_transaction_validate_not_found_inv_transaction("4205", "lot_transaction.validate.not_found.inv_transaction", "lot_transaction.validate.not_found.inv_transaction"),
         lot_transaction_validate_not_found_transfer_pair("4206", "lot_transaction.validate.not_found.transfer_pair", "lot_transaction.validate.not_found.transfer_pair"),
+        lot_transaction_validate_quantity_invalid("4207", "lot_transaction.validate.quantity.invalid", "lot_transaction.validate.quantity.invalid"),
 
         // Item Warehouse
         item_warehouse_validate_not_found("5001", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
         item_warehouse_validate_not_found_detail("5001", "item_warehouse.validate.not_found_detail", "item_warehouse.validate.not_found_detail"),
         item_warehouse_validate_not_enough("5002", "item_warehouse.validate.not_enough", "item_warehouse.validate.not_enough"),
         item_warehouse_validate_not_enough_detail("5002", "item_warehouse.validate.not_enough_detail", "item_warehouse.validate.not_enough_detail"),
+        gi_import_stock_not_found("5001", "gi.import.stock.not_found", "gi.import.stock.not_found"),
+        gi_import_stock_insufficient("5002", "gi.import.stock.insufficient", "gi.import.stock.insufficient"),
 
         // SO reservation - source scope, configuration and stock
         so_reservation_site_inactive("8694", "so_reservation.site_inactive", "so_reservation.site_inactive"),
@@ -1749,12 +1762,16 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_cancel_document_downstream_inventory_movement("8403", "inv_header.validate.cancel_document.downstream_inventory_movement", "inv_header.validate.cancel_document.downstream_inventory_movement"),
         inv_header_historical_stock_insufficient("8420", "inv_header.stock_history.insufficient",
                 "inv_header.stock_history.insufficient"),
+        inv_header_historical_stock_negative_balance("8420", "inv_header.stock_history.negative_balance",
+                "inv_header.stock_history.negative_balance"),
         inv_header_historical_stock_lot_required("8421", "inv_header.stock_history.lot_required",
                 "inv_header.stock_history.lot_required"),
         inv_header_historical_stock_source_invalid("8422", "inv_header.stock_history.source_invalid",
                 "inv_header.stock_history.source_invalid"),
         inv_header_duplicate_item_storage("8423", "inv_header.validate.duplicate_item_storage",
                 "inv_header.validate.duplicate_item_storage"),
+        inv_header_backdated_replay_retry_invalid("8424", "inv_header.backdated_replay.retry_invalid",
+                "inv_header.backdated_replay.retry_invalid"),
         inv_header_cancel_negative_warehouse("8404", "inv_header.cancel.negative_warehouse",
                 "inv_header.cancel.negative_warehouse"),
         inv_header_cancel_reserved_warehouse("8405", "inv_header.cancel.reserved_warehouse",
@@ -1833,9 +1850,10 @@ public class ApplicationConstants extends Constants {
         inv_accounting_validate_not_found_account_credit("9201", "inv_accounting.validate.not_found.account.credit", "inv_accounting.validate.not_found.account.credit"),
         inv_accounting_validate_not_found_account_debit("9202", "inv_accounting.validate.not_found.account.debit", "inv_accounting.validate.not_found.account.debit"),
         inv_accounting_import_validate_not_found_account("9203", "inv_accounting.import.validate.not_found.account", "inv_accounting.import.validate.not_found.account"),
-        inv_accounting_validate_invalid_transfer_pair("9204", "inv_accounting.validate.invalid.transfer_pair", "inv_accounting.validate.invalid.transfer_pair"),
+        inv_accounting_validate_invalid_transfer_pair("9204", "inv_accounting.validate.transfer_pair_title", "inv_accounting.validate.invalid.transfer_pair"),
         inv_accounting_validate_not_found_account_code("9205", "inv_accounting.validate.not_found.account.code", "inv_accounting.validate.not_found.account.code"),
         inv_accounting_account_not_postable("9206", "inv_accounting.account.not_postable", "inv_accounting.account.not_postable"),
+        inv_accounting_validate_invalid_transfer_amount("9207", "inv_accounting.validate.transfer_amount_title", "inv_accounting.validate.invalid.transfer_amount"),
 
         // Inv Audit
         inv_audit_validate_not_found("10000", "inv_audit.validate.not_found", "inv_audit.validate.not_found"),
@@ -2515,13 +2533,13 @@ public class ApplicationConstants extends Constants {
             description = """
                     Chế độ tạo task vận hành kho. Enum này hiện được dùng chung cho các field
                     putAwayCreationMode, pickingCreationMode và transferCreationMode.
-                    
+
                     - AUTO_CREATE: backend tự sinh task khi chứng từ nguồn đã đủ điều kiện nghiệp vụ.
                       Với Put-away, task được sinh từ GR; với Picking, task được sinh sau khi REQ-GI
                       được duyệt; với Transfer, task được sinh khi TRANSFER được release.
                     - MANUAL_CREATE (enum MANUAL): backend không tự sinh task. Người dùng vào màn hình Put-away/Picking,
                       chọn một hoặc nhiều nguồn còn số lượng khả dụng rồi tự tạo task.
-                    
+
                     Chế độ này chỉ quyết định cách tạo task, không quyết định cách tồn vị trí được
                     tăng/giảm khi task được thực hiện.
                     """
@@ -2551,14 +2569,14 @@ public class ApplicationConstants extends Constants {
             name = "PickingLocationMode",
             description = """
                     Cách xử lý tồn vật lý theo vị trí khi nhân viên xác nhận lấy hàng.
-                    
+
                     - CONFIRM_ONLY: Picking ghi nhận vị trí/lô/số lượng thực lấy và khóa chống quét
                       trùng, nhưng chưa chuyển hàng sang vị trí staging. Tồn tại vị trí nguồn được
                       giảm theo bước ghi sổ GI.
                     - MOVE_TO_STAGING: ngay khi Picking được xác nhận, hàng được chuyển vật lý từ
                       vị trí nguồn sang vị trí staging/outbound. Khi GI ghi sổ, tồn staging được
                       giảm; nếu GI bị hủy theo luồng hỗ trợ put-back thì hàng được trả về nguồn.
-                    
+
                     Đây là chính sách tồn vị trí, không phải chế độ tự động hay thủ công tạo task.
                     """
     )
@@ -2588,10 +2606,10 @@ public class ApplicationConstants extends Constants {
             description = """
                     Loại mã nhận dạng được quét trong một lần thực hiện Picking và lưu vào bảng audit
                     wms_picking_execution_code.
-                    
+
                     - SERIAL: số serial nhận dạng riêng từng đơn vị sản phẩm.
                     - HANDLING_UNIT: mã đơn vị chứa/xử lý như pallet, thùng, kiện hoặc tote.
-                    
+
                     Backend từ chối mã rỗng, mã trùng trong cùng request và mã đã được sử dụng bởi
                     execution còn hiệu lực. Đây không phải field cấu hình cách tạo Picking.
                     """
@@ -2609,14 +2627,14 @@ public class ApplicationConstants extends Constants {
             name = "InventoryRequestSource",
             description = """
                     Nguồn nghiệp vụ của phiếu Inventory GR/GI.
-                    
+
                     - DIRECT: phiếu được tạo trực tiếp hoặc từ tích hợp khác, không claim số lượng từ
                       WMS Request. DIRECT không mặc định đồng nghĩa bỏ qua Put-away/Picking; execution
                       mode của phiếu vẫn được xác định bởi application, dữ liệu tích hợp và chính sách WMS.
                     - WMS_REQUEST: phiếu tham chiếu các dòng REQ-GR/REQ-GI. Backend kiểm tra request
                       planning, số lượng còn lại và quan hệ refId; với outbound, GI nhận/claim phần đã
                       giữ và tham gia lifecycle fulfillment của yêu cầu.
-                    
+
                     Nếu client không truyền giá trị, backend tương thích ngược về DIRECT.
                     """
     )

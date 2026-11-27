@@ -12,6 +12,7 @@ import lombok.experimental.FieldDefaults;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Schema(name = "ItemPackagingSearch", description = "Bộ lọc tìm kiếm quy cách đóng gói")
+@Deprecated(forRemoval = true)
 public class ItemPackagingSearch {
 
     @Schema(description = "Từ khóa tìm theo code, itemCode, UOM hoặc barcode")

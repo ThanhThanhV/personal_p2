@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
@@ -22,6 +23,10 @@ import java.util.Optional;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 // Giao dich cua Lo
 public class LotTransactionDTO extends BaseTransactionDTO {
+
+    @Schema(description = "ID vị trí dùng nội bộ để bổ sung danh mục MD cho lô", hidden = true)
+    @JsonIgnore
+    Long catalogLocationId;
 
     @Schema(description = "ID inv đầu phiếu")
     Long invHeaderId;
@@ -98,6 +103,78 @@ public class LotTransactionDTO extends BaseTransactionDTO {
 
     @Schema(description = "Lô hàng transaction Điều chuyển dto")
     LotTransactionTransferDTO lotTransactionTransferDTO;
+
+    /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
+    public LotTransactionDTO(
+            Long id, Long invHeaderId, Long invTransactionId, Long lotId, Long itemId, Long siteId,
+            Long warehouseId, Long locationId, String lotCode, String pricingMethod, String unitBase,
+            String locationType, String refCode, String refType, String unit, BigDecimal quantity,
+            BigDecimal standardCost, BigDecimal unitCost, BigDecimal unitCostAtTime, String transCode,
+            Instant expiredDate, String reason, String action, BigDecimal adjustDiffAmount, BigDecimal totalAmount,
+            Long companyId, Instant createDate, String createBy, Instant modifiedDate, String updateBy,
+            Long version, Integer status, Long catalogLocationId) {
+        this.id = id;
+        this.invHeaderId = invHeaderId;
+        this.invTransactionId = invTransactionId;
+        this.lotId = lotId;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
+        this.lotCode = lotCode;
+        this.pricingMethod = pricingMethod;
+        this.unitBase = unitBase;
+        this.locationType = locationType;
+        this.refCode = refCode;
+        this.refType = refType;
+        this.unit = unit;
+        this.quantity = quantity;
+        this.standardCost = standardCost;
+        this.unitCost = unitCost;
+        this.unitCostAtTime = unitCostAtTime;
+        this.transCode = transCode;
+        this.expiredDate = expiredDate;
+        this.reason = reason;
+        this.action = action;
+        this.adjustDiffAmount = adjustDiffAmount;
+        this.totalAmount = totalAmount;
+        this.catalogLocationId = catalogLocationId;
+        setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
+    /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
+    public LotTransactionDTO(
+            Long id, Long invHeaderId, Long invTransactionId, Long lotId, Long itemId, Long siteId,
+            Long warehouseId, Long locationId, String lotCode, String pricingMethod, String unitBase,
+            String locationType, String refCode, String refType, String unit, BigDecimal quantity,
+            BigDecimal standardCost, BigDecimal unitCost, BigDecimal unitCostAtTime, String transCode,
+            Instant expiredDate, String reason, String action, Long companyId, Instant createDate, String createBy,
+            Instant modifiedDate, String updateBy, Long version, Integer status) {
+        this.id = id;
+        this.invHeaderId = invHeaderId;
+        this.invTransactionId = invTransactionId;
+        this.lotId = lotId;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
+        this.lotCode = lotCode;
+        this.pricingMethod = pricingMethod;
+        this.unitBase = unitBase;
+        this.locationType = locationType;
+        this.refCode = refCode;
+        this.refType = refType;
+        this.unit = unit;
+        this.quantity = quantity;
+        this.standardCost = standardCost;
+        this.unitCost = unitCost;
+        this.unitCostAtTime = unitCostAtTime;
+        this.transCode = transCode;
+        this.expiredDate = expiredDate;
+        this.reason = reason;
+        this.action = action;
+        setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
 
     public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId,
                              Long lotId, Long itemId, Long siteId, Long warehouseId, Long locationId,
@@ -180,6 +257,20 @@ public class LotTransactionDTO extends BaseTransactionDTO {
         this.totalAmount = totalAmount;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
+
+    public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId,
+                             Long lotId, Long itemId, Long siteId, Long warehouseId, Long locationId,
+                             String lotCode,
+                             String itemCode, String itemName, String pricingMethod, String unitBase,
+                             String siteCode, String warehouseCode, String locationCode, String locationType, String refCode, String refType, String unit,
+                             BigDecimal quantity, BigDecimal standardCost, BigDecimal unitCost, BigDecimal unitCostAtTime, String transCode,
+                             Instant expiredDate, String reason, String action, BigDecimal adjustDiffAmount, BigDecimal totalAmount,
+                             Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                             String updateBy, Long version, Integer status, Long catalogLocationId) {
+        this(id, invHeaderId, invTransactionId, lotId, itemId, siteId, warehouseId, locationId, lotCode, itemCode, itemName, pricingMethod, unitBase, siteCode, warehouseCode, locationCode, locationType, refCode, refType, unit, quantity, standardCost, unitCost, unitCostAtTime, transCode, expiredDate, reason, action, adjustDiffAmount, totalAmount, companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+        this.catalogLocationId = catalogLocationId;
+    }
+
 
     public LotTransactionDTO(
             Long lotId,
@@ -284,6 +375,7 @@ public class LotTransactionDTO extends BaseTransactionDTO {
                 .quantity(quantity)
                 .status(Constants.ENTITY_DRAFT)
                 .isNew(true)
+                .action(transaction)
                 .build();
     }
 

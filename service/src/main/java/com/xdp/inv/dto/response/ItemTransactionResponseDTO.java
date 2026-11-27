@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonRawValue;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
@@ -14,7 +15,18 @@ import java.time.Instant;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Schema(description = "DTO Response chi tiết giao dịch vật tư kèm tên hiển thị làm giàu dữ liệu")
-public class ItemTransactionResponseDTO {
+public class ItemTransactionResponseDTO implements ItemTransactionResponse {
+
+    @Schema(description = "Số lượng khả dụng dùng nội bộ", hidden = true)
+    @JsonIgnore
+    BigDecimal available;
+
+    @Schema(description = "Đơn vị cơ sở dùng nội bộ", hidden = true)
+    @JsonIgnore
+    String baseUnit;
+
+    @Schema(description = "Item có quản lý lô theo cấu hình MD")
+    Boolean lotManaged;
 
     @Schema(description = "ID dòng giao dịch")
     Long id;
@@ -115,6 +127,7 @@ public class ItemTransactionResponseDTO {
     @Schema(description = "Loại vị trí kho (ZONE, RACK, ROW, BIN...)")
     String locationType;
 
+    @Schema(description = "Đường dẫn vị trí kho lấy từ MD")
     String locationPath;
 
     @Schema(description = "Internal lot-master ID referenced by the inventory transaction")
@@ -229,6 +242,7 @@ public class ItemTransactionResponseDTO {
             return null;
         }
         return ItemTransactionResponseDTO.builder()
+                .available(source.getAvailable()).baseUnit(source.getBaseUnit()).lotManaged(source.getLotManaged())
                 .manufacturedAt(source.getManufacturedAt()).expiredAt(source.getExpiredAt())
                 .id(source.getId())
                 .refId(source.getRefId())

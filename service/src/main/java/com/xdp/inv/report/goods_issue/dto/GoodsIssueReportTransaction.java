@@ -146,4 +146,29 @@ public record GoodsIssueReportTransaction(
 
         @Schema(description = "ID dòng nguồn; ID chi tiết kiểm kê đối với AUDIT")
         Long refId
-) {}
+) {
+
+    /** Chỉ nhận cột nghiệp vụ; tên/mã danh mục được map theo lô từ MD. */
+    public GoodsIssueReportTransaction(Long invTransactionId, String transactionCode, String pricingMethod,
+            Long itemId, Long siteId, Long warehouseId,
+            Long locationId, String unit, BigDecimal requestedQuantity,
+            BigDecimal quantity, BigDecimal unitCost, boolean mixedLotCosts,
+            BigDecimal storedAmount, BigDecimal amount, BigDecimal inventoryAmount,
+            BigDecimal costVarianceAmount, boolean quantityMatched, boolean amountMatched,
+            String description, List<GoodsIssueAccountEntry> debitAccounts, List<GoodsIssueAccountEntry> creditAccounts,
+            BigDecimal debitTotal, BigDecimal creditTotal, GoodsIssueAccountingStatus accountingStatus,
+            boolean accountingBalanced, List<GoodsIssueLotDetail> lots, Long prdOrdId,
+            String prdOrdCode, String refType, String refCode,
+            String refHeaderCode, Long refId) {
+        this(invTransactionId, transactionCode, pricingMethod, itemId, null,
+                null, null, null, null, null,
+                null, null, siteId, null, null,
+                warehouseId, null, null, locationId, null,
+                null, unit, requestedQuantity, quantity, unitCost,
+                mixedLotCosts, storedAmount, amount, inventoryAmount, costVarianceAmount,
+                quantityMatched, amountMatched, description, debitAccounts, creditAccounts,
+                debitTotal, creditTotal, accountingStatus, accountingBalanced, lots,
+                prdOrdId, prdOrdCode, refType, refCode, refHeaderCode,
+                refId);
+    }
+}

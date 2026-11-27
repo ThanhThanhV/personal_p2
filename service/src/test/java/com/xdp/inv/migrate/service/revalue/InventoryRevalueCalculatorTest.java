@@ -10,12 +10,77 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Set;
+import java.util.List;
 
 import static com.xdp.inv.migrate.service.revalue.RevalueRows.decimal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class InventoryRevalueCalculatorTest {
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void cancellingAnOldReceiptRepricesLaterIssuesAndCarriesCorrectedMonthlyBalances(boolean hasAllocation) {
+        RevalueRows rows = RevalueFixture.company();
+        RevalueFixture.header(rows, 7, "CANCEL-GR-2", "GR", "2026-07-10", 5000);
+        rows.get("inv_header", 7).put("ref_type", "DOCUMENT-CANCEL").put("ref_code", "GR-2");
+        rows.get("inv_header", 5).put("canceled", true);
+        RevalueFixture.line(rows, 107, 7, 25, 200, 5000, 10);
+        rows.get("inv_transaction", 107).put("ref_id", 105);
+        rows.get("inv_accounting", 1070).put("amount", -5000);
+        rows.get("inv_accounting", 1071).put("amount", -5000);
+        rows.get("inv_transaction", 107).put("lot_id", 503);
+        if (hasAllocation) {
+            RevalueFixture.allocation(rows, 1008, 107, 7, 503, 10, 25, 200, "", "");
+        }
+        RevalueFixture.history(rows, 2008, 7, 107, 503, 25, 0, 65, 100, "DECREASE");
+        rows.get("lot_history", 2008).put("site_id", 1).put("warehouse_id", 10);
+        rows.get("lot_master", 503).put("available", 0);
+        rows.get("item_site", 200).put("available", 65);
+        rows.get("item_warehouse", 301).put("on_hand", 50).put("available", 43);
+
+        new InventoryRevalueCalculator(rows, Set.of(20L)).calculateBackdated(true);
+
+        assertThat(decimal(rows.get("inv_transaction", 106), "total_amount")).isEqualByComparingTo("1000");
+        assertThat(decimal(rows.get("inv_accounting", 1060), "amount")).isEqualByComparingTo("1000");
+        assertThat(decimal(rows.get("inv_accounting", 1061), "amount")).isEqualByComparingTo("1000");
+        assertThat(decimal(rows.get("item_site", 200), "average_cost")).isEqualByComparingTo("100");
+        assertThat(rows.changes()).noneMatch(change -> "lot_transaction".equals(change.table()) && change.id() < 0);
+        for (String month : List.of("2026-08-01", "2026-09-01", "2026-10-01")) {
+            assertThat(rows.all("warehouse_monthly_summary").stream()
+                    .filter(row -> row.path("warehouse_id").asLong() == 10 && month.equals(row.path("month_date").asText())))
+                    .singleElement().satisfies(row -> {
+                        assertThat(decimal(row, "closing_qty")).isEqualByComparingTo("50");
+                        assertThat(decimal(row, "closing_amount")).isEqualByComparingTo("5000");
+                    });
+        }
+    }
+
+    @Test
+    void backdatedReplayRepairsHistoryWithoutChangingSourceQuantities() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("lot_history", 2001).put("available", -999);
+        rows.get("item_warehouse_history", 4001).put("on_hand", -999).put("available", -999);
+        rows.get("item_site_history", 3001).put("available", -999);
+        BigDecimal quantity = decimal(rows.get("inv_transaction", 101), "quantity");
+        new InventoryRevalueCalculator(rows, Set.of(20L)).calculateBackdated(false);
+        assertThat(decimal(rows.get("lot_history", 2001), "available")).isEqualByComparingTo("100");
+        assertThat(decimal(rows.get("item_warehouse_history", 4001), "on_hand")).isEqualByComparingTo("100");
+        assertThat(decimal(rows.get("item_site_history", 3001), "available")).isEqualByComparingTo("100");
+        assertThat(decimal(rows.get("inv_transaction", 101), "quantity")).isEqualByComparingTo(quantity);
+        assertThat(rows.changes()).noneMatch(change -> "warehouse_monthly_summary".equals(change.table()));
+    }
+
+    @Test
+    void earlierReceiptRepricesDownstreamIssuesAndAccounting() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("inv_header", 5).put("trans_date", "2026-06-11T00:00:00+07:00");
+        new InventoryRevalueCalculator(rows, Set.of(20L)).calculateBackdated(true);
+        assertThat(decimal(rows.get("inv_transaction", 102), "total_amount")).isGreaterThan(new BigDecimal("2000"));
+        assertThat(decimal(rows.get("inv_accounting", 1020), "amount"))
+                .isEqualByComparingTo(decimal(rows.get("inv_transaction", 102), "total_amount"));
+        assertThat(decimal(rows.get("item_site", 200), "available")).isEqualByComparingTo("90");
+    }
 
     @Test
     void recoveryAlignsLotWarehouseAndSiteHistoryWhenTransferAndEarlierIdIssueShareBusinessDate() {
@@ -108,6 +173,57 @@ class InventoryRevalueCalculatorTest {
         rows.get("inv_transaction", 101).put("lot_id", 501);
         assertThatThrownBy(() -> calculate(rows, RevalueFixture.request("GR-1", 101, "120")))
                 .hasMessageContaining("Thiếu lot_transaction");
+    }
+
+    @Test
+    void backdateAcceptsManualReceiptWithUniqueMatchingPostedLotHistory() {
+        RevalueRows rows = manualReceiptWithoutAllocation();
+
+        new InventoryRevalueCalculator(rows, Set.of(20L)).calculateBackdated(true);
+
+        assertThat(decimal(rows.get("inv_transaction", 102), "total_amount")).isEqualByComparingTo("2000");
+        assertThat(decimal(rows.get("lot_history", 2001), "available")).isEqualByComparingTo("100");
+        assertThat(rows.changes()).noneMatch(change -> "lot_transaction".equals(change.table()) && change.id() < 0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"quantity", "warehouse_id", "lot_id", "inv_header_id"})
+    void backdateRejectsReceiptHistoryWhichDoesNotProveTheAllocation(String field) {
+        RevalueRows rows = manualReceiptWithoutAllocation();
+        rows.get("lot_history", 2001).put(field, 999);
+
+        assertThatThrownBy(() -> new InventoryRevalueCalculator(rows, Set.of(20L)).calculateBackdated(true))
+                .hasMessageContaining("Thiếu lot_transaction");
+    }
+
+    private RevalueRows manualReceiptWithoutAllocation() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("lot_transaction", 1001).put("status", 0);
+        rows.get("inv_transaction", 101).put("lot_id", 501);
+        rows.get("lot_history", 2001).put("site_id", 1).put("warehouse_id", 10);
+        return rows;
+    }
+
+    @Test
+    void backdateCountsRepeatedSiteHistoryTransactionOnceAndCoversAllItsAllocations() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("lot_transaction", 1002).put("quantity", 15);
+        RevalueFixture.allocation(rows, 1008, 102, 2, 501, 10, 5, 100, "", "");
+        rows.get("item_site_history", 3002).put("transaction_ids", "[102,102]");
+
+        new InventoryRevalueCalculator(rows, Set.of(20L)).calculateBackdated(true);
+
+        assertThat(decimal(rows.get("item_site_history", 3002), "available")).isEqualByComparingTo("80");
+        assertThat(RevalueRows.text(rows.get("item_site_history", 3002), "transaction_ids")).isEqualTo("[102,102]");
+    }
+
+    @Test
+    void backdateRejectsHistoryWithAnIdOutsideItsMovement() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("item_site_history", 3002).put("transaction_ids", "[102,102,106]");
+
+        assertThatThrownBy(() -> new InventoryRevalueCalculator(rows, Set.of(20L)).calculateBackdated(true))
+                .hasMessageContaining("không thuộc phiếu");
     }
 
     @Test
@@ -323,6 +439,27 @@ class InventoryRevalueCalculatorTest {
         assertThatThrownBy(() -> calculate(rows, RevalueFixture.request("GR-1", 101, "120")))
                 .hasMessageContaining("COGS");
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-1000", "-999"})
+    void backdatePreservesBalancedExplicitAdjustmentCogsAndRejectsAnUnbalancedPair(String creditAmount) {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("inv_accounting", 1040).put("amount", 450);
+        rows.get("inv_accounting", 1041).put("amount", 450);
+        RevalueFixture.add(rows, "inv_accounting", RevalueFixture.row("id", 9010, "inv_transaction_id", 104,
+                "type", "DEBIT", "accounting", "632", "ref_type", "COGS", "amount", -1000));
+        RevalueFixture.add(rows, "inv_accounting", RevalueFixture.row("id", 9011, "inv_transaction_id", 104,
+                "type", "CREDIT", "accounting", "3318", "ref_type", "COGS", "amount", new BigDecimal(creditAmount)));
+        InventoryRevalueCalculator calculator = new InventoryRevalueCalculator(rows, Set.of(20L));
+        if ("-1000".equals(creditAmount)) {
+            calculator.calculateBackdated(true);
+            assertThat(decimal(rows.get("inv_accounting", 1040), "amount")).isEqualByComparingTo("500");
+            assertThat(rows.changes()).noneMatch(change -> change.id() == 9010 || change.id() == 9011);
+        } else {
+            assertThatThrownBy(() -> calculator.calculateBackdated(true)).hasMessageContaining("COGS");
+        }
+    }
+
     @Test
     void periodicAccountingCannotReferenceAnotherTransactionsLotMovement() {
         RevalueRows rows = RevalueFixture.company();

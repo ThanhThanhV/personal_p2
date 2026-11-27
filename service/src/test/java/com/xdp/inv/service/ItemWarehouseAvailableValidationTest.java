@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
@@ -16,7 +17,7 @@ import static org.mockito.Mockito.mock;
 class ItemWarehouseAvailableValidationTest {
 
     private final ItemWarehouseService service = new ItemWarehouseService(mock(com.xdp.inv.repository.ItemWarehouseRepo.class),
-            mock(com.xdp.scm_inv.sdk.client.ItemClient.class));
+            mock(MdInventoryCatalog.class));
 
     @Test
     void draftSaveAndImportUseAvailableNotOnHand() {

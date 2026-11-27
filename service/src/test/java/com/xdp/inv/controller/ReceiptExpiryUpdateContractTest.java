@@ -1,5 +1,6 @@
 package com.xdp.inv.controller;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.dto.request.InvRequest;
 import com.xdp.inv.dto.response.InvResponse;
 import com.xdp.inv.service.InvHeaderService;
@@ -9,7 +10,6 @@ import com.xdp.lib.exceptions.GlobalExceptionHandler;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.context.support.ResourceBundleMessageSource;

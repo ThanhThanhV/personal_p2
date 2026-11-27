@@ -2,8 +2,8 @@ package com.xdp.inv.repository;
 
 import org.junit.jupiter.api.Disabled;
 
-import com.xdp.inv.dto.projection.ItemLocationHistoryViewProjection;
-import com.xdp.inv.dto.projection.ItemLocationViewProjection;
+import com.xdp.inv.dto.response.ItemLocationHistoryViewDTO;
+import com.xdp.inv.dto.response.ItemLocationViewDTO;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.ItemLocationHistory;
@@ -99,26 +99,24 @@ class ItemLocationQueryJpaTest {
     void searchViewAndHistoryQueriesRunAgainstJpa() {
         seedMasterAndStock();
 
-        Page<ItemLocationViewProjection> stockPage = itemLocationRepo.searchView(
-                1L, "BIN-A01",
+        Page<ItemLocationViewDTO> stockPage = itemLocationRepo.searchView(
+                1L, "BIN-A01", Set.of(-2L), Set.of(-2L), Set.of(-2L), Set.of(30L),
                 Set.of(-1L), Set.of(-1L), Set.of(-1L), Set.of(-1L),
                 Set.of(-1L), Set.of(-1L),
-                Set.of("#"), Set.of("#"), Set.of("#"), Set.of("#"),
-                Set.of("#"), Set.of("#"), Set.of("#"), Set.of(-1),
+                Set.of("#"), Set.of("#"), Set.of(-2L), Set.of("#"), Set.of(-1),
                 true, true, PageRequest.of(0, 20)
         );
 
         assertThat(stockPage.getTotalElements()).isEqualTo(1);
-        assertThat(stockPage.getContent().getFirst().getLocationCode())
-                .isEqualTo("BIN-A01");
-        assertThat(stockPage.getContent().getFirst().getItemCode())
-                .isEqualTo("ITEM-001");
+        assertThat(stockPage.getContent().getFirst().getLocationId())
+                .isEqualTo(30L);
+        assertThat(stockPage.getContent().getFirst().getItemId())
+                .isEqualTo(40L);
 
-        Page<ItemLocationHistoryViewProjection> historyPage = historyRepo.searchView(
-                1L, "GR-001",
+        Page<ItemLocationHistoryViewDTO> historyPage = historyRepo.searchView(
+                1L, "GR-001", Set.of(-2L), Set.of(-2L), Set.of(-2L), Set.of(-2L),
                 Set.of(-1L), Set.of(-1L), Set.of(-1L), Set.of(-1L),
                 Set.of(-1L), Set.of(-1L), Set.of(-1L), Set.of(-1L), Set.of(-1L),
-                Set.of("#"), Set.of("#"), Set.of("#"), Set.of("#"),
                 Set.of("#"), Set.of("#"), Set.of("#"), Set.of("#"),
                 false, Instant.EPOCH, false, Instant.EPOCH,
                 false, false, Set.of(-1), PageRequest.of(0, 20)
@@ -133,24 +131,22 @@ class ItemLocationQueryJpaTest {
     void searchQueriesBindRealFiltersAndExecuteCountQuery() {
         seedMasterAndStock();
 
-        Page<ItemLocationViewProjection> stockPage = itemLocationRepo.searchView(
-                1L, "item-001",
+        Page<ItemLocationViewDTO> stockPage = itemLocationRepo.searchView(
+                1L, "item-001", Set.of(40L), Set.of(-2L), Set.of(-2L), Set.of(-2L),
                 Set.of(60L), Set.of(10L), Set.of(20L), Set.of(30L),
                 Set.of(40L), Set.of(50L),
-                Set.of("SITE-HCM"), Set.of("WH-01"), Set.of("BIN-A01"),
-                Set.of("ITEM-001"), Set.of("LOT-001"), Set.of("BIN"),
+                Set.of("LOT-001"), Set.of("BIN"), Set.of(30L),
                 Set.of("EA"), Set.of(1), false, false, PageRequest.of(0, 1)
         );
 
         assertThat(stockPage.getTotalElements()).isEqualTo(1);
         assertThat(stockPage.getTotalPages()).isEqualTo(1);
 
-        Page<ItemLocationHistoryViewProjection> historyPage = historyRepo.searchView(
-                1L, "gr-001",
+        Page<ItemLocationHistoryViewDTO> historyPage = historyRepo.searchView(
+                1L, "gr-001", Set.of(-2L), Set.of(-2L), Set.of(-2L), Set.of(-2L),
                 Set.of(-1L), Set.of(60L), Set.of(10L), Set.of(20L),
                 Set.of(30L), Set.of(40L), Set.of(50L), Set.of(-1L), Set.of(-1L),
-                Set.of("SITE-HCM"), Set.of("WH-01"), Set.of("BIN-A01"),
-                Set.of("ITEM-001"), Set.of("LOT-001"), Set.of("GR"),
+                Set.of("LOT-001"), Set.of("GR"),
                 Set.of("INCREASE"), Set.of("#"),
                 true, Instant.now().minusSeconds(60),
                 true, Instant.now().plusSeconds(60),

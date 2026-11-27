@@ -1,5 +1,7 @@
 package com.xdp.inv.dto.response;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.scm_inv.sdk.dto.*;

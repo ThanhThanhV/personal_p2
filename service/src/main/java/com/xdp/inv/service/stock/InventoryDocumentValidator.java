@@ -4,6 +4,11 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.dto.projection.InventoryDocumentViolation;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.service.ConfigService;
@@ -21,6 +26,11 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.Collections;
+import java.util.stream.Collectors;
 import java.util.Optional;
 
 /**
@@ -36,6 +46,7 @@ public class InventoryDocumentValidator {
     private final ConfigService configService;
     private final InvTransactionRepo invTransactionRepo;
     private final ObjectMapper objectMapper;
+    private final MdInventoryCatalog mdCatalog;
 
     /** Metadata nội bộ của ảnh cuối; không phải payload client và không cho client tự chọn bỏ kiểm tồn. */
     @Schema(hidden = true,
@@ -93,16 +104,27 @@ public class InventoryDocumentValidator {
         boolean company = configService.isCompany(context);
 
         String payload;
+        String catalog;
         try {
+            Set<Long> headerIds = documents.stream().map(Document::id).filter(Objects::nonNull).collect(Collectors.toSet());
+            Set<Long> itemIds = headerIds.isEmpty() ? Set.of()
+                    : invTransactionRepo.findInventoryDocumentItemIds(context.getCompanyId(), headerIds);
+            Map<Long, ItemDTO> items = documents.stream().anyMatch(Document::checkStock)
+                    ? mdCatalog.itemsWithExchangesByIds(context, itemIds) : mdCatalog.itemsByIds(context, itemIds);
+            catalog = objectMapper.writeValueAsString(mdCatalog.itemConfigurations(items.values()));
             payload = objectMapper.writeValueAsString(documents);
         } catch (JsonProcessingException failure) {
             throw new IllegalStateException("Cannot prepare Inventory document validation", failure);
+        } catch (DataAccessException cause) {
+            BusinessException failure = new BusinessException(ValidationCode.inv_header_validate_datasource_unavailable);
+            failure.initCause(cause);
+            throw failure;
         }
 
         Optional<InventoryDocumentViolation> violation;
         try {
             // Native query nằm tại repository theo cấu trúc hệ thống; JPA tham gia transaction của caller.
-            violation = invTransactionRepo.findInventoryDocumentViolation(context.getCompanyId(), company, payload);
+            violation = invTransactionRepo.findInventoryDocumentViolation(context.getCompanyId(), company, payload, catalog);
         } catch (DataAccessException cause) {
             BusinessException failure = new BusinessException(
                     ValidationCode.inv_header_validate_datasource_unavailable);
@@ -115,22 +137,30 @@ public class InventoryDocumentValidator {
         }
 
         InventoryDocumentViolation error = violation.get();
+        MdInventoryCatalog.CatalogReferences references = mdCatalog.references(context, Collections.singletonList(
+                new Object[]{null, error.getSiteId(), error.getWarehouseId(), error.getLocationId()}));
+        SiteDTO site = error.getSiteId() == null ? null : references.getSites().get(error.getSiteId());
+        WarehouseDTO warehouse = error.getWarehouseId() == null ? null : references.getWarehouses().get(error.getWarehouseId());
+        WarehouseLocationDTO location = error.getLocationId() == null ? null : references.getLocations().get(error.getLocationId());
+        String siteCode = site == null ? null : site.getCode();
+        String warehouseCode = warehouse == null ? null : warehouse.getCode();
+        String locationCode = location == null ? null : location.getCode();
         if ("DUPLICATE".equals(error.getReason())) {
             throw new BusinessException(ValidationCode.inv_header_duplicate_item_storage,
-                    text(error.getCode()), text(error.getItemCode()), text(error.getSiteCode()),
-                    text(error.getWarehouseCode()), text(error.getLocationCode()));
+                    text(error.getCode()), text(error.getItemCode()), text(siteCode),
+                    text(warehouseCode), text(locationCode));
         }
 
         if ("SOURCE".equals(error.getReason())) {
             // Thông báo cấp giá có cụm riêng, không đưa tên bảng hoặc thông tin kỹ thuật của query ra UI.
             throw new BusinessException(ValidationCode.item_site_stock_source_invalid,
                     text(error.getCode()), text(error.getItemCode()), text(error.getItemName()),
-                    text(error.getSiteCode()), text(error.getUnit()));
+                    text(siteCode), text(error.getUnit()));
         }
 
         throw new BusinessException(ValidationCode.item_site_stock_insufficient,
                 text(error.getCode()), text(error.getItemCode()), text(error.getItemName()),
-                text(error.getSiteCode()), text(error.getRequired()), text(error.getAvailable()),
+                text(siteCode), text(error.getRequired()), text(error.getAvailable()),
                 text(error.getUnit()));
     }
 

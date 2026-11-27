@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.projection.InvHeaderProjection;
 import com.xdp.inv.dto.request.GoodsIssueTransactionSearch;
 import com.xdp.inv.dto.request.InvHeaderBatch;
@@ -32,6 +34,7 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.service.external.ExecuteMdService;
 import com.xdp.inv.service.header.InvHeaderWriter;
+import com.xdp.inv.service.header.InventoryTransactionTime;
 import com.xdp.inv.service.header.execution.InvHeaderExecutionService;
 import com.xdp.inv.service.header.posting.InvHeaderPostingService;
 import com.xdp.inv.service.support.SupportService;
@@ -40,6 +43,7 @@ import com.xdp.inv.service.workflow.inv_header.InvHeaderWorkflowHandler;
 import com.xdp.inv.utils.NumberToWordsUtil;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.CompareUtil;
@@ -77,6 +81,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.text.DecimalFormat;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -85,6 +90,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -119,6 +125,7 @@ public class InvHeaderService {
     final InvHeaderPostingService postingService;
     final InvHeaderWorkflowResources workflowResources;
     final InvHeaderRepo repo;
+    final MdInventoryCatalog mdCatalog;
     final InvHeaderWriter headerWriter;
     final InvTransactionRepo invTransactionRepo;
     final LotTransactionRepo lotTransactionRepo;
@@ -170,10 +177,6 @@ public class InvHeaderService {
         return StaticContextAccessor.getBean(ItemWarehouseService.class);
     }
 
-    private ItemService getItemService() {
-        return StaticContextAccessor.getBean(ItemService.class);
-    }
-
     Set<String> validateApprovalPostingAccounts(RequestContext context, InvHeaderDTO headerDTO, String source) {
         return postingService.validateApprovalPostingAccounts(context, headerDTO, source);
     }
@@ -198,6 +201,7 @@ public class InvHeaderService {
         validate(context, dto, null, false);
         // Validate du lieu
         validateAndBindTransactionType(context, dto);
+        normalizeTransactionTime(dto, dto.getTransType());
         // Check trung
         checkExists(context, dto);
 
@@ -264,6 +268,7 @@ public class InvHeaderService {
         // Validate du lieu
         validate(context, dto, null, false);
         validateAndBindTransactionType(context, dto);
+        normalizeTransactionTime(dto, dto.getTransType());
         checkExists(context, dto);
 
         Map<Long, List<InfoMessageDTO>> auditErrors =
@@ -397,6 +402,7 @@ public class InvHeaderService {
         InvHeader entity = findByIdInternal(context, id);
         rejectLegacyTransfer(entity.getTransaction());
         validate(context, dto, entity, true);
+        normalizeTransactionTime(dto, entity.getTransType());
 
         // Cap nhap Site
         // updateSite(context, entity, dto.getSiteCode(), dto.getToSiteId());
@@ -418,7 +424,7 @@ public class InvHeaderService {
         // Luu mapping loai giao dich
         transactionTypeMappingService.processSave(context, entity);
 
-        if (TransactionType.GI_SO.getValue().equals(entity.getTransType())) {
+        if (giDoReferences.supportsDoReference(context, entity)) {
             giDoReferences.validateDoReference(context, entity);
         }
 
@@ -445,6 +451,7 @@ public class InvHeaderService {
         rejectLegacyTransfer(entity.getTransaction());
         validate(context, dto, entity, true);
         validateAndBindTransactionType(context, dto);
+        normalizeTransactionTime(dto, dto.getTransType());
         Map<Long, List<InfoMessageDTO>> auditErrors =
                 AdjustAuditTransactionBusiness.isAudit(dto.getType(), dto.getTransType())
                         ? adjustAuditTransactionBusiness.prepare(context, request, entity) : Map.of();
@@ -489,7 +496,7 @@ public class InvHeaderService {
         receiptExpiryService.validateDraft(context, entity, Boolean.TRUE.equals(dto.getRefreshExpiryPolicy()), false);
 
         // Lưu riêng header vẫn phải tái kiểm dữ liệu DO/SO hiện tại của toàn bộ dòng đã lưu.
-        if (TransactionType.GI_SO.getValue().equals(entity.getTransType()) && !hasDetailWork(request.getItem())) {
+        if (giDoReferences.supportsDoReference(context, entity) && !hasDetailWork(request.getItem())) {
             giDoReferences.validateDoReference(context, entity);
         }
 
@@ -578,6 +585,7 @@ public class InvHeaderService {
         // Loai giao dich
         if (Objects.equals(transType, TransactionType.GR_PO.getValue())
                 || Objects.equals(transType, TransactionType.GI_SO.getValue())
+                || giDoReferences.supportsDoReference(entity)
         ) {
             throw new BusinessException(
                     ValidationCode.inv_header_validate_not_change_site_with_trans_type.getMsg(),
@@ -670,7 +678,14 @@ public class InvHeaderService {
         String pricingMethod = Optional.ofNullable(lotMaster.getInvTransactionId())
                 .flatMap(id -> invTransactionRepo.findByCompanyIdAndId(context.getCompanyId(), id))
                 .map(InvTransaction::getPricingMethod)
-                .orElseGet(() -> getItemService().findById(context, lotMaster.getItemId()).getPricingMethod());
+                .orElseGet(() -> {
+                    ItemDTO item = mdCatalog.itemsByIds(context, Set.of(lotMaster.getItemId()))
+                            .get(lotMaster.getItemId());
+                    if (item == null) {
+                        throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
+                    }
+                    return item.getPricingMethod();
+                });
         InvTransaction transaction = InvTransaction.cloneForLot(
                 context, header, lotMaster, pricingMethod);
 
@@ -791,8 +806,8 @@ public class InvHeaderService {
         InvResponseV2 response = new InvResponseV2();
         InvHeader header = repo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, id));
-        List<ItemTransactionResponse> items = invTransactionRepo
-                .getByInvHeader(context.getCompanyId(), header.getId()).toList();
+        List<ItemTransactionResponse> items = getItemTransactionService().findByInvHeader(context, header.getId())
+                .stream().map(row -> (ItemTransactionResponse) row).toList();
         response.setHeader(header);
         response.setItems(items);
         return response;
@@ -844,9 +859,9 @@ public class InvHeaderService {
         Set<Integer> statuses = ObjectUtils.isEmpty(search.getStatuses()) ? Set.of(-1) : search.getStatuses();
 
         Map<Long, List<InvTransactionDTO>> transactionsByHeader;
-        try (Stream<InvTransactionDTO> stream = invTransactionRepo.findGoodsIssueTransactions(
+        try (Stream<InvTransactionDTO> stream = mdCatalog.readCatalogRows(context, invTransactionRepo.findGoodsIssueTransactions(
                 context.getCompanyId(), TransactionType.GI.getValue(),
-                search.getFromDate(), search.getToDate(), itemIds, statuses)) {
+                search.getFromDate(), search.getToDate(), itemIds, statuses)).stream()) {
             transactionsByHeader = stream.collect(Collectors.groupingBy(
                     InvTransactionDTO::getInvHeaderId, LinkedHashMap::new, Collectors.toList()));
         }
@@ -896,13 +911,15 @@ public class InvHeaderService {
         Set<Long> warehouseIds = search.getDetailWarehouseIds();
         Set<Long> itemCodeIds = search.getDetailItemCodeIds();
         Set<String> itemCodes = search.getDetailItemCodes();
+        Set<Long> resolvedItemIds = itemCodes.contains("#") ? Set.of(-1L) : mdCatalog.itemIdsByCodes(context, itemCodes);
         if (CompareUtil.compare(search.getStatusWork(), -1)) {
             return repo.searchAll(
                     context.getCompanyId(), context.getRequester(), search.getKeyword(),
                     search.getTransactions(), search.getTranTypes(), search.getCreators(),
                     search.getFromDocumentDate(), search.getToDocumentDate(),
                     search.getCheckFromDate(), search.getCheckToDate(),
-                    search.getStatuses(), hasDetailFilter, siteIds, warehouseIds, itemCodeIds, itemCodes, pageable
+                    search.getStatuses(), hasDetailFilter, siteIds, warehouseIds, itemCodeIds, resolvedItemIds,
+                    mdCatalog.readAllSiteIds(context, repo.findReadSiteIds(context.getCompanyId(), search.getTransactions())), pageable
             ).map(InvHeaderProjection::toDTO).map(this::enrichWorkflowConfig);
         }
         return repo.searchWithTask(
@@ -911,7 +928,7 @@ public class InvHeaderService {
                 search.getFromDocumentDate(), search.getToDocumentDate(),
                 search.getCheckFromDate(), search.getCheckToDate(),
                 search.getStatuses(), search.getStatusWork(), hasDetailFilter, siteIds, warehouseIds, itemCodeIds,
-                itemCodes, pageable
+                resolvedItemIds, pageable
         ).map(InvHeaderProjection::toDTO).map(this::enrichWorkflowConfig);
     }
 
@@ -924,7 +941,8 @@ public class InvHeaderService {
                         ? Set.of(TransactionType.ADJ_IN.getValue(), TransactionType.ADJ_OUT.getValue())
                         : Set.of(transaction);
 
-        return repo.countTaskSummary(context.getCompanyId(), context.getRequester(), transactions);
+        return repo.countTaskSummary(context.getCompanyId(), context.getRequester(), transactions,
+                mdCatalog.readAllSiteIds(context, repo.findReadSiteIds(context.getCompanyId(), transactions)));
     }
 
     /**
@@ -1079,7 +1097,8 @@ public class InvHeaderService {
                         search.getTransactions(), search.getTranTypes(), search.getCreators(),
                         search.getFromDocumentDate(), search.getToDocumentDate(),
                         search.getCheckFromDate(), search.getCheckToDate(),
-                        search.getStatuses()
+                        search.getStatuses(),
+                        mdCatalog.readAllSiteIds(context, repo.findReadSiteIds(context.getCompanyId(), search.getTransactions()))
                 ).stream().map(InvHeaderProjection::toDTO).toList();
             } else {
                 headerDTOs = repo.searchWithTask(
@@ -1120,6 +1139,14 @@ public class InvHeaderService {
             if (!Objects.equals(dto.getTransCode(), entity.getTransCode())) {
                 throw new BusinessException(ValidationCode.inv_header_validate_not_change_trans_code);
             }
+        }
+    }
+
+    private static void normalizeTransactionTime(InvHeaderDTO dto, String transactionType) {
+        Instant requested = dto.getNullableTransDate();
+        if (requested != null) {
+            // Loại đã xác thực quyết định ghép giờ; ảnh kiểm tồn và ảnh lưu dùng cùng Instant.
+            dto.setTransDate(InventoryTransactionTime.fillMidnight(requested, Instant.now(), transactionType));
         }
     }
 
@@ -1257,11 +1284,8 @@ public class InvHeaderService {
         InvHeader header = repo.findByCompanyIdAndId(cid, rootId)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, rootId));
 
-        List<ItemTransactionResponseDTO> details = invTransactionRepo.findByCompanyIdAndInvHeader(cid, rootId, null, -1)
-                .map(ItemTransactionResponseDTO::of)
-                .toList();
-
-        getInvTransactionService().enrichItemTransactionResponseDTOs(RequestContext.of(cid, uid), details);
+        List<ItemTransactionResponseDTO> details = getInvTransactionService().getInvHeaderByList(
+                RequestContext.of(cid, uid), rootId, BasicSearch.builder().keyword("#").status(-1).build());
         getInvTransactionService().enrichPoQuantity(RequestContext.of(cid, uid), header.getCode(), details);
 
         ZoneId zoneId = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -1317,6 +1341,7 @@ public class InvHeaderService {
         // Bảng chi tiết
         List<Map<String, Object>> transactions = new ArrayList<>();
         BigDecimal totalAmount = BigDecimal.ZERO;
+        Set<String> warehouseNameSet = new LinkedHashSet<>();
 
         int count = 0;
         for (ItemTransactionResponseDTO d : details) {
@@ -1327,10 +1352,11 @@ public class InvHeaderService {
             row.put("unitCode", d.getUnitName() != null ? d.getUnitName() : "");
             row.put("refQuantity", d.getPoQuantity() != null ? formatQuantity(d.getPoQuantity()) : "");
             row.put("quantity", d.getQuantity() != null ? formatQuantity(d.getQuantity()) : "");
-            row.put("unitCost", d.getUnitCost() != null ? formatQuantity(d.getUnitCost()) : "");
-            row.put("totalAmount", d.getTotalAmount() != null ? formatQuantity(d.getTotalAmount()) : "");
+            row.put("unitCost", d.getUnitCost() != null ? formatAmount(d.getUnitCost()) : "");
+            row.put("totalAmount", d.getTotalAmount() != null ? formatAmount(d.getTotalAmount()) : "");
             row.put("siteName", d.getSiteName() != null ? d.getSiteName() : "");
             row.put("warehouseName", d.getWarehouseName() != null ? d.getWarehouseName() : "");
+            row.put("toWarehouseName", d.getToWarehouseName() != null ? d.getToWarehouseName() : "");
             row.put("locationPathName", d.getLocationPath() != null
                     ? d.getLocationPath() : d.getLocationName() != null
                     ? d.getLocationName() : "");
@@ -1340,8 +1366,15 @@ public class InvHeaderService {
             totalAmount = totalAmount.add(d.getTotalAmount() != null ? d.getTotalAmount() : BigDecimal.ZERO);
             accountDebitName = d.getDebit() != null ? d.getDebit() : "";
             accountCreditName = d.getCredit() != null ? d.getCredit() : "";
+
+            if (d.getWarehouseName() != null && !d.getWarehouseName().isBlank()) {
+                warehouseNameSet.add(d.getWarehouseName().trim());
+            }
+
             transactions.add(row);
         }
+
+        String warehouseNames = String.join(", ", warehouseNameSet);
 
         String totalAmountText = NumberToWordsUtil.toVietnameseWords(totalAmount);
 
@@ -1355,6 +1388,7 @@ public class InvHeaderService {
         props.put("documentNo", documentNo);
 
         props.put("description", description);
+        props.put("warehouseNames", warehouseNames);
 
         props.put("accountDebitName", accountDebitName);
         props.put("accountCreditName", accountCreditName);
@@ -1362,7 +1396,7 @@ public class InvHeaderService {
         // table
         props.put("transactions", transactions);
 
-        props.put("totalAmount", formatQuantity(totalAmount));
+        props.put("totalAmount", formatAmount(totalAmount));
         props.put("totalAmountText", totalAmountText);
 
         props.put("transDateDay", transDateDay);
@@ -1376,6 +1410,14 @@ public class InvHeaderService {
         return quantity != null
                 ? quantity.setScale(2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
+    }
+
+    public static String formatAmount(BigDecimal quantity) {
+        BigDecimal value = quantity != null
+                ? quantity.setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+
+        return new DecimalFormat("#,##0.##").format(value);
     }
 
 }

@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.sync.gr;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvHeader;
@@ -15,7 +16,6 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;

@@ -1,15 +1,17 @@
 package com.xdp.inv.wms.operation.service.transfer;
 
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.wms.operation.service.transfer.TransferLocationMovementService;
 
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.ItemLocationHistory;
 import com.xdp.inv.model.LotTransaction;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.ItemLocationHistoryRepo;
 import com.xdp.inv.repository.ItemLocationRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTransferExecution;
 import com.xdp.lib.dto.RequestContext;
@@ -48,7 +50,7 @@ class TransferLocationMovementServiceTest {
     private ItemLocationHistoryRepo historyRepo;
 
     @Mock
-    private WarehouseLocationRepo warehouseLocationRepo;
+    private MdInventoryCatalog mdCatalog;
 
     @Mock
     private LotTransactionRepo lotTransactionRepo;
@@ -66,7 +68,7 @@ class TransferLocationMovementServiceTest {
         service = new TransferLocationMovementService(
                 itemLocationRepo,
                 historyRepo,
-                warehouseLocationRepo,
+                mdCatalog,
                 lotTransactionRepo
         );
         context = RequestContext.of(1L, "tester");
@@ -80,11 +82,11 @@ class TransferLocationMovementServiceTest {
         stockStore = new LinkedHashMap<>();
         stockStore.put(sourceStock.getId(), sourceStock);
 
-        when(warehouseLocationRepo.streamAllByCompanyIdAndIdIn(any(), any()))
+        when(mdCatalog.locationsByIds(any(), any()))
                 .thenAnswer(ignored -> Stream.of(
                         location(10L, 100L),
                         location(20L, 200L)
-                ));
+                ).collect(Collectors.toMap(WarehouseLocationDTO::getId, Function.identity(), (first, second) -> first)));
         when(itemLocationRepo
                 .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
                         any(),
@@ -240,8 +242,8 @@ class TransferLocationMovementServiceTest {
                 .build();
     }
 
-    private WarehouseLocation location(Long id, Long warehouseId) {
-        return WarehouseLocation.builder()
+    private WarehouseLocationDTO location(Long id, Long warehouseId) {
+        return WarehouseLocationDTO.builder()
                 .id(id)
                 .companyId(1L)
                 .warehouseId(warehouseId)

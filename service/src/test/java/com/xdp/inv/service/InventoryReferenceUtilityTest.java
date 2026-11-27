@@ -1,7 +1,7 @@
 package com.xdp.inv.service;
 
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;

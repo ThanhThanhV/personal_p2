@@ -1,13 +1,13 @@
 package com.xdp.inv.controller;
 
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.vertx.core.json.JsonObject;
@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +38,7 @@ public class IntegrationController {
     IntegrationService integrationService;
 
     @Autowired
-    ItemClient itemClient;
+    MdInventoryCatalog mdCatalog;
 
     @Value("${nspace.service.erp.gl.sync.batch-key:}")
     String batchSecretKey;
@@ -97,9 +98,10 @@ public class IntegrationController {
         try {
             JsonObject search = new JsonObject(payload);
             List<Long> ids = (List<Long>) search.getJsonArray("ids").getList();
-            List<ItemDTO> results = itemClient.getByIds(RequestContext.of(cid, uid), ids);
+            List<ItemDTO> results = new ArrayList<>(mdCatalog.itemsWithExchangesByIds(
+                    RequestContext.of(cid, uid), new HashSet<>(ids)).values());
             List<String> codes = (List<String>) search.getJsonArray("codes").getList();
-            results.addAll(itemClient.getByCode(RequestContext.of(cid, uid), new HashSet<>(codes)));
+            results.addAll(mdCatalog.itemsWithExchangesByCodes(RequestContext.of(cid, uid), new HashSet<>(codes)).values());
             return ResponseUtils.handlerSuccess(results);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);

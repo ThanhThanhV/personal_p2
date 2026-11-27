@@ -4,7 +4,7 @@ import com.xdp.inv.dto.response.PathResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.lib.repo.BaseRepo;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
+@Deprecated(forRemoval = true)
 public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long> {
 
     Optional<WarehouseLocation> findByCompanyIdAndCode(Long cid, String code);
@@ -80,7 +81,7 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
     );
 
     @Query("""
-                SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO(
+                SELECT NEW com.xdp.md.sdk.dto.WarehouseLocationDTO(
                     wl.id, wl.code, wl.name, wl.type,
                     warehouse.id, warehouse.code, site.id, site.code, wl.parentId, parent.code,
                     wl.pathCode, wl.pathName, wl.level, wl.isLeaf, wl.description,
@@ -101,7 +102,7 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
     );
 
     @Query("""
-                SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO(
+                SELECT NEW com.xdp.md.sdk.dto.WarehouseLocationDTO(
                     wl.id, wl.code, wl.name, wl.type,
                     warehouse.id, warehouse.code, site.id, site.code, wl.parentId, parent.code,
                     wl.pathCode, wl.pathName, wl.level, wl.isLeaf, wl.description,
@@ -230,6 +231,7 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
                   WHERE wl2.company_id = :cid AND wl2.code = w.code
               )
             """, nativeQuery = true)
+    @Deprecated(forRemoval = true)
     Stream<WarehouseResponse> findWarehouseByCodes(@Param("cid") Long cid, @Param("codes") Set<String> codes);
 
     @Deprecated

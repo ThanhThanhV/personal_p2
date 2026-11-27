@@ -1,5 +1,8 @@
 package com.xdp.inv.handler.transaction.adjust;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;

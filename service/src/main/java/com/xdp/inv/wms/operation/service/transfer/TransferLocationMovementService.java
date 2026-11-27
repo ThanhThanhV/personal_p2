@@ -1,13 +1,13 @@
 package com.xdp.inv.wms.operation.service.transfer;
 
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.ItemLocationHistory;
 import com.xdp.inv.model.LotTransaction;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.ItemLocationHistoryRepo;
 import com.xdp.inv.repository.ItemLocationRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTransferExecution;
 import com.xdp.lib.dto.RequestContext;
@@ -38,7 +38,7 @@ public class TransferLocationMovementService {
 
     private final ItemLocationRepo itemLocationRepo;
     private final ItemLocationHistoryRepo historyRepo;
-    private final WarehouseLocationRepo warehouseLocationRepo;
+    private final MdInventoryCatalog mdCatalog;
     private final LotTransactionRepo lotTransactionRepo;
 
     @Transactional
@@ -101,17 +101,7 @@ public class TransferLocationMovementService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, WarehouseLocation> locations;
-        try (Stream<WarehouseLocation> stream =
-                     warehouseLocationRepo.streamAllByCompanyIdAndIdIn(
-                             context.getCompanyId(),
-                             locationIds
-                     )) {
-            locations = stream.collect(Collectors.toMap(
-                    WarehouseLocation::getId,
-                    Function.identity()
-            ));
-        }
+        Map<Long, WarehouseLocationDTO> locations = mdCatalog.locationsByIds(context, locationIds);
 
         Map<String, ItemLocation> stocks;
         try (Stream<ItemLocation> stream =
@@ -197,7 +187,7 @@ public class TransferLocationMovementService {
                     movement.targetLotId(),
                     execution.getItemId()
             );
-            WarehouseLocation targetLocation =
+            WarehouseLocationDTO targetLocation =
                     locations.get(movement.targetLocationId());
             ItemLocation target = stocks.computeIfAbsent(
                     targetKey,
@@ -240,10 +230,10 @@ public class TransferLocationMovementService {
 
     private void validateExecutionLocations(
             WmsTransferExecution execution,
-            Map<Long, WarehouseLocation> locations
+            Map<Long, WarehouseLocationDTO> locations
     ) {
-        WarehouseLocation source = locations.get(execution.getSourceLocationId());
-        WarehouseLocation target = locations.get(execution.getTargetLocationId());
+        WarehouseLocationDTO source = locations.get(execution.getSourceLocationId());
+        WarehouseLocationDTO target = locations.get(execution.getTargetLocationId());
         boolean valid = source != null
                 && target != null
                 && Boolean.TRUE.equals(source.getIsLeaf())

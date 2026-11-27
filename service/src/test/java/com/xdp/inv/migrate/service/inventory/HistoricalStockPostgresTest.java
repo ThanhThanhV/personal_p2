@@ -1,5 +1,7 @@
 package com.xdp.inv.migrate.service.inventory;
 
+import com.xdp.inv.service.stock.StockCatalogTestFixture;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
 import com.xdp.inv.service.stock.HistoricalStockValidator.Document;
@@ -10,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -26,11 +29,90 @@ import static com.xdp.inv.migrate.service.inventory.InventoryDocumentPostgresTes
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 /** SQL thật trong schema fixture có guard database/data_directory; không dùng database công ty hoặc H2. */
 @EnabledIfEnvironmentVariable(named = "WAC_POSTGRES_TEST", matches = "true")
 class HistoricalStockPostgresTest {
     private static final RequestContext CONTEXT = RequestContext.of(137L, "historical-stock-test");
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void explainsEarlierAndLaterReceiptsOfTheSameBucketWithOptionalLocation(boolean hasLocation) throws Exception {
+        runFixture((sql, jdbc, ignored) -> {
+            labels(sql);
+            document(sql, 1, "GR", "2026-10-26T01:00:00Z", 1);
+            line(sql, 11, 1, 500, "1.2");
+            document(sql, 2, "GI", "2026-10-27T01:00:00Z", 5);
+            line(sql, 21, 2, 500, "2.2");
+            allocation(sql, 21, 2, 500, "2.2", null);
+            document(sql, 3, "GR", "2026-10-30T01:00:00Z", 1);
+            line(sql, 31, 3, 500, "1");
+            document(sql, 4, "GR", "2026-11-01T01:00:00Z", 5);
+            line(sql, 41, 4, 500, "99");
+            document(sql, 5, "GR", "2026-11-01T01:00:00Z", 1);
+            line(sql, 51, 5, 500, "99");
+            sql.execute("UPDATE fixture.inv_transaction SET warehouse_id=41 WHERE id=51");
+            sql.execute("INSERT INTO fixture.warehouse_location(id,company_id,code) VALUES(501,137,'LOC-A')");
+            sql.execute("INSERT INTO fixture.item_exchange(id,company_id,item_id,from_unit,to_unit,rate)"
+                    + " VALUES(900,137,20,'BOX','EA',2)");
+            sql.execute("INSERT INTO fixture.item_warehouse(id,company_id,item_id,site_id,warehouse_id,location_id,"
+                    + "unit,on_hand,allocated,available,status) VALUES"
+                    + "(1000,137,20,30,40,NULL,'EA',0.67,0.17,0.5,1),"
+                    + "(1001,137,20,30,40,501,'EA',0.2,0.2,0,1),"
+                    + "(1002,137,20,30,40,502,'BOX',0.5,0,0.5,1),"
+                    + "(1003,137,20,30,41,NULL,'EA',99,0,99,1),"
+                    + "(1004,137,20,31,40,NULL,'EA',99,0,99,1),"
+                    + "(1005,138,20,30,40,NULL,'EA',99,0,99,1),"
+                    + "(1006,137,21,30,40,NULL,'EA',99,0,99,1),"
+                    + "(1007,137,20,30,40,NULL,'EA',99,0,99,0)");
+            if (hasLocation) {
+                sql.execute("UPDATE fixture.inv_transaction SET location_id=501 WHERE id IN (11,21,31)");
+                sql.execute("UPDATE fixture.lot_transaction SET location_id=501 WHERE inv_transaction_id=21");
+            }
+            BusinessException failure = catchThrowableOfType(BusinessException.class,
+                    () -> validator(jdbc).validate(CONTEXT, request(2, "GI", "2026-10-27T01:00:00Z")));
+            assertThat(failure).isNotNull();
+            Object[] args = failure.getArgs();
+            assertThat(args[11]).isEqualTo("1.2");
+            assertThat(args[14]).isEqualTo("2.2");
+            assertThat(args[16]).isEqualTo(hasLocation ? 1 : 0);
+            assertThat(args[17].toString()).contains("DOC-1", "26/10/2026 08:00:00", "+1.2 EA");
+            assertThat(args[18]).isEqualTo(1L);
+            assertThat(args[20].toString()).contains("DOC-3", "30/10/2026 08:00:00", "+1 EA")
+                    .doesNotContain("DOC-4", "DOC-5");
+            assertThat(args[21]).isEqualTo(1L);
+            assertThat(args[22]).isEqualTo("1");
+            // Có vị trí thì tồn đúng vị trí; không có thì tổng kho, luôn cùng địa chỉ với thông báo.
+            assertThat(args[25]).isEqualTo(hasLocation ? "0.2" : "1.87");
+            assertThat(args[26]).isEqualTo(1);
+            assertThat(args[27]).isEqualTo("ITEM/WH/SITE" + (hasLocation ? "/LOC-A" : ""));
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"EA,3,3,1", "BOX,3,6,1", "CRATE,3,1.5,1", "UNKNOWN,3,-,0"})
+    void currentStockConversionNeverMasksAHistoricalShortage(
+            String unit, String onHand, String total, int known) throws Exception {
+        runFixture((sql, jdbc, ignored) -> {
+            labels(sql);
+            document(sql, 1, "GR", "2026-10-30T01:00:00Z", 1);
+            line(sql, 11, 1, 500, "10");
+            document(sql, 2, "GI", "2026-10-27T01:00:00Z", 5);
+            line(sql, 21, 2, 500, "1");
+            allocation(sql, 21, 2, 500, "1", null);
+            sql.execute("INSERT INTO fixture.item_exchange(id,company_id,item_id,from_unit,to_unit,rate) VALUES"
+                    + "(900,137,20,'BOX','EA',2),(901,137,20,'EA','CRATE',2)");
+            sql.execute("INSERT INTO fixture.item_warehouse(id,company_id,item_id,site_id,warehouse_id,unit,on_hand)"
+                    + " VALUES(1000,137,20,30,40,'" + unit + "'," + onHand + ")");
+            BusinessException failure = catchThrowableOfType(BusinessException.class,
+                    () -> validator(jdbc).validate(CONTEXT, request(2, "GI", "2026-10-27T01:00:00Z")));
+            assertThat(failure).isNotNull();
+            assertThat(failure.getArgs()[11]).isEqualTo("0");
+            assertThat(failure.getArgs()[25]).isEqualTo(total);
+            assertThat(failure.getArgs()[26]).isEqualTo(known);
+        });
+    }
 
     @ParameterizedTest
     @CsvSource({"GI,GI-OTHER", "ADJ-OUT,ADJ-OUT", "ADJ,ADJ-OUT", "TRANSFER,TRANSFER"})
@@ -48,7 +130,11 @@ class HistoricalStockPostgresTest {
             assertThatThrownBy(() -> validator(jdbc).validate(CONTEXT, request))
                     .isInstanceOfSatisfying(BusinessException.class, failure -> {
                         assertThat(failure.getCode()).isEqualTo(ValidationCode.inv_header_historical_stock_insufficient.getCode());
-                        assertThat(failure.getArgs()).contains("ITEM", "Vật tư kiểm thử", "SITE", "WH", "LOT-500", "-4");
+                        assertThat(failure.getArgs()).contains("ITEM", "Vật tư kiểm thử", "SITE", "WH", "-4");
+                        // Kho và lô cùng thiếu ở một mốc: ưu tiên tổng kho để người dùng thấy đủ lượng xuất.
+                        assertThat(failure.getArgs()[0].toString()).contains("item_warehouse_history");
+                        assertThat(failure.getArgs()[14]).isEqualTo("4");
+                        assertThat(failure.getArgs()[15]).isEqualTo("");
                     });
             assertThat(jdbc.queryForObject("SELECT available FROM scm_inv_service.lot_master WHERE id=500",
                     Map.of(), Integer.class)).isEqualTo(999);
@@ -316,11 +402,11 @@ class HistoricalStockPostgresTest {
     }
 
     private static HistoricalStockValidator validator(NamedParameterJdbcTemplate jdbc) {
+        String schema = jdbc.queryForObject("SELECT relnamespace::regnamespace::text FROM pg_class"
+                + " WHERE oid='scm_inv_service.inv_header'::regclass", Map.of(), String.class);
         HistoricalStockValidator validator = new HistoricalStockValidator(jdbc.getJdbcTemplate().getDataSource(),
-                new ObjectMapper().findAndRegisterModules());
-        String table = jdbc.queryForObject("SELECT tableoid::regclass::text FROM scm_inv_service.item LIMIT 1",
-                Map.of(), String.class);
-        ReflectionTestUtils.setField(validator, "schema", table.substring(0, table.indexOf('.')));
+                new ObjectMapper().findAndRegisterModules(), StockCatalogTestFixture.catalog(jdbc, schema));
+        ReflectionTestUtils.setField(validator, "schema", schema);
         return validator;
     }
 

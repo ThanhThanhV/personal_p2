@@ -10,6 +10,8 @@ import com.xdp.inv.repository.LatestActiveSerialTransaction;
 import com.xdp.inv.repository.SerialDetailsView;
 import com.xdp.inv.repository.custom.SerialQueryCustomRepo;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.scm_inv.sdk.dto.InventoryDimensionDTO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -31,6 +33,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doAnswer;
 
 @ExtendWith(MockitoExtension.class)
 class SerialQueryHandlerTest {
@@ -38,6 +41,7 @@ class SerialQueryHandlerTest {
     @Mock SerialRepo serialRepository;
     @Mock SerialTransactionRepo serialTransactionRepository;
     @Mock SerialQueryCustomRepo serialQueryRepository;
+    @Mock MdInventoryCatalog mdInventoryCatalog;
     @InjectMocks SerialQueryHandler service;
 
     @Test
@@ -184,6 +188,14 @@ class SerialQueryHandlerTest {
         when(serialRepository.findDetailsView(137L, 20L)).thenReturn(Optional.of(details));
         when(serialTransactionRepository.getTransactionBySerialId(137L, 20L))
                 .thenReturn(histories);
+        doAnswer(call -> {
+            List<InventoryDimensionDTO> rows = call.getArgument(1);
+            rows.forEach(row -> {
+                row.setItemCode("ITEM-20");
+                row.setItemName("San pham 20");
+            });
+            return null;
+        }).when(mdInventoryCatalog).enrichDimensions(eq(context), any());
 
         var result = service.details(context, 20L);
 

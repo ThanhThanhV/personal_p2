@@ -3,6 +3,7 @@ package com.xdp.inv.migrate.service.revalue;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.xdp.inv.migrate.service.revalue.InventoryRevalueCalculator.Event;
 import com.xdp.inv.migrate.service.revalue.InventoryRevalueCalculator.Valuation;
+import com.xdp.inv.service.summary.MonthlyWarehouseValuation;
 import com.xdp.lib.utils.SnowflakeId;
 import lombok.RequiredArgsConstructor;
 
@@ -22,9 +23,11 @@ import static com.xdp.inv.migrate.service.revalue.RevalueRows.ZERO;
 import static com.xdp.inv.migrate.service.revalue.RevalueRows.error;
 import static com.xdp.inv.migrate.service.revalue.RevalueRows.money;
 import static com.xdp.inv.migrate.service.revalue.RevalueRows.number;
+import static com.xdp.inv.migrate.service.revalue.RevalueRows.object;
 import static com.xdp.inv.migrate.service.revalue.RevalueRows.text;
 import static com.xdp.inv.migrate.service.revalue.RevalueRows.requireEqual;
 import static com.xdp.inv.migrate.service.revalue.RevalueMovementPolicy.adjust;
+import static com.xdp.inv.migrate.service.revalue.RevalueMovementPolicy.cancel;
 import static com.xdp.inv.migrate.service.revalue.RevalueMovementPolicy.date;
 import static com.xdp.inv.migrate.service.revalue.RevalueMovementPolicy.increase;
 import static com.xdp.inv.migrate.service.revalue.RevalueMovementPolicy.isReturn;
@@ -41,18 +44,31 @@ final class RevalueMonthlyProjection {
     private final List<Event> events;
     private final Map<Long, Valuation> valuations;
 
-    private record Month(BigDecimal incomingQty, BigDecimal outgoingQty, BigDecimal incoming, BigDecimal outgoing) {
+    private record Month(BigDecimal incomingQty, BigDecimal outgoingQty, BigDecimal incoming,
+                         BigDecimal fixedOutgoing, BigDecimal averageOutgoingQty) {
         static Month empty() {
-            return new Month(ZERO, ZERO, ZERO, ZERO);
+            return new Month(ZERO, ZERO, ZERO, ZERO, ZERO);
         }
 
-        Month add(BigDecimal quantity, BigDecimal amount, boolean increase) {
-            return increase ? new Month(incomingQty.add(quantity), outgoingQty, incoming.add(amount), outgoing)
-                    : new Month(incomingQty, outgoingQty.add(quantity), incoming, outgoing.add(amount));
+        Month add(BigDecimal quantity, BigDecimal amount, boolean increase, boolean monthlyAverage) {
+            if (increase) {
+                return new Month(incomingQty.add(quantity), outgoingQty, incoming.add(amount), fixedOutgoing, averageOutgoingQty);
+            }
+            return new Month(incomingQty, outgoingQty.add(quantity), incoming,
+                    monthlyAverage ? fixedOutgoing : fixedOutgoing.add(amount),
+                    monthlyAverage ? averageOutgoingQty.add(quantity) : averageOutgoingQty);
         }
     }
 
     void refresh() {
+        refresh(false);
+    }
+
+    void refresh(boolean rebuildQuantities) {
+        refresh(rebuildQuantities, rebuildQuantities);
+    }
+
+    void refresh(boolean rebuildQuantities, boolean monthlyAverageAtWarehouse) {
         // Gom movement một lượt rồi prefix theo tháng: O(movement + bucket*month), không quét toàn chuỗi mỗi tháng.
         Map<String, Map<LocalDate, Month>> monthly = new HashMap<>();
         Map<String, ObjectNode> dimensions = new HashMap<>();
@@ -72,9 +88,15 @@ final class RevalueMonthlyProjection {
                 Valuation valuation = valuations.get(event.transaction());
                 amount = valuation.inventory().multiply(event.quantity()).divide(valuation.quantity(), MC);
             }
+            boolean receipt = "INCREASE".equals(event.command());
+            ObjectNode line = rows.get("inv_transaction", event.transaction());
+            boolean monthlyAverage = !receipt && !transfer(header) && !adjust(header) && !isReturn(header) && !cancel(header)
+                    && "MOVING_AVERAGE".equalsIgnoreCase(text(line, "pricing_method"))
+                    && (monthlyAverageAtWarehouse
+                        || object(line.get("data")).path("inventoryWacMonthlyWarehouseAverage").asBoolean());
             Map<LocalDate, Month> bucket = monthly.computeIfAbsent(key, ignored -> new HashMap<>());
             bucket.put(month, bucket.getOrDefault(month, Month.empty()).add(event.quantity(), amount,
-                    "INCREASE".equals(event.command())));
+                    receipt, monthlyAverage));
         }
         Map<String, ObjectNode> existing = new HashMap<>();
         for (ObjectNode row : rows.all("warehouse_monthly_summary")) {
@@ -105,7 +127,22 @@ final class RevalueMonthlyProjection {
                 }
                 Month movement = bucket.getOrDefault(month, Month.empty());
                 BigDecimal closingQty = openingQty.add(movement.incomingQty()).subtract(movement.outgoingQty());
-                BigDecimal closing = opening.add(movement.incoming()).subtract(movement.outgoing());
+                ObjectNode row = existing.get(entry.getKey() + ":" + month);
+                BigDecimal outgoing = movement.fixedOutgoing();
+                if (movement.averageOutgoingQty().signum() > 0) {
+                    // Báo cáo kho dùng bình quân tháng của chính kho. Giá vốn chứng từ vẫn theo pricing scope của phiếu.
+                    try {
+                        outgoing = MonthlyWarehouseValuation.calculate(openingQty, opening, movement.incomingQty(),
+                                movement.incoming(), movement.averageOutgoingQty(),
+                                movement.outgoingQty().subtract(movement.averageOutgoingQty()), movement.fixedOutgoing())
+                                .decreaseAmount();
+                    } catch (IllegalArgumentException failure) {
+                        throw error("SUMMARY_VALUE_BASIS", "warehouse_monthly_summary", row == null ? dimension : row,
+                                "Checkpoint tháng " + month + " tại kho " + number(dimension, "warehouse_id")
+                                        + " không cân được theo bình quân tháng. " + failure.getMessage(), failure);
+                    }
+                }
+                BigDecimal closing = opening.add(movement.incoming()).subtract(outgoing);
                 // Cột quantity checkpoint hiện có scale=6. Không ghi số đã làm tròn làm mất lượng
                 // rồi để lần refresh sau lệch với movement scale=12; cần nâng/đối soát schema riêng trước.
                 if (List.of(openingQty, movement.incomingQty(), movement.outgoingQty(), closingQty).stream()
@@ -114,7 +151,6 @@ final class RevalueMonthlyProjection {
                             "Lượng checkpoint tháng " + month + " vượt 6 chữ số lẻ của schema báo cáo. "
                                     + "Cần đối soát precision trước khi revalue; không làm tròn hoặc sửa lượng movement.");
                 }
-                ObjectNode row = existing.get(entry.getKey() + ":" + month);
                 boolean created = row == null;
                 if (created) {
                     row = JSON.createObjectNode().put("id", SnowflakeId.getInstance().nextId())
@@ -132,27 +168,42 @@ final class RevalueMonthlyProjection {
                             ? number(dimension, "location_id") > 0 ? "location" : "warehouse" : locationType.toLowerCase(Locale.ROOT));
                     row.put("opening_qty", money(openingQty)).put("import_qty", money(movement.incomingQty()))
                             .put("export_qty", money(movement.outgoingQty())).put("closing_qty", money(closingQty));
-                } else {
+                } else if (!rebuildQuantities) {
                     requireEqual(row, "opening_qty", openingQty, "warehouse_monthly_summary");
                     requireEqual(row, "import_qty", movement.incomingQty(), "warehouse_monthly_summary");
                     requireEqual(row, "export_qty", movement.outgoingQty(), "warehouse_monthly_summary");
                     requireEqual(row, "closing_qty", closingQty, "warehouse_monthly_summary");
                 }
-                if (closingQty.signum() < 0 || closing.signum() < 0 || closingQty.signum() == 0 && money(closing).signum() != 0) {
+                if (closingQty.signum() < 0 || closingQty.signum() > 0 && closing.signum() < 0
+                        || closingQty.signum() == 0 && money(closing).signum() != 0) {
                     throw error("SUMMARY_VALUE_BASIS", "warehouse_monthly_summary", row,
-                            "Checkpoint theo tiền movement chưa cân: lượng cuối=" + closingQty + ", tiền cuối=" + closing
+                            "Checkpoint tháng " + month + " chưa cân cho hàng " + number(dimension, "item_id")
+                                    + ", kho " + number(dimension, "warehouse_id") + ". Lượng cuối=" + closingQty
+                                    + ", tiền đầu=" + money(opening) + ", tiền nhập=" + money(movement.incoming())
+                                    + ", tiền xuất=" + money(outgoing) + ", tiền cuối=" + money(closing)
                                     + ". Cần đối soát bridge giá WAC nhà máy/giá trị theo kho; không ép số tiền về 0.");
+                }
+                if (closingQty.signum() == 0) {
+                    // Phép chia DECIMAL128 có thể để lại sai số nhỏ hơn độ chính xác của cột tiền.
+                    closing = ZERO;
                 }
                 BigDecimal average = closingQty.signum() == 0 ? ZERO : closing.divide(closingQty, MC);
                 if (created) {
                     row.put("opening_amount", money(opening)).put("import_amount", money(movement.incoming()))
-                            .put("export_amount", money(movement.outgoing())).put("closing_amount", money(closing))
+                            .put("export_amount", money(outgoing)).put("closing_amount", money(closing))
                             .put("average_cost", money(average));
                     rows.insert("warehouse_monthly_summary", row);
                 } else {
+                    if (rebuildQuantities) {
+                        // Phục hồi WAC lấy ledger làm nguồn; checkpoint cũ là kết quả cần sửa, không là điều kiện chặn.
+                        rows.money("warehouse_monthly_summary", row, "opening_qty", openingQty);
+                        rows.money("warehouse_monthly_summary", row, "import_qty", movement.incomingQty());
+                        rows.money("warehouse_monthly_summary", row, "export_qty", movement.outgoingQty());
+                        rows.money("warehouse_monthly_summary", row, "closing_qty", closingQty);
+                    }
                     rows.money("warehouse_monthly_summary", row, "opening_amount", opening);
                     rows.money("warehouse_monthly_summary", row, "import_amount", movement.incoming());
-                    rows.money("warehouse_monthly_summary", row, "export_amount", movement.outgoing());
+                    rows.money("warehouse_monthly_summary", row, "export_amount", outgoing);
                     rows.money("warehouse_monthly_summary", row, "closing_amount", closing);
                     rows.money("warehouse_monthly_summary", row, "average_cost", average);
                 }

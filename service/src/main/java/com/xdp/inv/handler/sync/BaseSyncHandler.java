@@ -1,5 +1,10 @@
 package com.xdp.inv.handler.sync;
 
+import com.xdp.inv.integration.MdItemExchangeService;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.CoElement;
@@ -66,13 +71,9 @@ public abstract class BaseSyncHandler implements SyncHandler {
     protected ConfigService configService;
 
     @Autowired
-    protected ItemService itemService;
+    protected MdInventoryCatalog mdCatalog;
 
-    @Autowired
-    protected SiteService siteService;
 
-    @Autowired
-    protected WarehouseService warehouseService;
 
     @Autowired
     protected InvAccountingService invAccountingService;
@@ -81,7 +82,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
     protected ItemWarehouseService itemWarehouseService;
 
     @Autowired
-    protected ItemExchangeService itemExchangeService;
+    protected MdItemExchangeService mdItemExchangeService;
 
     // @Autowired
     // protected LogSyncDataService logSyncDataService;
@@ -248,9 +249,9 @@ public abstract class BaseSyncHandler implements SyncHandler {
             warehouseIds.add(transaction.getWarehouseId());
         }
 
-        Map<Long, SiteDTO> sites = siteService.findMapByIds(context, siteIds);
-        Map<Long, WarehouseDTO> warehouses = warehouseService.findMapByIds(context, warehouseIds);
-        Map<Long, ItemDTO> items = itemService.findMapByIds(context, itemIds);
+        Map<Long, SiteDTO> sites = mdCatalog.sitesByIds(context, siteIds);
+        Map<Long, WarehouseDTO> warehouses = mdCatalog.warehousesByIds(context, warehouseIds);
+        Map<Long, ItemDTO> items = mdCatalog.itemsWithExchangesByIds(context, itemIds);
 
         for (InvTransactionDTO transaction : transactions) {
             ItemDTO item = items.get(transaction.getItemId());
@@ -268,7 +269,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
                         ApplicationConstants.ValidationCode.transaction_validate_sync_base_unit_mismatch);
             }
 
-            BigDecimal calculatedBaseQuantity = itemExchangeService.convertQuantity(
+            BigDecimal calculatedBaseQuantity = mdItemExchangeService.convertQuantity(
                     item.getId(), transaction.getUnit(), itemBaseUnit,
                     transaction.getQuantity(), item);
             if (transaction.getBaseQuantity() != null

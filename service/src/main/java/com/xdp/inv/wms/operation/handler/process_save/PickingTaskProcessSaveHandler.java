@@ -1,10 +1,10 @@
 package com.xdp.inv.wms.operation.handler.process_save;
 
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemLocationRepo;
@@ -92,12 +92,14 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             WmsTask task,
             WmsTaskLine detail,
             WmsTaskExecutionDTO execution,
-            Map<String, WarehouseLocation> locationMap
+            Map<String, WarehouseLocationDTO> locationMap
     ) {
         boolean supportedSource = ApplicationConstants.WmsRefType.GI.getCode()
                 .equals(detail.getRefType())
                 || ApplicationConstants.WmsRefType.REQ_GI.getCode()
-                .equals(detail.getRefType());
+                .equals(detail.getRefType())
+                || "DO".equalsIgnoreCase(detail.getRefType())
+                || ApplicationConstants.TransactionType.DO.getValue().equalsIgnoreCase(detail.getRefType());
         if (!supportedSource) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_ref_type,
@@ -181,6 +183,11 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
         }
         if (sourceTypes.contains(ApplicationConstants.WmsRefType.REQ_GI.getCode())) {
             validateRequestPickingBatch(context, executionLines, executions, lineMap);
+            return;
+        }
+        if (sourceTypes.stream().anyMatch(type -> "DO".equalsIgnoreCase(type)
+                || ApplicationConstants.TransactionType.DO.getValue().equalsIgnoreCase(type))) {
+            validateDoPickingBatch(context, executionLines, executions, lineMap);
             return;
         }
 
@@ -346,6 +353,43 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
         });
     }
 
+    private void validateDoPickingBatch(
+            RequestContext context,
+            List<WmsTaskLine> executionLines,
+            List<WmsTaskExecutionDTO> executions,
+            Map<Long, WmsTaskLine> lineMap
+    ) {
+        for (WmsTaskLine line : executionLines) {
+            if (line.getRefId() == null && line.getRefLineId() == null) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_ref_id,
+                        line.getId()
+                );
+            }
+        }
+
+        Map<Long, BigDecimal> incomingByTaskLine = executions.stream()
+                .collect(Collectors.groupingBy(
+                        WmsTaskExecutionDTO::getTaskLineId,
+                        Collectors.reducing(
+                                BigDecimal.ZERO,
+                                WmsTaskExecutionDTO::getActualQuantity,
+                                BigDecimal::add
+                        )
+                ));
+
+        for (WmsTaskLine line : executionLines) {
+            BigDecimal incoming = incomingByTaskLine.getOrDefault(line.getId(), BigDecimal.ZERO);
+            BigDecimal currentExecuted = line.getExecutedQuantity() != null ? line.getExecutedQuantity() : BigDecimal.ZERO;
+            BigDecimal lineQty = line.getQuantity() != null ? line.getQuantity() : BigDecimal.ZERO;
+            if (currentExecuted.add(incoming).compareTo(lineQty.add(ApplicationConstants.EPSILON)) > 0) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_fulfillment_validate_exceed_remaining
+                );
+            }
+        }
+    }
+
     @Override
     public void preProcess(
             RequestContext context,
@@ -385,17 +429,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             ));
         }
 
-        Map<String, WarehouseLocation> locationMap;
-        try (Stream<WarehouseLocation> stream = warehouseLocationRepo.findByCompanyIdAndCodeIn(
-                context.getCompanyId(),
-                locationCodes
-        )) {
-            locationMap = stream.collect(Collectors.toMap(
-                    WarehouseLocation::getCode,
-                    Function.identity(),
-                    (first, ignored) -> first
-            ));
-        }
+        Map<String, WarehouseLocationDTO> locationMap = mdCatalog.physicalLocationsByCodes(context, locationCodes);
 
         Set<Long> transactionIds = executionLines.stream()
                 .filter(line -> ApplicationConstants.WmsRefType.GI.getCode()
@@ -422,44 +456,76 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
         for (WmsTaskExecutionDTO execution : executions) {
             WmsTaskLine line = lineMap.get(execution.getTaskLineId());
             LotMaster lot = lotMap.get(execution.getActualLotCode());
-            WarehouseLocation source = locationMap.get(execution.getActualLocationCode());
-            WarehouseLocation target = execution.getToLocationCode() != null
+            WarehouseLocationDTO source = locationMap.get(execution.getActualLocationCode());
+            WarehouseLocationDTO target = execution.getToLocationCode() != null
                     ? locationMap.get(execution.getToLocationCode())
                     : null;
             boolean requestBased = ApplicationConstants.WmsRefType.REQ_GI.getCode()
                     .equals(line.getRefType());
-            InvTransaction transaction = requestBased
+            boolean doBased = "DO".equalsIgnoreCase(line.getRefType())
+                    || ApplicationConstants.TransactionType.DO.getValue().equalsIgnoreCase(line.getRefType());
+            InvTransaction transaction = (requestBased || doBased)
                     ? null
                     : transactionMap.get(line.getRefId());
 
-            WmsPickingExecution ledgerEntry = requestBased
-                    ? WmsPickingExecution.pickedFromRequest(
-                    context,
-                    task,
-                    line,
-                    lot.getId(),
-                    source != null ? source.getId() : null,
-                    target != null ? target.getId() : null,
-                    execution.getActualQuantity(),
-                    mode.getCode(),
-                    execution.getIdempotencyKey().trim(),
-                    execution.getSerialNumbers(),
-                    execution.getHandlingUnitCodes()
-            )
-                    : WmsPickingExecution.picked(
-                    context,
-                    task,
-                    line,
-                    transaction.getInvHeaderId(),
-                    lot.getId(),
-                    source != null ? source.getId() : null,
-                    target != null ? target.getId() : null,
-                    execution.getActualQuantity(),
-                    mode.getCode(),
-                    execution.getIdempotencyKey().trim(),
-                    execution.getSerialNumbers(),
-                    execution.getHandlingUnitCodes()
-            );
+            WmsPickingExecution ledgerEntry;
+            if (requestBased) {
+                ledgerEntry = WmsPickingExecution.pickedFromRequest(
+                        context,
+                        task,
+                        line,
+                        lot.getId(),
+                        source != null ? source.getId() : null,
+                        target != null ? target.getId() : null,
+                        execution.getActualQuantity(),
+                        mode.getCode(),
+                        execution.getIdempotencyKey().trim(),
+                        execution.getSerialNumbers(),
+                        execution.getHandlingUnitCodes()
+                );
+            } else if (doBased) {
+                ledgerEntry = WmsPickingExecution.builder()
+                        .id(com.xdp.lib.utils.SnowflakeId.getInstance().nextId())
+                        .companyId(context.getCompanyId())
+                        .taskId(task.getId())
+                        .taskLineId(line.getId())
+                        .itemId(line.getItemId())
+                        .siteId(line.getSiteId())
+                        .warehouseId(line.getWarehouseId())
+                        .lotId(lot.getId())
+                        .stockSource(line.getStockSource())
+                        .sourceLocationId(source != null ? source.getId() : null)
+                        .targetLocationId(target != null ? target.getId() : null)
+                        .quantity(execution.getActualQuantity())
+                        .issuedQuantity(BigDecimal.ZERO)
+                        .unit(line.getUnit())
+                        .locationMode(mode.getCode())
+                        .idempotencyKey(execution.getIdempotencyKey().trim())
+                        .serialNumbers(execution.getSerialNumbers() == null || execution.getSerialNumbers().isEmpty() ? null : String.join(",", execution.getSerialNumbers()))
+                        .handlingUnitCodes(execution.getHandlingUnitCodes() == null || execution.getHandlingUnitCodes().isEmpty() ? null : String.join(",", execution.getHandlingUnitCodes()))
+                        .state(ApplicationConstants.WmsFulfillmentState.PICKED.name())
+                        .status(ApplicationConstants.STATUS_ACTIVE)
+                        .createBy(context.getRequester())
+                        .updateBy(context.getRequester())
+                        .createDate(context.getRequestTime())
+                        .modifiedDate(context.getRequestTime())
+                        .build();
+            } else {
+                ledgerEntry = WmsPickingExecution.picked(
+                        context,
+                        task,
+                        line,
+                        transaction.getInvHeaderId(),
+                        lot.getId(),
+                        source != null ? source.getId() : null,
+                        target != null ? target.getId() : null,
+                        execution.getActualQuantity(),
+                        mode.getCode(),
+                        execution.getIdempotencyKey().trim(),
+                        execution.getSerialNumbers(),
+                        execution.getHandlingUnitCodes()
+                );
+            }
             ledgerEntries.add(ledgerEntry);
             executionCodes.addAll(buildExecutionCodes(context, ledgerEntry, execution));
 
@@ -492,6 +558,13 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                 ApplicationConstants.WmsRefType.REQ_GI.getCode().equals(line.getRefType()));
         if (requestBased) {
             updateRequestPickingProgress(context, executedDeltas);
+            return;
+        }
+
+        boolean doBased = executedDeltas.stream().allMatch(line ->
+                "DO".equalsIgnoreCase(line.getRefType())
+                        || ApplicationConstants.TransactionType.DO.getValue().equalsIgnoreCase(line.getRefType()));
+        if (doBased) {
             return;
         }
 
@@ -711,17 +784,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             ));
         }
 
-        Map<String, WarehouseLocation> locationMap;
-
-        try (Stream<WarehouseLocation> stream = warehouseLocationRepo.findByCompanyIdAndCodeIn(
-                context.getCompanyId(),
-                locationCodes
-        )) {
-            locationMap = stream.collect(Collectors.toMap(
-                    WarehouseLocation::getCode,
-                    Function.identity()
-            ));
-        }
+        Map<String, WarehouseLocationDTO> locationMap = mdCatalog.physicalLocationsByCodes(context, locationCodes);
 
         ApplicationConstants.PickingLocationMode mode = getPickingLocationMode(
                 context,
@@ -733,8 +796,8 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
         for (WmsTaskExecutionDTO execution : executions) {
             WmsTaskLine line = lineMap.get(execution.getTaskLineId());
             LotMaster lot = lotMap.get(execution.getActualLotCode());
-            WarehouseLocation location = locationMap.get(execution.getActualLocationCode());
-            WarehouseLocation target = execution.getToLocationCode() != null
+            WarehouseLocationDTO location = locationMap.get(execution.getActualLocationCode());
+            WarehouseLocationDTO target = execution.getToLocationCode() != null
                     ? locationMap.get(execution.getToLocationCode())
                     : null;
 
@@ -845,7 +908,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             List<WmsTaskExecutionDTO> executions,
             Map<Long, WmsTaskLine> lineMap,
             Map<String, LotMaster> lots,
-            Map<String, WarehouseLocation> locations
+            Map<String, WarehouseLocationDTO> locations
     ) {
         if (executions.stream().noneMatch(execution -> PickingStockSource.isOfficial(
                 lineMap.get(execution.getTaskLineId()).getStockSource()))) {
@@ -862,7 +925,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
         for (WmsTaskExecutionDTO execution : executions) {
             WmsTaskLine line = lineMap.get(execution.getTaskLineId());
             LotMaster lot = lots.get(execution.getActualLotCode());
-            WarehouseLocation location = locations.get(execution.getActualLocationCode());
+            WarehouseLocationDTO location = locations.get(execution.getActualLocationCode());
             WmsPickingStockService.Candidate candidate = snapshot.candidates().stream()
                     .filter(c -> Objects.equals(c.lot().getId(), lot.getId())
                             && Objects.equals(c.key().locationId(), location == null ? null : location.getId())

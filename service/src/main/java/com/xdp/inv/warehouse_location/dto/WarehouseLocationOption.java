@@ -3,6 +3,7 @@ package com.xdp.inv.warehouse_location.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 @Schema(description = "Một lựa chọn vị trí; dùng ID tránh trùng mã giữa các kho")
+@Deprecated(forRemoval = true)
 public record WarehouseLocationOption(
         @Schema(description = "ID vị trí") Long id,
         @Schema(description = "Mã vị trí") String code,

@@ -1,19 +1,21 @@
 package com.xdp.inv.handler.export.transfer;
 
-import com.xdp.inv.dto.response.WarehouseResponse;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.handler.export.ExportHandler;
 import com.xdp.inv.handler.export.ExportHandlerFactory;
 import com.xdp.inv.handler.export.ExportRequest;
 import com.xdp.inv.handler.export.ExportResponse;
 import com.xdp.inv.handler.export.ExportResult;
 import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import org.springframework.test.util.ReflectionTestUtils;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
@@ -147,8 +149,8 @@ class TransferV2ExportHandlerTest {
                 .totalAmount(new BigDecimal("125.00"))
                 .description("Move stock")
                 .build();
-        WarehouseResponse sourceLocation = location("A-01", "Source bin");
-        WarehouseResponse targetLocation = location("B-01", "Target bin");
+        WarehouseLocationDTO sourceLocation = location("A-01", "Source bin");
+        WarehouseLocationDTO targetLocation = location("B-01", "Target bin");
         ExportResponse<InvHeaderDTO> response = new ExportResponse<>();
         response.setAccountDTOMap(Map.of(
                 "156-DST", account("156-DST", "Destination inventory"),
@@ -177,9 +179,9 @@ class TransferV2ExportHandlerTest {
         assertEquals(new BigDecimal("125.00"), row.get("totalAmount"));
     }
 
-    private WarehouseResponse location(String code, String name) {
-        WarehouseResponse location = mock(WarehouseResponse.class);
-        when(location.getLocationCode()).thenReturn(code);
+    private WarehouseLocationDTO location(String code, String name) {
+        WarehouseLocationDTO location = mock(WarehouseLocationDTO.class);
+        when(location.getCode()).thenReturn(code);
         when(location.getName()).thenReturn(name);
         when(location.getPathCode()).thenReturn(code);
         when(location.getPathName()).thenReturn(name);
@@ -194,7 +196,12 @@ class TransferV2ExportHandlerTest {
             InvHeaderRepo headerRepo,
             InvTransactionRepo transactionRepo
     ) {
-        return new TransferV2ExportHandler(
+        TransferV2ExportHandler handler = new TransferV2ExportHandler(
                 headerRepo, transactionRepo, mock(ExecuteErpMdService.class));
+        MdInventoryCatalog catalog = mock(MdInventoryCatalog.class);
+        org.mockito.Mockito.doCallRealMethod().when(catalog).readCatalogRows(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        ReflectionTestUtils.setField(handler, "mdCatalog", catalog);
+        return handler;
     }
 }

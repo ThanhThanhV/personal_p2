@@ -1,11 +1,11 @@
 package com.xdp.inv.wms.request.dto;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;

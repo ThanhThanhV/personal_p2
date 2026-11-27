@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.report.item_history.dto.ItemHistoryReportRequest;
 import com.xdp.inv.report.item_history.dto.ItemHistoryReportSort;
 import com.xdp.inv.report.item_history.repository.ItemHistoryReportCustomRepository;
+import com.xdp.inv.report.item_history.service.ItemHistoryReportServiceV2;
+import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -11,6 +13,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static com.xdp.inv.report.ReportV2Phase3DatabaseSmokeTest.mdCatalog;
 
 import java.util.Map;
 
@@ -22,14 +25,15 @@ class ItemHistoryReportV2BetaSmokeTest {
                 System.getenv("AUDIT_DB_URL"), System.getenv("AUDIT_DB_USER"), System.getenv("AUDIT_DB_PASSWORD"));
         dataSource.setDriverClassName("org.postgresql.Driver");
         ItemHistoryReportCustomRepository repository = new ItemHistoryReportCustomRepository(
-                new NamedParameterJdbcTemplate(dataSource), new ObjectMapper());
+                new NamedParameterJdbcTemplate(dataSource));
         ReflectionTestUtils.setField(repository, "dbSchema", "scm_inv_service");
 
-        var result = repository.search(Long.parseLong(System.getenv("AUDIT_CID")), new ItemHistoryReportRequest(),
+        ItemHistoryReportServiceV2 service = new ItemHistoryReportServiceV2(repository, mdCatalog(), new ObjectMapper());
+        var result = service.search(RequestContext.of(Long.parseLong(System.getenv("AUDIT_CID")), "audit"), new ItemHistoryReportRequest(),
                 0, 50, ItemHistoryReportSort.TRANSACTION_DATE, "DESC");
 
         assertThat(result.totalElements()).isPositive();
-        assertThat(result.rows()).hasSize(50).allSatisfy(row -> {
+        assertThat(result.content()).hasSize(50).allSatisfy(row -> {
             assertThat(row.itemCode()).isNotBlank();
             assertThat(row.itemName()).isNotBlank();
             assertThat(row.siteName()).isNotBlank();
@@ -39,9 +43,9 @@ class ItemHistoryReportV2BetaSmokeTest {
             assertThat(row.baseUnit()).isNotBlank();
             assertThat(row.unitExchanges()).isNotNull();
         });
-        System.out.println("ITEM_HISTORY_REPORT_V2_BETA pageRows=" + result.rows().size()
+        System.out.println("ITEM_HISTORY_REPORT_V2_BETA pageRows=" + result.content().size()
                 + ", totalElements=" + result.totalElements());
-        result.rows().stream().limit(5).forEach(row -> System.out.println(
+        result.content().stream().limit(5).forEach(row -> System.out.println(
                 "ITEM_HISTORY_REPORT_V2_SAMPLE item=" + row.itemCode()
                         + ", transaction=" + row.transactionCode()
                         + ", type=" + row.transactionType()

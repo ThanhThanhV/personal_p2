@@ -58,6 +58,31 @@ public class InventoryAlertReportRepository {
 
     // Thực thi SQL và ánh xạ kết quả. Nguồn dữ liệu, công thức và thứ tự gom/lọc được mô tả ở đầu class và
     // file SQL tương ứng.
+    public List<Object[]> findDimensions(Long companyId, LocalDate checkpointMonth, Instant deltaStart, Instant asOf,
+            InventoryAlertReportRequest request) {
+        return jdbc.query("""
+                SELECT DISTINCT item_id, site_id, warehouse_id FROM (
+                    SELECT s.item_id, s.site_id, s.warehouse_id
+                    FROM {schema}.warehouse_monthly_summary s
+                    WHERE s.company_id = :companyId AND s.closed = TRUE AND s.month_date = :checkpointMonth
+                    UNION
+                    SELECT h.item_id, h.site_id, h.warehouse_id
+                    FROM {schema}.item_warehouse_history h
+                    WHERE h.company_id = :companyId AND h.status = 1 AND h.trans_date >= :deltaStart AND h.trans_date < :asOf
+                    UNION
+                    SELECT h.item_id, h.site_id, h.warehouse_id
+                    FROM {schema}.lot_history h
+                    WHERE h.company_id = :companyId AND h.status = 1 AND h.trans_date >= :deltaStart AND h.trans_date < :asOf
+                ) source
+                WHERE (-1 IN (:siteIds) OR site_id IN (:siteIds))
+                  AND (-1 IN (:warehouseIds) OR warehouse_id IN (:warehouseIds))
+                  AND (-1 IN (:itemIds) OR item_id IN (:itemIds))
+                """.replace("{schema}", schema), parameters(companyId, checkpointMonth, deltaStart, asOf, request, 0, 1),
+                (rs, index) -> new Object[]{rs.getObject("item_id", Long.class), rs.getObject("site_id", Long.class),
+                        rs.getObject("warehouse_id", Long.class), null});
+    }
+
+    /** Giai đoạn 2: query và mapper cũ lấy code/name từ danh mục local.
     public AlertPage search(
             Long companyId,
             LocalDate checkpointMonth,
@@ -79,6 +104,54 @@ public class InventoryAlertReportRepository {
                                             rs.getString("item_code"),
                                             rs.getString("item_name"),
                                             rs.getString("unit"),
+                                            rs.getString("unit"),
+                                            ReportNumbers.decimal(rs.getBigDecimal("quantity")),
+                                            ReportNumbers.decimal(
+                                                    rs.getBigDecimal("minimum_quantity")),
+                                            ReportNumbers.decimal(
+                                                    rs.getBigDecimal("maximum_quantity")),
+                                            ReportNumbers.decimal(rs.getBigDecimal("amount"))),
+                                        rs.getLong("total_elements"),
+                                        ReportNumbers.decimal(rs.getBigDecimal("total_quantity")),
+                                        ReportNumbers.decimal(rs.getBigDecimal("total_amount"))
+                                ));
+        if (result.isEmpty()) return new AlertPage(
+                List.of(),
+                0,
+                ZERO,
+                ZERO
+        );
+        AlertResultRow first = result.getFirst();
+        return new AlertPage(
+                result.stream().map(AlertResultRow::row).toList(),
+                first.totalElements(),
+                first.totalQuantity(),
+                first.totalAmount()
+        );
+    }
+
+    */
+
+    public AlertPage search(
+            Long companyId,
+            LocalDate checkpointMonth,
+            Instant deltaStart,
+            Instant asOf,
+            InventoryAlertReportRequest request,
+            int page,
+            int size,
+            String catalog, String warehouses) {
+        List<AlertResultRow> result =
+                jdbc.query(
+                        REPORT_SQL.replace("{schema}", schema),
+                        parameters(
+                                companyId, checkpointMonth, deltaStart, asOf, request, page, size)
+                                .addValue("catalog", catalog).addValue("warehouses", warehouses),
+                        (rs, row) ->
+                                new AlertResultRow(
+                                        new InventoryAlertReportRow(
+                                            rs.getInt("row_no"),
+                                            rs.getLong("item_id"),
                                             rs.getString("unit"),
                                             ReportNumbers.decimal(rs.getBigDecimal("quantity")),
                                             ReportNumbers.decimal(

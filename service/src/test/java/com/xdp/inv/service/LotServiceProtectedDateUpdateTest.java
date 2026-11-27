@@ -1,5 +1,8 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdItemExchangeService;
+
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.InvHeaderRepo;
@@ -9,7 +12,6 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
@@ -39,8 +41,8 @@ class LotServiceProtectedDateUpdateTest {
     @Mock LotHistoryRepo lotHistoryRepo;
     @Mock LotTransactionRepo lotTransactionRepo;
     @Mock ItemWarehouseRepo itemWarehouseRepo;
-    @Mock ItemExchangeService itemExchangeService;
-    @Mock ItemClient itemClient;
+    @Mock MdItemExchangeService mdItemExchangeService;
+    @Mock MdInventoryCatalog mdCatalog;
     @Mock SupportService supportService;
 
     LotService service;
@@ -48,8 +50,8 @@ class LotServiceProtectedDateUpdateTest {
     @BeforeEach
     void setUp() {
         service = new LotService(invHeaderService, lotMasterRepo, lotHistoryRepo,
-                lotTransactionRepo, itemWarehouseRepo, itemExchangeService,
-                itemClient, supportService, mock(RedisLockService.class), mock(InvHeaderRepo.class));
+                lotTransactionRepo, itemWarehouseRepo, mdItemExchangeService,
+                mdCatalog, supportService, mock(RedisLockService.class), mock(InvHeaderRepo.class));
     }
 
     @Test

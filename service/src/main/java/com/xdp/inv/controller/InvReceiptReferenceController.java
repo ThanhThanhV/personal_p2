@@ -44,6 +44,53 @@ public class InvReceiptReferenceController {
         }
     }
 
+    @PostMapping("/inv-header/list-for-ar-invoice")
+    @Operation(summary = "Tìm danh sách phiếu xuất kho bán hàng đã duyệt còn số lượng chưa lập hóa đơn")
+    @ActionMapping(action = Permission.VIEW)
+    public ResponseEntity<?> searchIssueForInvoice(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody InvReceiptForInvoiceSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.searchIssueForInvoice(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/inv-issue-ref-usage/process-save")
+    @Operation(summary = "Ghi nhận/kiểm tra số lượng sử dụng từ phiếu xuất kho khi lập/gửi duyệt hóa đơn bán hàng")
+    @ActionMapping(action = {Permission.CREATE, Permission.UPDATE})
+    public ResponseEntity<?> processSaveIssueUsage(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody List<InvRefUsageRequestDTO> requests
+    ) {
+        try {
+            service.processSaveIssueUsage(RequestContext.of(cid, uid), requests);
+            return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PutMapping("/inv-issue-ref-usage/process-cancel")
+    @Operation(summary = "Hủy số lượng sử dụng phiếu xuất kho khi hủy duyệt hoặc từ chối hóa đơn bán hàng")
+    @ActionMapping(action = {Permission.UPDATE, Permission.CANCEL})
+    public ResponseEntity<?> processCancelIssueUsage(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody List<InvRefUsageRequestDTO> requests
+    ) {
+        try {
+            service.processCancelIssueUsage(RequestContext.of(cid, uid), requests);
+            return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/inv-ref-usage/process-save")
     @Operation(summary = "Ghi nhận/kiểm tra số lượng sử dụng từ phiếu nhập kho khi lập/gửi duyệt hóa đơn")
     @ActionMapping(action = {Permission.CREATE, Permission.UPDATE})
@@ -116,6 +163,21 @@ public class InvReceiptReferenceController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(service.findInvCodesByInvoices(RequestContext.of(cid, uid), invoiceCodes));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/inv-transaction/by-ids")
+    @Operation(summary = "Lấy thông tin các dòng phiếu nhập kho theo danh sách ID")
+    @ActionMapping(action = Permission.VIEW)
+    public ResponseEntity<?> getReceiptTransactionsByIds(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody List<Long> ids
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.getReceiptTransactionsByIds(RequestContext.of(cid, uid), ids));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

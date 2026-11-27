@@ -1,11 +1,11 @@
 package com.xdp.inv.wms.request.dto;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.dto.projection.WmsRequestLineRefProjection;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -20,7 +20,7 @@ import java.util.List;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
 
-    /** Tạo DTO trực tiếp từ projection đã join đầy đủ mã master-data. */
+    /** Tạo DTO từ projection nghiệp vụ; mã/tên được bổ sung theo batch MD trước khi trả API. */
     public static WmsRequestLineRefDTO fromProjection(
             WmsRequestLineRefProjection source,
             double availableQuantity
@@ -233,6 +233,24 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
 
     @Schema(description = "ID lần thực hiện Picking; dùng để phân biệt nhiều vị trí/lô", example = "80003")
     Long pickingExecutionId;
+
+    @Schema(description = "Mã chứng từ tham chiếu (ví dụ DO code)")
+    String refHeaderCode;
+
+    @Schema(description = "Loại chứng từ tham chiếu (ví dụ DO)")
+    String refType;
+
+    @Schema(description = "ID dòng chứng từ tham chiếu (ví dụ DO transaction ID)")
+    Long refId;
+
+    @Schema(description = "Nguồn tham chiếu gốc (ví dụ DO)")
+    String sourceRefType;
+
+    @Schema(description = "ID dòng nguồn tham chiếu gốc")
+    Long sourceRefId;
+
+    @Schema(description = "Mã chứng từ nguồn tham chiếu gốc")
+    String sourceRefHeaderCode;
 
     @Schema(description = "ID allocation REQ-GI gắn với dòng Picking", example = "90001")
     Long requestAllocationId;

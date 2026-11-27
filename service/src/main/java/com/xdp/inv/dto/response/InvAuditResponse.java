@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.Instant;
@@ -10,6 +11,12 @@ import java.time.Instant;
 @Schema(description = "Ảnh đầu phiếu kiểm kê theo phạm vi nhà máy/kho/vị trí; "
         + "mỗi bộ hàng/nhà máy/kho/vị trí chỉ có một chi tiết")
 public interface InvAuditResponse {
+
+    @JsonIgnore
+    Long getSiteId();
+
+    @JsonIgnore
+    Long getWarehouseId();
 
     @Schema(description = "ID đầu phiếu kiểm kê", accessMode = Schema.AccessMode.READ_ONLY)
     Long getId();

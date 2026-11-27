@@ -6,6 +6,8 @@ import com.xdp.inv.dto.config.TransferEdge;
 import com.xdp.inv.dto.response.RevaluationResult;
 import com.xdp.inv.exception.PricingValidationException;
 import com.xdp.inv.integration.IntegrationService;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.InvHeaderService;
@@ -48,6 +50,7 @@ public class PeriodicPricingService {
     private final PricingPeriodBalanceRepo balanceRepo;
     private final InvTransactionRepo invTransactionRepo;
     private final LotTransactionRepo lotTransactionRepo;
+    private final MdInventoryCatalog mdCatalog;
     private final InvAccountingRepo invAccountingRepo;
     private final InvHeaderRepo invHeaderRepo;
     private final AverageUpdateHistoryRepo averageUpdateHistoryRepo;
@@ -92,13 +95,40 @@ public class PeriodicPricingService {
                     .atStartOfDay(DateUtils.DEFAULT_ZONE_ID)
                     .toInstant();
 
-            List<PeriodicCostTransaction> receiptTransactions = loadTransactionsByType(context, fromDate, toDate, "GR");
-            List<PeriodicCostTransaction> issueTransactions = loadTransactionsByType(context, fromDate, toDate, "GI");
-            List<PeriodicCostTransaction> adjustOutTransactions = loadTransactionsByType(context, fromDate, toDate, "ADJ-OUT");
-            List<PeriodicCostTransaction> adjustInTransactions = loadTransactionsByType(context, fromDate, toDate, "ADJ-IN");
+            List<PeriodicCostTransaction> transactions = invTransactionRepo.findAllByTypesAndDateRange(
+                    context.getCompanyId(), fromDate, toDate, Set.of("GR", "GI", "ADJ-OUT", "ADJ-IN"));
+            List<LotTransaction> transferCandidates = lotTransactionRepo.findAllByPeriod(
+                    context.getCompanyId(), fromDate, toDate);
+            List<Object[]> dimensions = new ArrayList<>(transactions.size() + transferCandidates.size());
+            for (PeriodicCostTransaction transaction : transactions) {
+                dimensions.add(new Object[]{transaction.getItemId(), transaction.getSiteId(), transaction.getWarehouseId(), null});
+            }
+            for (LotTransaction transaction : transferCandidates) {
+                dimensions.add(new Object[]{transaction.getItemId(), transaction.getSiteId(), transaction.getWarehouseId(), null});
+            }
+            MdInventoryCatalog.CatalogReferences references = mdCatalog.references(context, dimensions);
+            mdCatalog.enrichWithReferences(context, transactions, references);
+            Map<String, List<PeriodicCostTransaction>> transactionsByType = new HashMap<>();
+            for (PeriodicCostTransaction transaction : transactions) {
+                ItemDTO item = transaction.getItemId() == null ? null : references.getItems().get(transaction.getItemId());
+                if (item != null && item.getItemType() != null && !"service".equals(item.getItemType())
+                        && ApplicationConstants.PricingMethod.AVERAGE_PERIOD.name().equals(item.getPricingMethod())
+                        && transaction.getSiteId() != null && references.getSites().containsKey(transaction.getSiteId())
+                        && transaction.getWarehouseId() != null && references.getWarehouses().containsKey(transaction.getWarehouseId())) {
+                    transactionsByType.computeIfAbsent(transaction.getTransType(), ignored -> new ArrayList<>()).add(transaction);
+                }
+            }
+            List<PeriodicCostTransaction> receiptTransactions = transactionsByType.getOrDefault("GR", List.of());
+            List<PeriodicCostTransaction> issueTransactions = transactionsByType.getOrDefault("GI", List.of());
+            List<PeriodicCostTransaction> adjustOutTransactions = transactionsByType.getOrDefault("ADJ-OUT", List.of());
+            List<PeriodicCostTransaction> adjustInTransactions = transactionsByType.getOrDefault("ADJ-IN", List.of());
+            List<LotTransaction> transfers = transferCandidates.stream().filter(transaction -> {
+                ItemDTO item = transaction.getItemId() == null ? null : references.getItems().get(transaction.getItemId());
+                return item != null && ApplicationConstants.PricingMethod.AVERAGE_PERIOD.name().equals(item.getPricingMethod());
+            }).toList();
 
-            for (String level : levels){
-                List<TransferEdge> transferTransactions = loadTransferTransactions(context, fromDate, toDate, level);
+            for (String level : levels) {
+                List<TransferEdge> transferTransactions = loadTransferTransactions(transfers, level);
 
                 totalTransactions = receiptTransactions.size() + issueTransactions.size() + adjustOutTransactions.size();
                 // Validate
@@ -751,6 +781,7 @@ public class PeriodicPricingService {
         return buildCostingKey(level, pseudoTx);
     }
 
+    /**
     private List<PeriodicCostTransaction> loadReceiptTransactions(
             RequestContext context,
             Instant fromDate,
@@ -764,7 +795,9 @@ public class PeriodicPricingService {
                 ApplicationConstants.PricingMethod.AVERAGE_PERIOD.name()
         );
     }
+    */
 
+    /**
     private List<PeriodicCostTransaction> loadIssueTransactions(
             RequestContext context,
             Instant fromDate,
@@ -778,7 +811,9 @@ public class PeriodicPricingService {
                 ApplicationConstants.PricingMethod.AVERAGE_PERIOD.name()
         );
     }
+    */
 
+    /**
     private List<PeriodicCostTransaction> loadAdjustOutTransactions(
             RequestContext context,
             Instant fromDate,
@@ -792,7 +827,9 @@ public class PeriodicPricingService {
                 ApplicationConstants.PricingMethod.AVERAGE_PERIOD.name()
         );
     }
+    */
 
+    /**
     private List<PeriodicCostTransaction> loadAdjustInTransactions(
             RequestContext context,
             Instant fromDate,
@@ -806,7 +843,9 @@ public class PeriodicPricingService {
                 ApplicationConstants.PricingMethod.AVERAGE_PERIOD.name()
         );
     }
+    */
 
+    /**
     private List<PeriodicCostTransaction> loadTransactionsByType(
             RequestContext context,
             Instant fromDate,
@@ -821,6 +860,7 @@ public class PeriodicPricingService {
                 ApplicationConstants.PricingMethod.AVERAGE_PERIOD.name()
         );
     }
+    */
 
     private void resetBalances(Collection<PricingPeriodBalance> balances) {
 
@@ -935,14 +975,7 @@ public class PeriodicPricingService {
         }
     }
 
-    private List<TransferEdge> loadTransferTransactions(RequestContext context,
-                                                        Instant fromDate,
-                                                        Instant toDate,
-                                                        String level) {
-
-        List<LotTransaction> txs = lotTransactionRepo.findAllByPeriod(context.getCompanyId(),
-                fromDate, toDate, ApplicationConstants.PricingMethod.AVERAGE_PERIOD.name());
-
+    private List<TransferEdge> loadTransferTransactions(List<LotTransaction> txs, String level) {
         if (txs.isEmpty()) {
             return Collections.emptyList();
         }

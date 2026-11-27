@@ -1,11 +1,11 @@
 package com.xdp.inv.handler.export;
 
-import com.xdp.inv.dto.response.WarehouseResponse;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.md.sdk.dto.OrgDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
 import com.xdp.scm_inv.sdk.dto.crm.VendorDTO;
 import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
@@ -70,7 +70,7 @@ public class ExportResponse<H extends XDPBaseDTO> {
     Map<String, WarehouseDTO> warehouseDTOMap = Collections.emptyMap();
 
     @Builder.Default
-    Map<String, WarehouseResponse> warehousePathMap = Collections.emptyMap();
+    Map<String, WarehouseLocationDTO> warehousePathMap = Collections.emptyMap();
 
     @Builder.Default
     Map<Long, GrTransactionDTO> grTransactionDTOMap = Collections.emptyMap();

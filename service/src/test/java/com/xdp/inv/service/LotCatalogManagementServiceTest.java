@@ -3,12 +3,10 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.request.LotCatalogRequest;
 import com.xdp.inv.dto.response.LotCatalogResponse;
 import com.xdp.inv.dto.search.LotCatalogSearch;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.LotCatalog;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotBindingRepo;
 import com.xdp.inv.repository.LotCatalogRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
-import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import jakarta.persistence.EntityManager;
@@ -38,16 +36,15 @@ class LotCatalogManagementServiceTest {
 
     @Mock LotCatalogRepo catalogRepo;
     @Mock LotBindingRepo bindingRepo;
-    @Mock ItemRepo itemRepo;
-    @Mock WarehouseRepo warehouseRepo;
-    @Mock WarehouseLocationRepo locationRepo;
+
+    @Mock MdInventoryCatalog mdCatalog;
 
     LotCatalogManagementService service;
 
     @BeforeEach
     void setUp() {
         service = new LotCatalogManagementService(
-                catalogRepo, bindingRepo, itemRepo, warehouseRepo, locationRepo, mock(RedisLockService.class),
+                catalogRepo, bindingRepo, mdCatalog, mock(RedisLockService.class),
                 mock(EntityManager.class));
     }
 

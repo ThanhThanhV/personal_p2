@@ -1,5 +1,6 @@
 package com.xdp.inv.migrate.service.inventory;
 
+import com.xdp.inv.service.stock.StockCatalogTestFixture;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,7 @@ class InventoryRollbackValidationTest {
     private final InventoryResyncReplayService replay = mock(InventoryResyncReplayService.class);
     private final InventoryResyncLockService stockLocks = mock(InventoryResyncLockService.class);
     private final InventoryRollbackService service = new InventoryRollbackService(jdbc,
-            mock(RedisLockService.class), stockLocks, replay);
+            mock(RedisLockService.class), stockLocks, replay, StockCatalogTestFixture.emptyCatalog());
 
     @ParameterizedTest
     @ValueSource(strings = {"application", "canceled", "status", "transaction", "trans_date", "trans_type", "ref_type"})

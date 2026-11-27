@@ -25,12 +25,13 @@ import java.util.Set;
 @RequestMapping("/item-packaging")
 @RequiredArgsConstructor
 @Tag(name = "Item Packaging", description = "Quản lý quy cách đóng gói và resolve barcode")
+@Deprecated(forRemoval = true)
 public class ItemPackagingController {
     private final ItemPackagingService service;
     private final ItemPackagingImportService importService;
 
     @PostMapping
-    @Operation(summary = "Tạo quy cách đóng gói")
+    @Operation(deprecated = true, summary = "Tạo quy cách đóng gói")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> create(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -44,7 +45,7 @@ public class ItemPackagingController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Cập nhật quy cách đóng gói")
+    @Operation(deprecated = true, summary = "Cập nhật quy cách đóng gói")
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> update(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -59,7 +60,7 @@ public class ItemPackagingController {
     }
 
     @PutMapping("/{id}/status/{status}")
-    @Operation(summary = "Bật hoặc tắt quy cách đóng gói")
+    @Operation(deprecated = true, summary = "Bật hoặc tắt quy cách đóng gói")
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> changeStatus(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -73,7 +74,7 @@ public class ItemPackagingController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Lấy quy cách theo ID")
+    @Operation(deprecated = true, summary = "Lấy quy cách theo ID")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findById(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -87,7 +88,7 @@ public class ItemPackagingController {
     }
 
     @PostMapping("/get-by-ids")
-    @Operation(summary = "Lấy các quy cách theo danh sách ID cho cache client")
+    @Operation(deprecated = true, summary = "Lấy các quy cách theo danh sách ID cho cache client")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getByIds(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -104,7 +105,7 @@ public class ItemPackagingController {
     }
 
     @PostMapping("/find-active-by-barcodes")
-    @Operation(summary = "Lấy các quy cách hoạt động theo barcode cho cache client")
+    @Operation(deprecated = true, summary = "Lấy các quy cách hoạt động theo barcode cho cache client")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findActiveByBarcodes(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -121,7 +122,7 @@ public class ItemPackagingController {
     }
 
     @GetMapping("/item/{itemCode}")
-    @Operation(summary = "Lấy các quy cách đang hoạt động của item")
+    @Operation(deprecated = true, summary = "Lấy các quy cách đang hoạt động của item")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findByItem(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -135,7 +136,7 @@ public class ItemPackagingController {
     }
 
     @PostMapping("/search")
-    @Operation(summary = "Tìm kiếm quy cách đóng gói")
+    @Operation(deprecated = true, summary = "Tìm kiếm quy cách đóng gói")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> search(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -149,7 +150,7 @@ public class ItemPackagingController {
     }
 
     @PostMapping("/resolve-barcode")
-    @Operation(summary = "Resolve barcode và quy đổi về đơn vị cơ sở")
+    @Operation(deprecated = true, summary = "Resolve barcode và quy đổi về đơn vị cơ sở")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> resolveBarcode(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -163,7 +164,7 @@ public class ItemPackagingController {
     }
 
     @PostMapping("/import")
-    @Operation(summary = "Import nhiều quy cách đóng gói",
+    @Operation(deprecated = true, summary = "Import nhiều quy cách đóng gói",
             description = "Hỗ trợ CREATE_ONLY, UPDATE_ONLY, UPSERT, dryRun và atomic/partial")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> importData(

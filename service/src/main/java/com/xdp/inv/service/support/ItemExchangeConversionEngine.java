@@ -1,8 +1,8 @@
 package com.xdp.inv.service.support;
 
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
 
@@ -29,6 +29,10 @@ public final class ItemExchangeConversionEngine {
 
     private ItemExchangeConversionEngine() {
     }
+
+
+
+
 
     /** Kiểm cờ của đơn vị nhập trên cấu hình đã nạp; không tính lại snapshot hoặc truy cập DB. */
     public static void validateQuantityPolicy(ItemDTO item, String unit, BigDecimal quantity) {

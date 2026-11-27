@@ -1,7 +1,7 @@
 package com.xdp.scm_inv.sdk.api;
 
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Set;
 
 @Service
+@Deprecated(forRemoval = true)
 public class SharedWarehouseLocationAPI extends XDPAbstractApiClient {
 
     @Value("${nspace.service.scm-inv.URL:}")

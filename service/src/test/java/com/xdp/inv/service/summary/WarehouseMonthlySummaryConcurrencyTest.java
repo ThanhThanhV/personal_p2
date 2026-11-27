@@ -1,6 +1,8 @@
 package com.xdp.inv.service.summary;
 
 import com.xdp.inv.dto.request.WarehouseMonthlySummaryRequest;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.job.service.business.PartitionMaintenanceService;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
 import com.xdp.inv.migrate.service.revalue.InventoryRevalueService;
@@ -34,7 +36,7 @@ class WarehouseMonthlySummaryConcurrencyTest {
 
         WarehouseMonthlySummaryService service = new WarehouseMonthlySummaryService(
                 repo, jdbc, redisson, transactionManager, partitionMaintenanceService, entityManager,
-                mock(InventoryRevalueService.class));
+                mock(InventoryRevalueService.class), mock(MdInventoryCatalog.class), new ObjectMapper());
 
         assertThatThrownBy(() -> service.executeRebuild(
                 RequestContext.of(100L, "tester"),

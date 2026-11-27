@@ -18,6 +18,7 @@ import java.util.Objects;
 @Repository
 @RequiredArgsConstructor
 @Slf4j
+@Deprecated(forRemoval = true)
 public class WarehouseLocationOptionsRepository {
     private static final String OPTIONS_SQL = """
             -- API chọn nhiều cấp: warehouseIds=[W1,W2] lấy ZONE của cả hai kho.

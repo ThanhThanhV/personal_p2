@@ -1,25 +1,34 @@
-/**
 package com.xdp.inv.service.report;
 
-import com.xdp.inv.dto.report.response.InvHeaderResponse;
 import com.xdp.inv.dto.report.request.TransactionRequest;
+import com.xdp.inv.dto.report.response.InvHeaderResponse;
 import com.xdp.inv.dto.report.response.ItemHistoryReportServiceResponse;
-import com.xdp.inv.model.Item;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.Site;
-import com.xdp.inv.model.Warehouse;
-import com.xdp.inv.repository.*;
+import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.utils.helper.ConfigUtils;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Set;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
-
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
-import java.util.*;
-import java.util.stream.Collectors;
 
 @Deprecated(forRemoval = true)
 @Slf4j
@@ -27,21 +36,25 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ItemHistoryReportService {
 
+    private final MdInventoryCatalog mdCatalog;
+
     private final InvHeaderRepo invHeaderRepo;
-    private final ItemRepo itemRepo;
-    private final WarehouseRepo warehouseRepo;
-    private final SiteRepo siteRepo;
+
     private final LotMasterRepo lotMasterRepo;
     private final ConfigService configService;
 
-
     public List<ItemHistoryReportServiceResponse> getInventoryReport(Long companyId) {
+        RequestContext context = RequestContext.of(companyId, "system");
+        MdInventoryCatalog.CatalogReferences references = mdCatalog.references(
+                context, invHeaderRepo.findLegacyReportDimensions(companyId));
+        Set<Long> averageItemIds = mdCatalog.averageCostItemIds(references.getItems().values());
+        Set<Long> otherItemIds = mdCatalog.otherCostItemIds(references.getItems().values());
         try {
             // 1. Lấy tất cả giao dịch thô từ 8 nguồn
             List<TransactionRequest> allTransactions = new ArrayList<>();
             allTransactions.addAll(convertToDTO(invHeaderRepo.loadInbound(companyId)));
-            allTransactions.addAll(convertToDTO(invHeaderRepo.loadOutboundAlertS(companyId)));
-            allTransactions.addAll(convertToDTO(invHeaderRepo.loadOtherOutboundS(companyId)));
+            allTransactions.addAll(convertToDTO(invHeaderRepo.loadOutboundAlertS(companyId, averageItemIds)));
+            allTransactions.addAll(convertToDTO(invHeaderRepo.loadOtherOutboundS(companyId, otherItemIds)));
             allTransactions.addAll(convertToDTO(invHeaderRepo.loadAdjustmentS(companyId)));
             allTransactions.addAll(convertToDTO(invHeaderRepo.loadStockTakeAdjustmentS(companyId)));
             allTransactions.addAll(convertToDTO(invHeaderRepo.loadTransferS(companyId)));
@@ -67,9 +80,12 @@ public class ItemHistoryReportService {
             log.info("After removing duplicates: {} (original: {})", uniqueTransactions.size(), workList.size());
 
             // 3. Load danh mục ánh xạ (id -> name)
-            Map<Long, String> itemNameMap = loadItemMap(companyId);
-            Map<Long, String> siteNameMap = loadSiteMap(companyId);
-            Map<Long, String> warehouseNameMap = loadWarehouseMap(companyId);
+            Map<Long, String> itemNameMap = references.getItems().values().stream()
+                    .collect(Collectors.toMap(ItemDTO::getId, ItemDTO::getName));
+            Map<Long, String> siteNameMap = references.getSites().values().stream()
+                    .collect(Collectors.toMap(SiteDTO::getId, SiteDTO::getName));
+            Map<Long, String> warehouseNameMap = references.getWarehouses().values().stream()
+                    .collect(Collectors.toMap(WarehouseDTO::getId, WarehouseDTO::getName));
             Map<Long, String> lotCodeMap = loadLotCodeMap(companyId);
 
             // 4. Nhóm dữ liệu với key đầy đủ (bao gồm documentNumber và canceled)
@@ -160,11 +176,15 @@ public class ItemHistoryReportService {
 
     // Hàm chuyển đổi từ Object[] của native query sang TransactionRequest
     private List<TransactionRequest> convertToDTO(List<InvHeaderResponse> responses) {
-        if (ObjectUtils.isEmpty(responses)) return Collections.emptyList();
+        if (ObjectUtils.isEmpty(responses)) {
+            return Collections.emptyList();
+        }
         List<TransactionRequest> list = new ArrayList<>();
         int errorCount = 0;
         for (InvHeaderResponse response : responses) {
-            if (response == null) continue;
+            if (response == null) {
+                continue;
+            }
             try {
                 list.add(TransactionRequest.convertDTO(response));
             } catch (Exception e) {
@@ -172,58 +192,9 @@ public class ItemHistoryReportService {
                 log.warn("Error converting row to TransactionRequest: {}", response, e);
             }
         }
-        log.info("convertToDTO: received {} rows, converted {} rows, errors {}", responses.size(), list.size(), errorCount);
+        log.info("convertToDTO: received {} rows, converted {} rows, errors {}", responses.size(), list.size(),
+                errorCount);
         return list;
-    }
-
-    // Các hàm load map với xử lý an toàn
-    private Map<Long, String> loadItemMap(Long companyId) {
-        try {
-            List<Item> items = itemRepo.findByCompanyId(companyId);
-            if (items == null) {
-                return Collections.emptyMap();
-            }
-            Map<Long, String> map = new HashMap<>();
-            for (Item item : items) {
-                if (item != null && item.getId() != null) {
-                    map.put(item.getId(), item.getName());
-                }
-            }
-            return map;
-        } catch (Exception e) {
-            log.error("Failed to load item map for companyId: {}", companyId, e);
-            return Collections.emptyMap();
-        }
-    }
-
-    private Map<Long, String> loadSiteMap(Long companyId) {
-        try {
-            return siteRepo.findByCompanyId(companyId).stream()
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toMap(
-                            Site::getId,
-                            Site::getName,
-                            (v1, v2) -> v1
-                    ));
-        } catch (Exception e) {
-            log.error("Failed to load site map for companyId: {}", companyId, e);
-            return Collections.emptyMap();
-        }
-    }
-
-    private Map<Long, String> loadWarehouseMap(Long companyId) {
-        try {
-            return warehouseRepo.findByCompanyId(companyId).stream()
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toMap(
-                            Warehouse::getId,
-                            Warehouse::getName,
-                            (v1, v2) -> v1
-                    ));
-        } catch (Exception e) {
-            log.error("Failed to load warehouse map for companyId: {}", companyId, e);
-            return Collections.emptyMap();
-        }
     }
 
     private Map<Long, String> loadLotCodeMap(Long companyId) {
@@ -248,15 +219,21 @@ public class ItemHistoryReportService {
         private BigDecimal amountSum = BigDecimal.ZERO;
 
         public void addQuantity(BigDecimal q) {
-            if (q != null) quantitySum = quantitySum.add(q);
+            if (q != null) {
+                quantitySum = quantitySum.add(q);
+            }
         }
 
         public void addUnitCost(BigDecimal u) {
-            if (u != null) unitCostSum = unitCostSum.add(u);
+            if (u != null) {
+                unitCostSum = unitCostSum.add(u);
+            }
         }
 
         public void addAmount(BigDecimal a) {
-            if (a != null) amountSum = amountSum.add(a);
+            if (a != null) {
+                amountSum = amountSum.add(a);
+            }
         }
 
         public BigDecimal getQuantitySum() {
@@ -306,8 +283,12 @@ public class ItemHistoryReportService {
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o) {
+                return true;
+            }
+            if (o == null || getClass() != o.getClass()) {
+                return false;
+            }
             GroupKey groupKey = (GroupKey) o;
             return Objects.equals(itemName, groupKey.itemName) &&
                     Objects.equals(siteName, groupKey.siteName) &&
@@ -329,45 +310,4 @@ public class ItemHistoryReportService {
         }
     }
 
-    // Các hàm chuyển đổi an toàn
-    private Long toLong(Object obj) {
-        if (obj == null) return null;
-        if (obj instanceof Number) return ((Number) obj).longValue();
-        try {
-            return Long.parseLong(obj.toString());
-        } catch (NumberFormatException e) {
-            log.warn("Cannot parse to Long: {}", obj);
-            return null;
-        }
-    }
-
-    private String toString(Object obj) {
-        return obj == null ? null : obj.toString();
-    }
-
-    / *private LocalDateTime toLocalDateTime(Object obj) {
-        if (obj == null) return null;
-        if (obj instanceof java.sql.Timestamp) {
-            return ((java.sql.Timestamp) obj).toLocalDateTime();
-        }
-        if (obj instanceof java.sql.Instant) {
-            return ((java.sql.Instant) obj).toLocalDate().atStartOfDay();
-        }
-        if (obj instanceof LocalDateTime) return (LocalDateTime) obj;
-        log.warn("Cannot convert to LocalDateTime: {}", obj);
-        return null;
-    }* /
-
-    private BigDecimal toBigDecimal(Object obj) {
-        if (obj == null) return null;
-        if (obj instanceof BigDecimal) return (BigDecimal) obj;
-        if (obj instanceof Number) return BigDecimal.valueOf(((Number) obj).doubleValue());
-        try {
-            return new BigDecimal(obj.toString());
-        } catch (NumberFormatException e) {
-            log.warn("Cannot parse to BigDecimal: {}", obj);
-            return null;
-        }
-    }
 }
- */

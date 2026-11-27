@@ -1,12 +1,14 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AllocationPolicy;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AllocationType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
@@ -35,17 +37,13 @@ public class AllocationCommandService {
 
     RedisLockService redisLockService;
     ItemWarehouseAllocationService itemWarehouseAllocationService;
-    ItemService items;
-    SiteService sites;
-    WarehouseService warehouses;
-    WarehouseLocationService locations;
+    MdInventoryCatalog mdCatalog;
 
     public void processSO(
             RequestContext context,
-            String policy,
             List<BaseTransactionDTO> DTOs
     ) {
-        if (ObjectUtils.isEmpty(DTOs) || AllocationPolicy.fromValue(policy) != AllocationPolicy.AUTO) {
+        if (ObjectUtils.isEmpty(DTOs)) {
             return;
         }
 
@@ -55,7 +53,7 @@ public class AllocationCommandService {
 
         try {
             redisLockService.executeMultiLock(lockKeys, () -> {
-                itemWarehouseAllocationService.processSO(context, policy, DTOs);
+                itemWarehouseAllocationService.processSO(context, DTOs);
                 return null;
             }, RETRY, WAIT_TIME);
         } catch (BusinessException e) {
@@ -67,10 +65,9 @@ public class AllocationCommandService {
 
     public void processCancelSO(
             RequestContext context,
-            String policy,
             List<BaseTransactionDTO> DTOs
     ) {
-        if (ObjectUtils.isEmpty(DTOs) || AllocationPolicy.fromValue(policy) != AllocationPolicy.AUTO) {
+        if (ObjectUtils.isEmpty(DTOs)) {
             return;
         }
 
@@ -80,7 +77,7 @@ public class AllocationCommandService {
 
         try {
             redisLockService.executeMultiLock(lockKeys, () -> {
-                itemWarehouseAllocationService.processCancelSO(context, policy, DTOs);
+                itemWarehouseAllocationService.processCancelSO(context, DTOs);
                 return null;
             }, RETRY, WAIT_TIME);
         } catch (BusinessException e) {
@@ -190,13 +187,13 @@ public class AllocationCommandService {
             }
         }
 
-        Map<String, ItemDTO> itemMap = items.findMapByCodes(context, itemCodes);
-        Map<String, SiteDTO> siteMap = sites.findMapByCodes(context, siteCodes);
-        Map<String, WarehouseDTO> warehouseMap = warehouses.findMapByCodes(context, warehouseCodes);
+        Map<String, ItemDTO> itemMap = mdCatalog.itemsWithExchangesByCodes(context, itemCodes);
+        Map<String, SiteDTO> siteMap = mdCatalog.sitesByCodes(context, siteCodes);
+        Map<String, WarehouseDTO> warehouseMap = mdCatalog.warehousesByCodes(context, warehouseCodes);
         Map<String, WarehouseLocationDTO> locationMap = reserveSo || locationCodes.isEmpty()
-                ? Map.of() : locations.findMapByCodes(context, locationCodes);
+                ? Map.of() : mdCatalog.locationsByCodes(context, locationCodes);
 
-        // ID master-data bên ngoài không phải identity của Inventory; resolve cả batch trước khi khóa.
+        // Resolve cả batch từ MD trước khi khóa theo identity dùng chung của danh mục.
         for (BaseTransactionDTO dto : dtos) {
             ItemDTO item = itemMap.get(dto.getItemCode());
             SiteDTO site = siteMap.get(dto.getSiteCode());

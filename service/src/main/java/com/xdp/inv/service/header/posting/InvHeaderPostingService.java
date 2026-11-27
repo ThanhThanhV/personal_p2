@@ -154,8 +154,8 @@ public class InvHeaderPostingService {
         try {
             // Kiểm DO/SO/tồn lần cuối trước calculation; chưa ghi usage SO ở đây vì kho có thể còn bị từ chối.
             GiDoReferenceService.DoIssuePlan doIssuePlan =
-                    TransactionType.GI_SO.getValue().equals(headerDTO.getTransType())
-                    && !isCancelDocument ? doReferences.validateDoReferenceForPosting(context, headerDTO)
+                    !isCancelDocument && doReferences.supportsDoReference(context, headerDTO)
+                    ? doReferences.validateDoReferenceForPosting(context, headerDTO)
                     : GiDoReferenceService.DoIssuePlan.empty();
 
             // Chặn kỳ đã khóa trước khi ghi tồn và hạch toán.
@@ -214,10 +214,13 @@ public class InvHeaderPostingService {
                     wmsTaskService.getObject().dispatchPickingForGi(context, id, code);
                 }
 
-                if (TransactionType.GI.getValue().equals(transaction)
-                        && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
-                        .equals(headerDTO.getRequestSourceType())) {
-                    allocationService.getObject().completeRequestGI(context, id);
+                if (TransactionType.GI.getValue().equals(transaction)) {
+                    if (allocationService.getObject().isDoPickingGoodsIssue(context, headerDTO.getId())) {
+                        allocationService.getObject().completeDoPickingGI(context, id);
+                    } else if (ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                            .equals(headerDTO.getRequestSourceType())) {
+                        allocationService.getObject().completeRequestGI(context, id);
+                    }
                 }
             }
             if (TransactionType.TRANSFER.getValue().equals(transaction)
@@ -235,12 +238,13 @@ public class InvHeaderPostingService {
                 if (!doIssuePlan.usages().isEmpty()) {
                     doReferences.recordApprovedDoUsage(context, doIssuePlan);
                 }
+                doReferences.recordApprovedPickingDoUsage(context, headerDTO);
             }
         } catch (RuntimeException e) {
             hasError = true;
             logSyncData.setStatus(ApplicationConstants.STATUS_INACTIVE);
             logSyncData.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
-            logSyncData.setMessageError(e.getMessage());
+            logSyncData.setMessageError(LogSyncDataService.errorMessage(e));
             logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
             log.error("---> InvHeaderService.post() ---> Error: {}", e.getMessage(), e);
             // Truyền lỗi về biên transaction để không commit dở dữ liệu kho.
@@ -315,7 +319,7 @@ public class InvHeaderPostingService {
             hasError = true;
             logSyncData.setStatus(ApplicationConstants.STATUS_INACTIVE);
             logSyncData.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
-            logSyncData.setMessageError(e.getMessage());
+            logSyncData.setMessageError(LogSyncDataService.errorMessage(e));
             logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
             log.error("---> InvHeaderService.processCalculationOnlyForPos() ---> Error: {}", e.getMessage(), e);
             throw e;

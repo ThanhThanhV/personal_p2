@@ -1,25 +1,21 @@
-/**
 package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.md.AccountDTO;
 import com.xdp.inv.dto.report.response.InventoryByAccountResponse;
-import com.xdp.inv.model.Item;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.Site;
-import com.xdp.inv.model.Warehouse;
-import com.xdp.inv.repository.*;
+import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.utils.RowMapperUtils;
 import com.xdp.inv.utils.helper.ConfigUtils;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.md.sdk.shared.UnitSharedService;
-import lombok.AccessLevel;
-import lombok.RequiredArgsConstructor;
-import lombok.experimental.FieldDefaults;
-import org.springframework.beans.BeanUtils;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -28,10 +24,26 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.experimental.FieldDefaults;
+import org.springframework.beans.BeanUtils;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Deprecated(forRemoval = true)
 @Service
@@ -39,10 +51,10 @@ import java.util.stream.Stream;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InventoryLedgerService {
 
+    private final MdInventoryCatalog mdCatalog;
+
     final InvHeaderRepo invHeaderRepo;
-    final ItemRepo itemRepo;
-    final WarehouseRepo warehouseRepo;
-    final SiteRepo siteRepo;
+
     final LotMasterRepo lotMasterRepo;
     final ExecuteErpMdService executeErpMdService;
     final UnitSharedService unitSharedService;
@@ -57,12 +69,14 @@ public class InventoryLedgerService {
     public List<InventoryByAccountResponse> getReport(Long companyId, String uid) {
 
         // 1. Load dữ liệu gốc (giống CTE giao_dich)
-        List<InventoryByAccountResponse> rawList = loadAll(companyId);
+        MdInventoryCatalog.CatalogReferences references = mdCatalog.references(RequestContext.of(companyId, "system"),
+                invHeaderRepo.findLegacyReportDimensions(companyId));
+        List<InventoryByAccountResponse> rawList = loadAll(companyId, references);
         if (rawList.isEmpty())
             return List.of();
 
         // 2. Gắn thông tin master (item, lot, site, warehouse, unit)
-        enrichMaster(companyId, rawList, uid);
+        enrichMaster(companyId, rawList, uid, references);
 
         // 3. Xây dựng map tài khoản theo nhóm (item_id, ma_gd, lot_id)
         // Map<String, AccountSum> accMap = buildAccountMapByGroup(rawList);
@@ -85,33 +99,38 @@ public class InventoryLedgerService {
     // =====================================================
     // LOAD UNION ALL (đã sửa transfer và adjustment)
     // =====================================================
-    private List<InventoryByAccountResponse> loadAll(Long cid) {
+    private List<InventoryByAccountResponse> loadAll(Long cid, MdInventoryCatalog.CatalogReferences references) {
+        Set<Long> averageItemIds = mdCatalog.averageCostItemIds(references.getItems().values());
+        Set<Long> otherItemIds = mdCatalog.otherCostItemIds(references.getItems().values());
         List<InventoryByAccountResponse> list = new ArrayList<>();
-        list.addAll(map(invHeaderRepo.inbound(cid)));
-        list.addAll(map(invHeaderRepo.outboundAvg(cid)));
-        list.addAll(map(invHeaderRepo.outboundOther(cid)));
-        list.addAll(map(invHeaderRepo.adjustment(cid)));      // đã bỏ NOT EXISTS
-        list.addAll(map(invHeaderRepo.transfer(cid)));        // đã LEFT JOIN
-        list.addAll(map(invHeaderRepo.splitLot(cid)));
-        list.addAll(map(invHeaderRepo.stockTakeAdjust(cid)));
-        list.addAll(map(invHeaderRepo.mergeLot(cid)));
+        list.addAll(map(invHeaderRepo.inbound(cid), references));
+        list.addAll(map(invHeaderRepo.outboundAvg(cid, averageItemIds), references));
+        list.addAll(map(invHeaderRepo.outboundOther(cid, otherItemIds), references));
+        list.addAll(map(invHeaderRepo.adjustment(cid), references));      // đã bỏ NOT EXISTS
+        list.addAll(map(invHeaderRepo.transfer(cid), references));        // đã LEFT JOIN
+        list.addAll(map(invHeaderRepo.splitLot(cid), references));
+        list.addAll(map(invHeaderRepo.stockTakeAdjust(cid), references));
+        list.addAll(map(invHeaderRepo.mergeLot(cid), references));
         return list;
     }
 
-    private List<InventoryByAccountResponse> map(List<Object[]> rows) {
-        return rows.stream().map(this::mapRow).toList();
+    private List<InventoryByAccountResponse> map(List<Object[]> rows, MdInventoryCatalog.CatalogReferences references) {
+        return rows.stream().map(row -> mapRow(row, references)).toList();
     }
 
-    private InventoryByAccountResponse mapRow(Object[] r) {
+    private InventoryByAccountResponse mapRow(Object[] r, MdInventoryCatalog.CatalogReferences references) {
         InventoryByAccountResponse d = new InventoryByAccountResponse();
 
-        d.setItemCode(RowMapperUtils.getString(r, 0));
+        ItemDTO item = references.getItems().get(RowMapperUtils.getLong(r, 0));
+        SiteDTO site = references.getSites().get(RowMapperUtils.getLong(r, 5));
+        WarehouseDTO warehouse = references.getWarehouses().get(RowMapperUtils.getLong(r, 6));
+        d.setItemCode(item == null ? null : item.getCode());
         d.setTransactionCode(RowMapperUtils.getString(r, 1));
         d.setDocumentNumber(RowMapperUtils.getString(r, 2));
         d.setTransDate(RowMapperUtils.getDateTime(r, 3));
         d.setLotCode(RowMapperUtils.getString(r, 4));
-        d.setSiteCode(RowMapperUtils.getString(r, 5));
-        d.setWarehouseCode(RowMapperUtils.getString(r, 6));
+        d.setSiteCode(site == null ? null : site.getCode());
+        d.setWarehouseCode(warehouse == null ? null : warehouse.getCode());
         d.setQuantity(RowMapperUtils.getBigDecimal(r, 7));
         d.setUnitCost(RowMapperUtils.getBigDecimal(r, 8));
         d.setAmount(RowMapperUtils.getBigDecimal(r, 9));
@@ -157,29 +176,22 @@ public class InventoryLedgerService {
     // =====================================================
     // ENRICH MASTER DATA
     // =====================================================
-    private void enrichMaster(Long cid, List<InventoryByAccountResponse> list, String uid) {
-        Set<String> itemCodes = list.stream().map(InventoryByAccountResponse::getItemCode).filter(Objects::nonNull).collect(Collectors.toSet());
+    private void enrichMaster(Long cid, List<InventoryByAccountResponse> list, String uid,
+                              MdInventoryCatalog.CatalogReferences references) {
         Set<String> lotCodes = list.stream().map(InventoryByAccountResponse::getLotCode).filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<String> siteCodes = list.stream().map(InventoryByAccountResponse::getSiteCode).filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<String> whCodes = list.stream().map(InventoryByAccountResponse::getWarehouseCode).filter(Objects::nonNull).collect(Collectors.toSet());
 
-        Map<String, Item> itemMap = itemRepo.findAllByCompanyIdAndCodeIn(cid, itemCodes)
-                .stream().collect(Collectors.toMap(Item::getCode, x -> x, (a, b) -> a));
+        Map<String, ItemDTO> itemMap = references.getItems().values()
+                .stream().collect(Collectors.toMap(ItemDTO::getCode, x -> x, (a, b) -> a));
 
         Map<String, LotMaster> lotMap;
         try (Stream<LotMaster> lStream = lotMasterRepo.findByCompanyIdAndCodeIn(cid, lotCodes)) {
             lotMap = lStream.collect(Collectors.toMap(LotMaster::getCode, x -> x, (a, b) -> a));
         }
 
-        Map<String, Site> siteMap;
-        try (Stream<Site> sStream = siteRepo.findByCompanyIdAndCodeIn(cid, siteCodes)) {
-            siteMap = sStream.collect(Collectors.toMap(Site::getCode, x -> x, (a, b) -> a));
-        }
-
-        Map<String, Warehouse> whMap;
-        try (Stream<Warehouse> wStream = warehouseRepo.findByCompanyIdAndCodeIn(cid, whCodes)) {
-            whMap = wStream.collect(Collectors.toMap(Warehouse::getCode, x -> x, (a, b) -> a));
-        }
+        Map<String, SiteDTO> siteMap = references.getSites().values().stream()
+                .collect(Collectors.toMap(SiteDTO::getCode, x -> x, (a, b) -> a));
+        Map<String, WarehouseDTO> whMap = references.getWarehouses().values().stream()
+                .collect(Collectors.toMap(WarehouseDTO::getCode, x -> x, (a, b) -> a));
 
         // Lưu accountMap để dùng sau
         accountMap = executeErpMdService.getAllErpAccountByCompany(cid, uid)
@@ -199,7 +211,7 @@ public class InventoryLedgerService {
         int exScale = configService.getExScale(cid);
 
         for (InventoryByAccountResponse r : list) {
-            Item item = itemMap.get(r.getItemCode());
+            ItemDTO item = itemMap.get(r.getItemCode());
             if (item != null) {
                 r.setItemCode(item.getCode());
                 r.setItemName(item.getName());
@@ -208,9 +220,9 @@ public class InventoryLedgerService {
             }
             LotMaster lot = lotMap.get(r.getLotCode());
             if (lot != null) r.setLotCode(lot.getCode());
-            Site s = siteMap.get(r.getSiteCode());
+            SiteDTO s = siteMap.get(r.getSiteCode());
             if (s != null) r.setSiteName(s.getName());
-            Warehouse w = whMap.get(r.getWarehouseCode());
+            WarehouseDTO w = whMap.get(r.getWarehouseCode());
             if (w != null) r.setWarehouseName(w.getName());
 
             // Debit
@@ -245,7 +257,7 @@ public class InventoryLedgerService {
     // =====================================================
     // XÂY DỰNG MAP TÀI KHOẢN THEO NHÓM (item_id, ma_gd, lot_id)
     // =====================================================
-    / *private Map<String, AccountSum> buildAccountMapByGroup(List<InventoryByAccountResponse> list) {
+    /*private Map<String, AccountSum> buildAccountMapByGroup(List<InventoryByAccountResponse> list) {
         Map<String, AccountSum> map = new HashMap<>();
         for (InventoryByAccountResponse r : list) {
             if (r.getCredit() != null) {
@@ -258,9 +270,9 @@ public class InventoryLedgerService {
             }
         }
         return map;
-    }* /
+    }*/
 
-    private Map<String, AccountSum> buildAccountMapByGroup(List<InventoryByAccountResponse> list) {
+    /*private Map<String, AccountSum> buildAccountMapByGroup(List<InventoryByAccountResponse> list) {
         Map<String, AccountSum> map = new HashMap<>();
 
         for (InventoryByAccountResponse r : list) {
@@ -286,12 +298,12 @@ public class InventoryLedgerService {
         }
 
         return map;
-    }
+    }*/
 
     // =====================================================
     // XÂY DỰNG DANH SÁCH CÁC TÀI KHOẢN TRONG MỖI NHÓM
     // =====================================================
-    / *private Map<String, Set<String>> buildGroupAccounts(List<InventoryByAccountResponse> list) {
+    private Map<String, Set<String>> buildGroupAccounts(List<InventoryByAccountResponse> list) {
         Map<String, Set<String>> groupAccounts = new HashMap<>();
         for (InventoryByAccountResponse r : list) {
             String groupKey = r.getItemCode() + "|" + r.getTransactionCode() + "|" + r.getLotCode();
@@ -300,9 +312,9 @@ public class InventoryLedgerService {
             if (r.getDebit() != null) accounts.add(r.getDebit());
         }
         return groupAccounts;
-    }* /
+    }
 
-    private Map<String, Set<String>> buildGroupAccounts(List<InventoryByAccountResponse> list) {
+    /*private Map<String, Set<String>> buildGroupAccounts(List<InventoryByAccountResponse> list) {
         Map<String, Set<String>> groupAccounts = new HashMap<>();
 
         for (InventoryByAccountResponse r : list) {
@@ -322,12 +334,12 @@ public class InventoryLedgerService {
         }
 
         return groupAccounts;
-    }
+    }*/
 
     // =====================================================
     // MỞ RỘNG DÒNG: mỗi dòng raw ghép với mọi tài khoản trong nhóm
     // =====================================================
-    / *private List<InventoryByAccountResponse> expandRows(List<InventoryByAccountResponse> rawList,
+    /*private List<InventoryByAccountResponse> expandRows(List<InventoryByAccountResponse> rawList,
                                                         Map<String, Set<String>> groupAccounts,
                                                         Map<String, AccountSum> accMap) {
         List<InventoryByAccountResponse> expanded = new ArrayList<>();
@@ -351,9 +363,9 @@ public class InventoryLedgerService {
             }
         }
         return expanded;
-    }* /
+    }*/
 
-    private List<InventoryByAccountResponse> expandRowsByGroup(
+    /*private List<InventoryByAccountResponse> expandRowsByGroup(
             List<InventoryByAccountResponse> rawList,
             Map<String, Set<String>> groupAccounts,
             Map<String, AccountSum> accMap
@@ -388,7 +400,7 @@ public class InventoryLedgerService {
         }
 
         return result;
-    }
+    }*/
 
     private InventoryByAccountResponse createAccountRow(InventoryByAccountResponse source, String account, AccountSum sum) {
         InventoryByAccountResponse clone = new InventoryByAccountResponse();
@@ -591,4 +603,3 @@ public class InventoryLedgerService {
     }
 
 }
- */

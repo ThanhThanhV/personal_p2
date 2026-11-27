@@ -1,25 +1,25 @@
 package com.xdp.inv.serial.handler.gi;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.SerialTransaction;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.SerialInventory;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.SerialTransactionRepo;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.handler.cancel_document.GISerialCancelDocumentHandler;
-import com.xdp.inv.serial.support.SerialInventorySelectionSupport;
 import com.xdp.inv.serial.support.SerialDocumentReversalSupport;
+import com.xdp.inv.serial.support.SerialInventorySelectionSupport;
 import com.xdp.inv.serial.support.SerialReservationSupport;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +40,7 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -62,7 +63,7 @@ class BaseGISerialHandlerLifecycleTest {
     @Mock SerialTransactionSupport transactionSupport;
     @Mock InvHeaderRepo headerRepository;
     @Mock InvTransactionRepo transactionRepository;
-    @Mock ItemRepo itemRepository;
+    @Mock MdInventoryCatalog mdCatalog;
     @Mock LotTransactionRepo lotTransactionRepository;
     @Mock SerialRepo serialRepository;
     @Mock SerialTransactionRepo serialTransactionRepository;
@@ -92,7 +93,7 @@ class BaseGISerialHandlerLifecycleTest {
     @Test
     void taoDraftChiGhiReservationVaKhongXoaTon() {
         InvTransaction transaction = transaction(TRANSACTION_ID);
-        Item item = item(true);
+        ItemDTO item = item(true);
         SerialInventory inventory = inventory(501L, 601L);
         stubSelection(List.of(transaction), Map.of(ITEM_ID, item),
                 Map.of(TRANSACTION_ID, List.of(inventory)));
@@ -113,7 +114,7 @@ class BaseGISerialHandlerLifecycleTest {
     @Test
     void itemKhongQuanLySerialKhongTaoReservation() {
         InvTransaction transaction = transaction(TRANSACTION_ID);
-        Item item = item(false);
+        ItemDTO item = item(false);
         stubSelection(List.of(transaction), Map.of(ITEM_ID, item), Map.of());
 
         handler.create(CONTEXT, HEADER_ID);
@@ -124,7 +125,7 @@ class BaseGISerialHandlerLifecycleTest {
     @Test
     void raceKhiTaoReservationTraMaLoiSerialChuan() {
         InvTransaction transaction = transaction(TRANSACTION_ID);
-        Item item = item(true);
+        ItemDTO item = item(true);
         stubSelection(List.of(transaction), Map.of(ITEM_ID, item),
                 Map.of(TRANSACTION_ID, List.of(inventory(501L, 601L))));
         doThrow(new DataIntegrityViolationException("duplicate reservation"))
@@ -138,7 +139,7 @@ class BaseGISerialHandlerLifecycleTest {
     @Test
     void capNhatDraftXoaReservationCuMotLanRoiLapLaiKeHoach() {
         InvTransaction transaction = transaction(TRANSACTION_ID);
-        Item item = item(true);
+        ItemDTO item = item(true);
         stubSelection(List.of(transaction), Map.of(ITEM_ID, item),
                 Map.of(TRANSACTION_ID, List.of(inventory(501L, 601L))));
 
@@ -187,7 +188,7 @@ class BaseGISerialHandlerLifecycleTest {
     @Test
     void duyetBiChanNeuTonSerialDaBiLuongKhacThayDoi() {
         InvTransaction transaction = transaction(TRANSACTION_ID);
-        Item item = item(true);
+        ItemDTO item = item(true);
         stubSelection(List.of(transaction), Map.of(ITEM_ID, item),
                 Map.of(TRANSACTION_ID, List.of(inventory(501L, 601L))));
         SerialTransaction reservation = draftHistory(TRANSACTION_ID, 601L);
@@ -263,11 +264,11 @@ class BaseGISerialHandlerLifecycleTest {
 
     private void stubSelection(
             List<InvTransaction> transactions,
-            Map<Long, Item> itemById,
+            Map<Long, ItemDTO> itemById,
             Map<Long, List<SerialInventory>> inventoryByTransaction
     ) {
         when(transactionSupport.loadTransactions(COMPANY_ID, HEADER_ID)).thenReturn(transactions);
-        when(transactionSupport.loadItems(COMPANY_ID, transactions)).thenReturn(itemById);
+        when(transactionSupport.loadItems(any(), eq(transactions))).thenReturn(itemById);
         lenient().when(selectionSupport.selectByTransactions(CONTEXT, transactions, itemById))
                 .thenReturn(inventoryByTransaction);
         for (InvTransaction transaction : transactions) {
@@ -313,8 +314,8 @@ class BaseGISerialHandlerLifecycleTest {
                 .quantity(BigDecimal.ONE).build();
     }
 
-    private Item item(boolean serialRequired) {
-        return Item.builder().id(ITEM_ID).companyId(COMPANY_ID)
+    private ItemDTO item(boolean serialRequired) {
+        return ItemDTO.builder().id(ITEM_ID).companyId(COMPANY_ID)
                 .code("PHONE-01").serialRequired(serialRequired).build();
     }
 

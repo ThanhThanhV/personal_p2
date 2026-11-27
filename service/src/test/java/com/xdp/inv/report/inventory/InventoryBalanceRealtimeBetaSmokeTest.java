@@ -1,5 +1,6 @@
 package com.xdp.inv.report.inventory;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.report.inventory.dto.InventoryBalanceReportRequest;
 import com.xdp.inv.report.inventory.repository.InventoryBalanceReportCustomRepo;
 import com.xdp.inv.report.inventory.service.InventoryBalanceRealtimeReportService;
@@ -33,6 +34,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static com.xdp.inv.report.ReportV2Phase3DatabaseSmokeTest.mdCatalog;
 
 @DataJpaTest(properties = {
         "spring.jpa.hibernate.ddl-auto=none",
@@ -92,7 +94,7 @@ class InventoryBalanceRealtimeBetaSmokeTest {
         ReflectionTestUtils.setField(reportRepo, "dbSchema", "scm_inv_service");
         InventoryBalanceRealtimeReportService service = new InventoryBalanceRealtimeReportService(
                 reportRepo, new InventoryBalanceUnitEnricher(org.mockito.Mockito.mock(UnitSharedService.class)),
-                scalePolicy());
+                scalePolicy(), mdCatalog(), new ObjectMapper());
         InventoryBalanceReportRequest request = new InventoryBalanceReportRequest();
         request.setPage(0);
         request.setSize(500);
@@ -147,12 +149,12 @@ class InventoryBalanceRealtimeBetaSmokeTest {
                 cid, LocalDate.of(2025, 8, 1), LocalDate.of(2026, 8, 1),
                 java.util.List.of("SITE", "WAREHOUSE", "ITEM"), java.util.List.of(-1L),
                 java.util.List.of(-1L), java.util.List.of("#"), java.util.List.of(-1L),
-                java.util.List.of(itemId), 500, 0);
+                java.util.List.of(itemId), 500, 0, System.getenv("WAREHOUSE_MONTHLY_MD_CATALOG_JSON"));
         InventoryBalanceReportCustomRepo reportRepo = new InventoryBalanceReportCustomRepo(jdbc);
         ReflectionTestUtils.setField(reportRepo, "dbSchema", "scm_inv_service");
         InventoryBalanceRealtimeReportService service = new InventoryBalanceRealtimeReportService(
                 reportRepo, new InventoryBalanceUnitEnricher(org.mockito.Mockito.mock(UnitSharedService.class)),
-                scalePolicy());
+                scalePolicy(), mdCatalog(), new ObjectMapper());
         InventoryBalanceReportRequest request = new InventoryBalanceReportRequest();
         request.setItemIds(java.util.List.of(itemId));
         request.setPage(0);
@@ -198,4 +200,5 @@ class InventoryBalanceRealtimeBetaSmokeTest {
                 .thenReturn(new ReportScalePolicy.Scale(0, 3));
         return policy;
     }
+
 }

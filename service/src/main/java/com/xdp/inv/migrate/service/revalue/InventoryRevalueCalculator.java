@@ -93,6 +93,10 @@ final class InventoryRevalueCalculator {
     private final List<Event> events = new ArrayList<>();
     private final boolean companyPricing;
     private boolean preservePeriodSnapshots;
+    private boolean buildWacPublication;
+    private boolean repairBackdatedTimeline;
+    private boolean refreshBackdatedSummaries = true;
+    private Map<Long, List<ObjectNode>> receiptHistoryEvidence = Map.of();
 
     InventoryRevalueCalculator(RevalueRows rows, Set<Long> itemIds) {
         this.rows = rows;
@@ -119,21 +123,39 @@ final class InventoryRevalueCalculator {
     }
 
     Calculation calculate(InventoryRevalueRequest request) {
-        return calculate(request, true, false);
+        return calculate(request, true, false, false);
     }
 
     /** Cùng thuật toán tiền cho workspace phục hồi; checkpoint tháng chỉ publish qua use case chính thức. */
     Calculation calculateRecovery(InventoryRevalueRequest request) {
-        return calculate(request, false, true);
+        return calculate(request, false, true, true);
     }
 
-    /** Merge phục hồi giữ giá AVERAGE_PERIOD đã chốt/tạm; không thay bằng giá layer hoặc WAC liên hoàn. */
+    /** Job trên bảng chuẩn giữ snapshot PERIOD và đối soát history strict; không phục hồi lượng. */
     Calculation calculateRecoveredDocuments(InventoryRevalueRequest request) {
-        return calculate(request, true, true);
+        return calculate(request, true, true, false);
     }
 
-    private Calculation calculate(InventoryRevalueRequest request, boolean publishProjection, boolean preservePeriod) {
-        preservePeriodSnapshots = preservePeriod;
+    Calculation calculateBackdated(boolean refreshSummaries) {
+        repairBackdatedTimeline = true;
+        refreshBackdatedSummaries = refreshSummaries;
+        receiptHistoryEvidence = rows.all("lot_history").stream().filter(this::active)
+                .collect(Collectors.groupingBy(history -> number(history, "inv_transaction_id")));
+        InventoryRevalueRequest request = new InventoryRevalueRequest();
+        request.setDocuments(List.of());
+        return calculate(request, true, true, false);
+    }
+
+
+    /** Chỉ WAC được phục hồi lượng/history/checkpoint và chốt toàn bộ kế hoạch trước merge. */
+    Calculation calculateWacPlan(InventoryRevalueRequest request) {
+        return calculate(request, true, true, true);
+    }
+
+    private Calculation calculate(InventoryRevalueRequest request, boolean publishProjection, boolean recovery,
+                                  boolean rebuildWorkspaceTimeline) {
+        preservePeriodSnapshots = recovery;
+        buildWacPublication = publishProjection && rebuildWorkspaceTimeline;
         List<Map<String, Object>> roots = roots(request);
         List<ObjectNode> ordered = orderedHeaders();
         Set<String> currencies = ordered.stream().map(h -> text(h, "currency")).filter(c -> !c.isBlank())
@@ -155,11 +177,15 @@ final class InventoryRevalueCalculator {
             throw error("NO_POSTED_MOVEMENTS", "inv_header", null, "Không có movement đã ghi sổ trong phạm vi.");
         }
         // Dựng patch lịch sử/master trước; chỉ merge/revalue chính thức mới lập thêm patch kế toán và checkpoint.
-        new RevalueHistoryProjection(rows, headers, events, this::posted, !publishProjection).refresh();
+        new RevalueHistoryProjection(rows, headers, events, this::posted,
+                rebuildWorkspaceTimeline || repairBackdatedTimeline, repairBackdatedTimeline).refresh();
         masters();
         if (publishProjection) {
             accountingAndHeaders();
-            new RevalueMonthlyProjection(rows, headers, events, valuations).refresh();
+            if (refreshBackdatedSummaries) {
+                new RevalueMonthlyProjection(rows, headers, events, valuations)
+                        .refresh(rebuildWorkspaceTimeline || repairBackdatedTimeline, rebuildWorkspaceTimeline);
+            }
         }
         Set<Instant> affectedDates = ordered.stream().map(h -> time(h, "trans_date")).collect(Collectors.toSet());
         // Checkpoint tháng trống cũng là dữ liệu bị ghi, phải kiểm kỳ chứ không chỉ ngày có movement.
@@ -628,14 +654,16 @@ final class InventoryRevalueCalculator {
     private List<ObjectNode> primaryAccounting(ObjectNode header, ObjectNode line, List<ObjectNode> pair) {
         List<ObjectNode> cogs = pair.stream().filter(row -> "COGS".equals(text(row, "ref_type"))).toList();
         if (!cogs.isEmpty()) {
-            // COGS bằng 0 do writer ADJ tạo vẫn là basis riêng: bảo toàn đủ cặp, không nhận tiền actual.
+            // COGS của ADJ lấy từ adjustCogsDiffAmount nhập riêng. Chỉ đối soát và giữ nguyên cặp này.
             boolean valid = cogs.size() == 2 && cogs.stream().allMatch(row -> !text(row, "accounting").isBlank()
-                    && decimal(row, "amount") != null && value(row, "amount").signum() == 0)
+                    && decimal(row, "amount") != null)
                     && cogs.stream().filter(row -> "DEBIT".equalsIgnoreCase(text(row, "type"))).count() == 1
-                    && cogs.stream().filter(row -> "CREDIT".equalsIgnoreCase(text(row, "type"))).count() == 1;
+                    && cogs.stream().filter(row -> "CREDIT".equalsIgnoreCase(text(row, "type"))).count() == 1
+                    && value(cogs.getFirst(), "amount").compareTo(value(cogs.getLast(), "amount")) == 0
+                    && (value(cogs.getFirst(), "amount").signum() == 0 || repairBackdatedTimeline && adjust(header));
             if (!valid) {
-                throw fail(header, line, "ACCOUNTING_BASIS", "COGS có tiền hoặc thiếu cặp riêng. "
-                        + "Cần đối soát policy COGS trước merge; không gán tiền actual vào COGS.");
+                throw fail(header, line, "ACCOUNTING_BASIS", "Cặp Nợ/Có COGS thiếu, lệch tiền hoặc chưa có quy tắc replay. "
+                        + "Cần đối soát COGS, không gán tiền actual vào COGS.");
             }
         }
         return pair.stream().filter(row -> !"COGS".equals(text(row, "ref_type"))).toList();
@@ -707,10 +735,29 @@ final class InventoryRevalueCalculator {
     }
 
     private List<ObjectNode> allocations(ObjectNode header, ObjectNode line) {
-        List<ObjectNode> allocations = lotsByTransaction.getOrDefault(id(line), List.of()).stream()
+        List<ObjectNode> source = lotsByTransaction.getOrDefault(id(line), List.of());
+        List<ObjectNode> allocations = source.stream()
                 .filter(a -> number(a, "inv_header_id") == id(header))
                 .sorted(Comparator.comparingLong(RevalueRows::id)).toList();
         if (allocations.isEmpty()) {
+            if (repairBackdatedTimeline && source.isEmpty() && cancel(header)) {
+                ObjectNode reversal = InventoryRecoveryEvidence.postedCancellationAllocation(line,
+                        rows.find("lot_master", number(line, "lot_id")),
+                        receiptHistoryEvidence.getOrDefault(id(line), List.of()), baseQuantity(line), increase(header));
+                if (reversal != null) {
+                    // Chỉ RAM; original()/moneySources vẫn kiểm đúng dòng/lô nguồn và tổng lượng đảo phía dưới.
+                    return List.of(reversal);
+                }
+            }
+            if (repairBackdatedTimeline && source.isEmpty() && !cancel(header)
+                    && text(header, "transaction").startsWith("GR")) {
+                ObjectNode receipt = InventoryRecoveryEvidence.postedReceiptAllocation(line,
+                        rows.find("lot_master", number(line, "lot_id")),
+                        receiptHistoryEvidence.getOrDefault(id(line), List.of()), baseQuantity(line));
+                if (receipt != null) {
+                    return List.of(receipt);
+                }
+            }
             throw fail(header, line, "LOT_ALLOCATION_MISSING", "Thiếu lot_transaction đã posted; cần phục hồi phân bổ lô "
                     + "trước khi sửa tiền, không tự đoán lô hoặc sinh mã mới.");
         }
@@ -791,6 +838,9 @@ final class InventoryRevalueCalculator {
             data.put("inventoryRevaluationEngine", ENGINE);
         }
         data.put("inventoryRevaluationPricingMethod", method(line));
+        if (buildWacPublication) {
+            data.put("inventoryWacMonthlyWarehouseAverage", true);
+        }
         rows.json("inv_transaction", line, "data", data);
     }
 

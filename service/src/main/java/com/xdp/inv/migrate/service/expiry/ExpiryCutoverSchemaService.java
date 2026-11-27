@@ -20,8 +20,6 @@ import java.util.List;
 import java.util.Map;
 
 import static com.xdp.inv.migrate.service.expiry.ExpiryCutoverSchemaRepository.CURSOR_INDEX;
-import static com.xdp.inv.migrate.service.expiry.ExpiryCutoverSchemaRepository.HISTORY;
-import static com.xdp.inv.migrate.service.expiry.ExpiryCutoverSchemaRepository.HISTORY_INDEX;
 
 /**
  * Kiểm tra schema trước mọi truy vấn dữ liệu cutover và bổ sung phần HSD còn thiếu.
@@ -32,23 +30,18 @@ import static com.xdp.inv.migrate.service.expiry.ExpiryCutoverSchemaRepository.H
 @RequiredArgsConstructor
 public class ExpiryCutoverSchemaService {
 
-    private static final List<String> CORE_TABLES = List.of("item", "inv_header", "inv_transaction",
+    private static final List<String> CORE_TABLES = List.of("inv_header", "inv_transaction",
             "lot_master", "lot_catalog");
     private static final Map<String, String> CORE_COLUMNS = Map.of(
-            "item", "id:int8 company_id:int8",
             "inv_header", "id:int8 company_id:int8 transaction:text status:int4 ref_type:text trans_date:date",
             "inv_transaction", "id:int8 company_id:int8 inv_header_id:int8 item_id:int8 data:jsontext",
             "lot_master", "id:int8 expired_date:date",
             "lot_catalog", "id:int8");
     private static final Map<String, String> EXPIRY_COLUMNS = Map.of(
-            "item", "expiry_managed:bool expiry_calculation_method:varchar expiry_days:int4 expiry_policy_version:int8",
             "inv_transaction", "manufactured_at:timestamptz expired_at:timestamptz",
             "lot_master", "manufactured_at:timestamptz",
             "lot_catalog", "manufactured_at:timestamptz expired_at:timestamptz",
-            "migrate_lot_master", "manufactured_at:timestamptz",
-            HISTORY, "id:int8 company_id:int8 item_id:int8 policy_version:int8 expiry_managed:bool "
-                    + "expiry_calculation_method:varchar expiry_days:int4 source:varchar reason:text create_by:text "
-                    + "create_date:timestamptz update_by:text modified_date:timestamptz status:int4 version:int8");
+            "migrate_lot_master", "manufactured_at:timestamptz");
 
     private final ExpiryCutoverSchemaRepository repository;
 
@@ -99,33 +92,11 @@ public class ExpiryCutoverSchemaService {
         }
         for (Map.Entry<String, String> entry : EXPIRY_COLUMNS.entrySet()) {
             Table table = metadata.tables().get(entry.getKey());
-            if (table == null) {
-                if (HISTORY.equals(entry.getKey())) {
-                    issue(issues, HISTORY, "", "MISSING_HISTORY_TABLE", true,
-                            "Bổ sung bảng history HSD trống; dữ liệu do API sync đối chiếu sau.");
-                }
-            } else if (validTable(entry.getKey(), table, issues)) {
-                columns(entry.getKey(), table, entry.getValue(), !HISTORY.equals(entry.getKey()), issues);
-                if (HISTORY.equals(entry.getKey()) && metadata.indexes().stream()
-                        .noneMatch(index -> index.table().equals(HISTORY) && index.primary()
-                                && index.usable() && "id".equals(index.keys()))) {
-                    issue(issues, HISTORY, "id", "INVALID_PRIMARY_KEY", false,
-                            "History cần PRIMARY KEY(id) hợp lệ; đối soát schema riêng.");
-                }
+            if (table != null && validTable(entry.getKey(), table, issues)) {
+                columns(entry.getKey(), table, entry.getValue(), true, issues);
             }
         }
-        index(metadata, HISTORY, HISTORY_INDEX, "company_id,item_id,policy_version", true, issues);
         index(metadata, "inv_transaction", CURSOR_INDEX, "company_id,id", false, issues);
-        Table item = metadata.tables().get("item");
-        if (item != null) {
-            defaults(item, "expiry_managed", "false", issues);
-            defaults(item, "expiry_policy_version", "1", issues);
-            Column version = item.columns().get("expiry_policy_version");
-            if (version != null && version.notNull()) {
-                issue(issues, "item", "expiry_policy_version", "VERSION_NOT_NULL", true,
-                        "Bỏ NOT NULL phiên bản để tương thích dữ liệu cũ; không thay giá trị đã lưu.");
-            }
-        }
         return issues.stream().sorted(Comparator.comparing(ExpiryCutoverSchemaIssue::table)
                 .thenComparing(ExpiryCutoverSchemaIssue::object).thenComparing(ExpiryCutoverSchemaIssue::action)).toList();
     }
@@ -164,27 +135,17 @@ public class ExpiryCutoverSchemaService {
                 case "date" -> "timestamp".equals(column.type()) || "timestamptz".equals(column.type());
                 default -> expected[1].equals(column.type());
             };
-            boolean writable = canAdd || HISTORY.equals(name)
-                    || ("inv_transaction".equals(name) && "data".equals(expected[0]));
+            boolean writable = canAdd || ("inv_transaction".equals(name) && "data".equals(expected[0]));
             if (!matches || (writable && column.generated())) {
                 issue(issues, name, expected[0], "INVALID_COLUMN_TYPE", false,
                         "Kiểu/cơ chế sinh giá trị cột không đúng schema HSD; không tự CAST hoặc ghi đè cột.");
             }
-            boolean nullable = (canAdd && !"expiry_managed".equals(expected[0])
-                    && !"expiry_policy_version".equals(expected[0]))
+            boolean nullable = canAdd
                     || ("lot_master".equals(name) && "expired_date".equals(expected[0]));
             if (nullable && column.notNull()) {
                 issue(issues, name, expected[0], "UNEXPECTED_NOT_NULL", false,
                         "Cột ngày/method/days cần cho phép NULL theo nghiệp vụ; đối soát ràng buộc trước.");
             }
-        }
-    }
-
-    private static void defaults(Table item, String name, String expected, List<ExpiryCutoverSchemaIssue> issues) {
-        Column column = item.columns().get(name);
-        if (column != null && !expected.equals(column.defaultValue())) {
-            issue(issues, "item", name, "DEFAULT_REQUIRED", true,
-                    "Đặt DEFAULT chuẩn cho lần INSERT sau; không backfill dòng cũ.");
         }
     }
 

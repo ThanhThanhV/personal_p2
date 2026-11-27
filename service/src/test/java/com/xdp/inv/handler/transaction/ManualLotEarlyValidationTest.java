@@ -1,5 +1,8 @@
 package com.xdp.inv.handler.transaction;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.gr.BaseGRTransactionBusiness;
 import com.xdp.inv.model.InvHeader;
@@ -7,7 +10,7 @@ import com.xdp.inv.model.LotCatalog;
 import com.xdp.inv.repository.custom.ManualLotReceiptCustomRepo;
 import com.xdp.inv.repository.custom.ManualLotReceiptCustomRepo.ReceiptCatalog;
 import com.xdp.inv.service.InvAccountingService;
-import com.xdp.inv.service.ItemExchangeService;
+import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.inv.service.LotAssignmentPolicyService;
 import com.xdp.inv.service.PackagingResolverService;
 import com.xdp.inv.service.support.EntityReferenceResolver;
@@ -16,9 +19,6 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
@@ -76,7 +76,7 @@ class ManualLotEarlyValidationTest {
         when(accounting.processInvAccounting(any(), any(InvHeader.class), any(), any(), anyBoolean(), anyMap()))
                 .thenReturn(true);
         PackagingResolverService packaging = mock(PackagingResolverService.class);
-        EntityReferenceResolver resolver = new EntityReferenceResolver(null, null, null, null);
+        EntityReferenceResolver resolver = new EntityReferenceResolver(null);
         BaseGRTransactionBusiness business = new BaseGRTransactionBusiness() {
             @Override
             protected LotAssignmentPolicyService lotAssignmentPolicyService() {
@@ -117,10 +117,10 @@ class ManualLotEarlyValidationTest {
         references.setWarehouseDTOMap(Map.of("WH", WarehouseDTO.builder().id(40L).code("WH")
                 .siteId(30L).siteCode("SITE").build()));
         RecordingHandler handler = new RecordingHandler(business, references);
-        ItemExchangeService exchanges = mock(ItemExchangeService.class);
-        when(exchanges.convertQuantity(anyLong(), anyString(), anyString(), any(), any(ItemDTO.class)))
+        MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
+        when(mdItemExchangeService.convertQuantity(anyLong(), anyString(), anyString(), any(), any(ItemDTO.class)))
                 .thenAnswer(call -> call.getArgument(3));
-        handler.configureItemExchangeService(exchanges);
+        handler.configureMdItemExchangeService(mdItemExchangeService);
         InvHeader header = InvHeader.builder().id(100L).transaction(TransactionType.GR.getValue())
                 .transType(TransactionType.GR.getValue()).transDate(time).build();
         TransactionRequest<InvTransactionDTO> request = TransactionRequest.<InvTransactionDTO>builder()

@@ -2,6 +2,7 @@ package com.xdp.inv.dto.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
+import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
@@ -40,6 +41,10 @@ public class CostItemResponse {
     String name;
 
     public static List<CostItemResponse> of(ItemWarehouseResponse item, Map<String, BigDecimal> exchanges) {
+        return of(ItemWarehouseDTO.toDTO(item), exchanges);
+    }
+
+    public static List<CostItemResponse> of(ItemWarehouseDTO item, Map<String, BigDecimal> exchanges) {
         if (item == null || exchanges == null || exchanges.isEmpty()) {
             return List.of();
         }

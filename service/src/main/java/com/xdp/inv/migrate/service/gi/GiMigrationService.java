@@ -19,6 +19,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.handler.sync_calculation.common.WacCalculator;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -77,6 +78,7 @@ public class GiMigrationService {
             + "THEN COALESCE(tx.total_amount, 0) - COALESCE(tx.cost_variance_amount, 0) "
             + "ELSE COALESCE(tx.total_amount, 0) END";
     private final NamedParameterJdbcTemplate jdbcTemplate;
+    private final MdInventoryCatalog mdCatalog;
     private final ReentrantLock syncLock = new ReentrantLock();
     private final PoReceivingBalanceService poReceivingBalanceService;
     private final RedisLockService redisLockService;
@@ -106,8 +108,10 @@ public class GiMigrationService {
             RedisLockService redisLockService,
             GiRollbackDependencyValidator dependencyValidator,
             SharedInvoiceAPI sharedInvoiceAPI,
-            WacMigrationService wacMigrationService, InventoryRollbackTrialService rollbackTrial) {
+            WacMigrationService wacMigrationService, InventoryRollbackTrialService rollbackTrial,
+            MdInventoryCatalog mdCatalog) {
         this.jdbcTemplate = jdbcTemplate;
+        this.mdCatalog = mdCatalog;
         this.poReceivingBalanceService = poReceivingBalanceService;
         this.redisLockService = redisLockService;
         this.dependencyValidator = dependencyValidator;
@@ -163,7 +167,7 @@ public class GiMigrationService {
                 throw new IllegalArgumentException("Phiếu xuất kho phải ở trạng thái đã phê duyệt (status = 1) để thực hiện rollback lịch sử. Trạng thái hiện tại: " + status);
             }
 
-            acquireGiLocks(companyId, invHeaderId);
+            acquireGiLocks(context, invHeaderId);
             header = reloadGiHeader(companyId, invHeaderId);
             transactionType = getString(header, "transaction");
             transType = getString(header, "trans_type");
@@ -208,7 +212,7 @@ public class GiMigrationService {
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
 
             GiRollbackDependencyValidator.ValidationSummary dependencySummary =
-                    dependencyValidator.validate(companyId, invHeaderId, code);
+                    dependencyValidator.validate(context, invHeaderId, code);
             // Mặc định giữ chứng từ để tương thích client cũ. Chỉ xóa hẳn khi
             // caller truyền rõ keepDocument=false.
             boolean keepDocument = !Boolean.FALSE.equals(request.getKeepDocument());
@@ -381,7 +385,7 @@ public class GiMigrationService {
                         LEFT JOIN scm_inv_service.inv_header ih
                           ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                         WHERE h.company_id = :companyId AND h.item_site_id IN (:siteIds) AND h.status = 1
-                        ORDER BY h.item_site_id, COALESCE(ih.trans_date,h.trans_date,h.create_date), h.create_date, h.id
+                        ORDER BY h.item_site_id, COALESCE(ih.trans_date,h.create_date), h.create_date, h.id
                         """;
                 List<Map<String, Object>> histories = jdbcTemplate.queryForList(querySql, Map.of("companyId", companyId, "siteIds", affectedSiteIds));
 
@@ -396,7 +400,7 @@ public class GiMigrationService {
                 List<MapSqlParameterSource> siteRecalcUpdates = new ArrayList<>();
                 List<MapSqlParameterSource> siteHistoryRecalcUpdates = new ArrayList<>();
                 Map<Long, BigDecimal> configuredStandardCosts =
-                        loadConfiguredStandardCosts(companyId, affectedSiteIds);
+                        loadConfiguredStandardCosts(context, affectedSiteIds);
 
                 for (Long siteIdKey : affectedSiteIds) {
                     List<Map<String, Object>> rows = historyMap.getOrDefault(siteIdKey, Collections.emptyList());
@@ -710,7 +714,8 @@ public class GiMigrationService {
         return null;
     }
 
-    private Map<Long, BigDecimal> loadConfiguredStandardCosts(Long companyId, Collection<Long> itemSiteIds) {
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
+private Map<Long, BigDecimal> loadConfiguredStandardCosts(Long companyId, Collection<Long> itemSiteIds) {
         if (itemSiteIds == null || itemSiteIds.isEmpty()) {
             return Collections.emptyMap();
         }
@@ -721,6 +726,29 @@ public class GiMigrationService {
                   ON item.company_id = site.company_id AND item.id = site.item_id
                 WHERE site.company_id = :companyId AND site.id IN (:siteIds)
                 """, Map.of("companyId", companyId, "siteIds", itemSiteIds));
+        Map<Long, BigDecimal> result = new HashMap<>();
+        for (Map<String, Object> row : rows) {
+            if (!ApplicationConstants.PricingMethod.isStandardCost(getString(row, "pricing_method"))) {
+                continue;
+            }
+            Long itemSiteId = getLong(row, "item_site_id");
+            BigDecimal standardCost = getBigDecimal(row, "standard_cost");
+            result.put(itemSiteId, MigrationPricingSupport.requireStandardCost(
+                    standardCost, "itemSiteId", itemSiteId));
+        }
+        return result;
+    }
+    */
+    private Map<Long, BigDecimal> loadConfiguredStandardCosts(RequestContext context, Collection<Long> itemSiteIds) {
+        if (itemSiteIds == null || itemSiteIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Map<String, Object>> rows = mdCatalog.enrichMigrationItemConfigurations(context,
+                jdbcTemplate.queryForList("""
+                SELECT site.id AS item_site_id, site.item_id
+                FROM scm_inv_service.item_site site
+                WHERE site.company_id = :companyId AND site.id IN (:siteIds)
+                """, Map.of("companyId", context.getCompanyId(), "siteIds", itemSiteIds)));
         Map<Long, BigDecimal> result = new HashMap<>();
         for (Map<String, Object> row : rows) {
             if (!ApplicationConstants.PricingMethod.isStandardCost(getString(row, "pricing_method"))) {
@@ -825,7 +853,7 @@ public class GiMigrationService {
                 throw new IllegalArgumentException("Trạng thái phiếu không hợp lệ để xóa: " + status);
             }
 
-            acquireGiLocks(companyId, invHeaderId);
+            acquireGiLocks(context, invHeaderId);
             header = reloadGiHeader(companyId, invHeaderId);
             transactionType = getString(header, "transaction");
             status = getInteger(header, "status");
@@ -1165,7 +1193,7 @@ public class GiMigrationService {
                 throw new IllegalArgumentException("Trạng thái phiếu không hợp lệ để điều chỉnh: " + status);
             }
 
-            acquireGiLocks(companyId, invHeaderId);
+            acquireGiLocks(context, invHeaderId);
             headers = jdbcTemplate.queryForList(headerSql,
                     Map.of("companyId", companyId, "code", code));
             if (headers.isEmpty()) {
@@ -1186,7 +1214,7 @@ public class GiMigrationService {
                         getString(header, "ref_code"), code);
             }
             if (status == 1) {
-                dependencyValidator.validate(companyId, invHeaderId, code);
+                dependencyValidator.validate(context, invHeaderId, code);
                 return adjustGiWithCanonicalPipeline(
                         context, request, invHeaderId, code, itemsVal, true);
             }
@@ -1199,7 +1227,8 @@ public class GiMigrationService {
             }
 
             // 2. Query all inv_transactions under this header
-            String txSql = """
+            /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
+String txSql = """
                     SELECT it.id, it.item_id, it.warehouse_id, it.quantity, it.unit_cost,
                            it.total_amount, it.lot_id, it.ref_id, it.ref_header_code,
                            COALESCE(it.pricing_method, item.pricing_method) AS pricing_method,
@@ -1219,6 +1248,25 @@ public class GiMigrationService {
                     WHERE it.company_id = :companyId AND it.inv_header_id = :invHeaderId
                     """;
             List<Map<String, Object>> existingTxs = jdbcTemplate.queryForList(txSql, Map.of("companyId", companyId, "invHeaderId", invHeaderId));
+    */
+            String txSql = """
+                    SELECT it.id, it.item_id, it.warehouse_id, it.quantity, it.unit_cost,
+                           it.total_amount, it.lot_id, it.ref_id, it.ref_header_code,
+                           it.pricing_method,
+                           COALESCE((
+                               SELECT SUM(ABS(lt.quantity) * COALESCE(lt.unit_cost_at_time, lt.unit_cost, 0))
+                                      / NULLIF(SUM(ABS(lt.quantity)), 0)
+                               FROM scm_inv_service.lot_transaction lt
+                               WHERE lt.company_id = it.company_id
+                                 AND lt.inv_transaction_id = it.id AND lt.status <> 0
+                           ), lot.unit_cost, it.unit_cost) AS actual_unit_cost
+                    FROM scm_inv_service.inv_transaction it
+                    LEFT JOIN scm_inv_service.lot_master lot
+                      ON lot.company_id = it.company_id AND lot.id = it.lot_id
+                    WHERE it.company_id = :companyId AND it.inv_header_id = :invHeaderId
+                    """;
+            List<Map<String, Object>> existingTxs = mdCatalog.enrichMigrationItemConfigurations(context,
+                    jdbcTemplate.queryForList(txSql, Map.of("companyId", companyId, "invHeaderId", invHeaderId)));
 
             // inv_transaction.lot_id có thể rỗng khi GI tự phân bổ nhiều lô. Luôn
             // lấy tập lô thực tế từ lot_transaction để xóa/replay đủ history.
@@ -1516,6 +1564,7 @@ public class GiMigrationService {
                             .addValue("requester", requester));
 
                     lotTxUpdates.add(new MapSqlParameterSource()
+                            .addValue("itemUnit", getString(tx, "item_unit"))
                             .addValue("invTransactionId", finalTxId)
                             .addValue("quantity", newQty)
                             .addValue("unitCost", issueUnitCost)
@@ -1703,7 +1752,8 @@ public class GiMigrationService {
                 safeBatchUpdate(updateAccSql, accUpdates);
             }
             if (!lotTxUpdates.isEmpty()) {
-                String updateLotTxSql = """
+                /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
+String updateLotTxSql = """
                         UPDATE scm_inv_service.lot_transaction lt
                         SET inv_header_id = it.inv_header_id,
                             lot_id = COALESCE(:lotId, it.lot_id, lt.lot_id),
@@ -1724,6 +1774,30 @@ public class GiMigrationService {
                           ON header.company_id = it.company_id AND header.id = it.inv_header_id
                         JOIN scm_inv_service.item item
                           ON item.company_id = it.company_id AND item.id = it.item_id
+                        WHERE lt.company_id = :companyId
+                          AND lt.inv_transaction_id = it.id
+                          AND it.id = :invTransactionId
+                        """;
+    */
+                String updateLotTxSql = """
+                        UPDATE scm_inv_service.lot_transaction lt
+                        SET inv_header_id = it.inv_header_id,
+                            lot_id = COALESCE(:lotId, it.lot_id, lt.lot_id),
+                            item_id = it.item_id,
+                            site_id = it.site_id,
+                            warehouse_id = it.warehouse_id,
+                            location_id = COALESCE(it.location_id, lt.location_id),
+                            location_type = COALESCE(it.location_type, lt.location_type),
+                            quantity = :quantity,
+                            unit = COALESCE(it.base_unit, it.unit, :itemUnit),
+                            unit_cost = :unitCost,
+                            standard_cost = :standardCost,
+                            unit_cost_at_time = :actualUnitCost,
+                            trans_code = header.trans_code,
+                            update_by = :requester, modified_date = NOW()
+                        FROM scm_inv_service.inv_transaction it
+                        JOIN scm_inv_service.inv_header header
+                          ON header.company_id = it.company_id AND header.id = it.inv_header_id
                         WHERE lt.company_id = :companyId
                           AND lt.inv_transaction_id = it.id
                           AND it.id = :invTransactionId
@@ -1958,7 +2032,7 @@ public class GiMigrationService {
                               ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                             WHERE h.company_id=:companyId AND h.item_site_id IN (:siteIds)
                               AND h.status=1 AND ih.status=1
-                            ORDER BY h.item_site_id,COALESCE(ih.trans_date,h.trans_date,h.create_date),h.id
+                            ORDER BY h.item_site_id,COALESCE(ih.trans_date,h.create_date),h.id
                             """;
                     List<Map<String, Object>> histories = jdbcTemplate.queryForList(querySql, Map.of("companyId", companyId, "siteIds", affectedSiteIds));
 
@@ -1973,7 +2047,7 @@ public class GiMigrationService {
                     List<MapSqlParameterSource> siteRecalcUpdates = new ArrayList<>();
                     List<MapSqlParameterSource> siteHistoryRecalcUpdates = new ArrayList<>();
                     Map<Long, BigDecimal> configuredStandardCosts =
-                            loadConfiguredStandardCosts(companyId, affectedSiteIds);
+                            loadConfiguredStandardCosts(context, affectedSiteIds);
 
                     for (Long siteIdKey : affectedSiteIds) {
                         List<Map<String, Object>> rows = historyMap.getOrDefault(siteIdKey, Collections.emptyList());
@@ -2251,7 +2325,7 @@ public class GiMigrationService {
                 throw new IllegalArgumentException("Phiếu xuất kho phải ở trạng thái nháp (status = 5) để sinh lại dữ liệu. Trạng thái hiện tại: " + invHeader.getStatus());
             }
 
-            acquireGiLocks(companyId, invHeader.getId());
+            acquireGiLocks(context, invHeader.getId());
             invHeader = invHeaderRepo.findByCompanyIdAndCode(companyId, code)
                     .orElseThrow(() -> new IllegalStateException(
                             "Phiếu GI không còn tồn tại sau khi lấy Redis lock: " + code));
@@ -2608,7 +2682,8 @@ public class GiMigrationService {
      * Dùng chung namespace Redis lock với save/approve để rollback, adjust,
      * regenerate và delete không chạy đè lên writer tồn kho ở pod khác.
      */
-    private void acquireGiLocks(Long companyId, Long headerId) {
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
+private void acquireGiLocks(Long companyId, Long headerId) {
         redisLockService.acquireItemLocksUntilTransactionCompletion(List.of(
                 RedisLockService.LockKeyBuilder.invHeader(companyId, headerId)));
         List<Map<String, Object>> stockRows = jdbcTemplate.queryForList("""
@@ -2631,6 +2706,40 @@ public class GiMigrationService {
             String siteCode = getString(row, "site_code");
             String warehouseCode = getString(row, "warehouse_code");
             String lotCode = getString(row, "lot_code");
+            if (itemCode != null && siteCode != null) {
+                keys.add(RedisLockService.LockKeyBuilder.itemSite(companyId, itemCode, siteCode));
+                if (warehouseCode != null) {
+                    keys.add(RedisLockService.LockKeyBuilder.itemWarehouse(
+                            companyId, itemCode, siteCode, warehouseCode));
+                }
+            }
+            if (lotCode != null) keys.add(RedisLockService.LockKeyBuilder.lot(companyId, lotCode));
+        }
+        if (!keys.isEmpty()) {
+            redisLockService.acquireItemLocksUntilTransactionCompletion(keys.stream().sorted().toList());
+        }
+    }
+    */
+    private void acquireGiLocks(RequestContext context, Long headerId) {
+        Long companyId = context.getCompanyId();
+        redisLockService.acquireItemLocksUntilTransactionCompletion(List.of(
+                RedisLockService.LockKeyBuilder.invHeader(companyId, headerId)));
+        List<Map<String, Object>> stockRows = mdCatalog.enrichCatalogMaps(context, jdbcTemplate.queryForList("""
+                SELECT tx.item_id,tx.site_id,tx.warehouse_id,lot.code lot_code
+                FROM scm_inv_service.lot_transaction tx
+                LEFT JOIN scm_inv_service.lot_master lot
+                  ON lot.company_id=tx.company_id AND lot.id=tx.lot_id
+                WHERE tx.company_id=:companyId AND tx.inv_header_id=:headerId AND tx.status<>0
+                """, Map.of("companyId", companyId, "headerId", headerId)));
+        Set<String> keys = new LinkedHashSet<>();
+        for (Map<String, Object> row : stockRows) {
+            String itemCode = getString(row, "item_code");
+            String siteCode = getString(row, "site_code");
+            String warehouseCode = getString(row, "warehouse_code");
+            String lotCode = getString(row, "lot_code");
+            if (itemCode == null || siteCode == null || warehouseCode == null) {
+                throw new IllegalStateException("Thiếu danh mục MD để khóa tồn của phiếu GI: " + headerId);
+            }
             if (itemCode != null && siteCode != null) {
                 keys.add(RedisLockService.LockKeyBuilder.itemSite(companyId, itemCode, siteCode));
                 if (warehouseCode != null) {

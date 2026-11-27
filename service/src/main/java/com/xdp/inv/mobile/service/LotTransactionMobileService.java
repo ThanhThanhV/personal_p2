@@ -10,7 +10,8 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.service.InvAuditService;
 import com.xdp.inv.service.InvHeaderService;
-import com.xdp.inv.service.ItemService;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.service.LotService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -49,14 +50,16 @@ public class LotTransactionMobileService {
     final LotTransactionRepo lotTransactionRepo;
     final InvHeaderService invHeaderService;
     final InvAuditService invAuditService;
-    final ItemService itemService;
+    final MdInventoryCatalog mdCatalog;
     final LotService lotService;
 
 
     public Page<LotTransactionMobileResponse> search(RequestContext context, LotTransactionMobileFilter search, Pageable pageable) {
+        Set<Long> keywordItemIds = mdCatalog.itemIdsForSqlLike(context, search.getKeyword(), null);
+        if (keywordItemIds.isEmpty()) keywordItemIds = Set.of(-2L);
         Page<String> page = lotTransactionRepo.searchMobileRefCode(context.getCompanyId(),
-                search.getKeyword(),
-                search.getItemCode(),
+                search.getKeyword(), keywordItemIds,
+                mdCatalog.itemIdsForExactCode(context, search.getItemCode()),
                 search.getLotCode(),
                 search.getStatus(),
                 pageable);
@@ -65,7 +68,8 @@ public class LotTransactionMobileService {
             return Page.empty(pageable);
         }
 
-        List<LotTransactionMobileDTO> transactions = lotTransactionRepo.findByRefCodeIn(page.getContent());
+        List<LotTransactionMobileDTO> transactions = lotTransactionRepo.findByRefCodeIn(context.getCompanyId(), page.getContent());
+        mdCatalog.enrichCatalogRows(context, transactions);
 
         Map<String, List<LotTransactionMobileDTO>> transactionMap = transactions.stream()
                 .collect(Collectors.groupingBy(
@@ -112,6 +116,7 @@ public class LotTransactionMobileService {
 
         Set<Long> headerIds = ObjectUtils.isNotEmpty(invHeader.getId()) ? Set.of(invHeader.getId()) : Set.of(-1L);
         List<LotTransactionDTO> existDTOs = customRepo.getListBy(context, headerIds, refType, request.getIds());
+        mdCatalog.enrichCatalogRows(context, existDTOs);
 
         if (ObjectUtils.isEmpty(existDTOs)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_found_data_delete);
@@ -206,10 +211,7 @@ public class LotTransactionMobileService {
         }
 
         // Lay va xu lu danh sach Item
-        Map<String, Item> itemByMap;
-        try (Stream<Item> stream = itemService.findItemByCodes(context, itemCodes)) {
-            itemByMap = stream.collect(Collectors.toMap(Item::getCode, item -> item, (existing, replacement) -> existing));
-        }
+        Map<String, ItemDTO> itemByMap = mdCatalog.itemsByCodes(context, itemCodes);
 
         // Lay va xu lu danh sach Lot
         Map<String, LotMaster> lotByMap;
@@ -224,7 +226,7 @@ public class LotTransactionMobileService {
 
             LotTransaction transaction = existTransactionByMap.get(id);
             if (ObjectUtils.isEmpty(transaction)) {
-                Item item = itemByMap.get(dto.getItemCode());
+                ItemDTO item = itemByMap.get(dto.getItemCode());
                 if (ObjectUtils.isEmpty(item)) {
                     handleInfoMessages(
                             showError, infoMessages, id, "item",

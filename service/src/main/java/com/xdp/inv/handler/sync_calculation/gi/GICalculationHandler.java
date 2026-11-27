@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.sync_calculation.gi;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.handler.ref_usage.RefUsageSoProcessor;
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandler;
@@ -235,10 +236,19 @@ public class GICalculationHandler
             Map<String, BigDecimal> totalAvailableMap,
             Map<String, String> pricingMethodByMap,
             Map<Long, String> pricingMethodItemByMap,
-            Map<Long, InvTransactionDTO> invTransactionMap
+            Map<Long, InvTransactionDTO> invTransactionMap,
+            List<LotTransactionDTO> movements
     ) {
-        Map<Long, ItemDTO> items = itemService.findMapByIds(context, itemIds);
+        Map<Long, ItemDTO> items = mdCatalog.itemsWithExchangesByIds(context, itemIds);
         for (LotTransactionDTO tranDTO : lotTransactions) {
+            if (tranDTO == null || tranDTO.getQuantity() == null || tranDTO.getQuantity().signum() < 0) {
+                return ValidateUtils.handleError(validate,
+                        ApplicationConstants.ValidationCode.lot_transaction_validate_quantity_invalid, isThrow);
+            }
+            // Lọc ngay trong vòng chuẩn bị hiện có; dòng lô 0 không tạo khóa, resolve giá hoặc ghi lại.
+            if (tranDTO.getQuantity().signum() == 0) {
+                continue;
+            }
             ItemDTO item = items.get(tranDTO.getItemId());
             ApplicationConstants.ValidationCode itemError = ValidateUtils.inventoryItemError(item);
             if (itemError != null) {
@@ -266,7 +276,7 @@ public class GICalculationHandler
             Optional.ofNullable(tranDTO.getLotId()).ifPresent(lotIds::add);
 
             if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
-                BigDecimal baseQty = itemExchangeService.convertQuantity(
+                BigDecimal baseQty = mdItemExchangeService.convertQuantity(
                         tranDTO.getItemId(),
                         tranDTO.getUnit(),
                         tranDTO.getUnitBase(),
@@ -276,8 +286,8 @@ public class GICalculationHandler
 
                 tranDTO.setUnit(tranDTO.getUnitBase());
                 tranDTO.setQuantity(baseQty);
-            } else if (tranDTO.getUnitBase() != null && itemExchangeService != null) {
-                itemExchangeService.convertQuantity(
+            } else if (tranDTO.getUnitBase() != null && mdItemExchangeService != null) {
+                mdItemExchangeService.convertQuantity(
                         tranDTO.getItemId(), tranDTO.getUnit(),
                         tranDTO.getUnitBase(), tranDTO.getQuantity(), item);
             }
@@ -298,6 +308,11 @@ public class GICalculationHandler
             pricingMethodItemByMap.put(tranDTO.getItemId(), tranDTO.getPricingMethod());
 
             lastLotTransactionMap.put(itemSiteKey, tranDTO);
+            movements.add(tranDTO);
+        }
+        if (movements.isEmpty()) {
+            return ValidateUtils.handleError(validate,
+                    ApplicationConstants.ValidationCode.lot_transaction_validate_quantity_invalid, isThrow);
         }
         return validate;
     }
@@ -556,12 +571,9 @@ public class GICalculationHandler
     private void resolveStandardCostFromSourceLayers(
             RequestContext context,
             List<LotTransactionDTO> lotTransactions,
-            Map<Long, InvTransactionDTO> invTransactionMap
+            Map<Long, InvTransactionDTO> invTransactionMap,
+            Set<Long> lotIds
     ) {
-        Set<Long> lotIds = lotTransactions.stream()
-                .map(LotTransactionDTO::getLotId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
         if (lotIds.isEmpty()) {
             return;
         }
@@ -727,8 +739,6 @@ public class GICalculationHandler
         Set<Long> itemIds = new HashSet<>();
         Map<Long, InvTransactionDTO> invTransactionMap = buildTransactionMap(invTransactions, itemIds);
 
-        resolveStandardCostFromSourceLayers(context, lotTransactions, invTransactionMap);
-
         boolean isCompany = configService.isCompany(context);
 
         List<ItemWarehouseHistoryDTO> processItemWarehouseHistories = new ArrayList<>();
@@ -754,6 +764,7 @@ public class GICalculationHandler
         Map<String, String> pricingMethodByMap = new HashMap<>();
         Map<Long, String> pricingMethodItemByMap = new HashMap<>();
 
+        List<LotTransactionDTO> movements = new ArrayList<>();
         Map<String, Object> unitValidation = prepareLotTransactionData(
                 context,
                 lotTransactions,
@@ -771,11 +782,16 @@ public class GICalculationHandler
                 totalAvailableByMap,
                 pricingMethodByMap,
                 pricingMethodItemByMap,
-                invTransactionMap);
+                invTransactionMap,
+                movements);
+        lotTransactions = movements;
+        result.setLotTransactions(movements);
         result.setValidate(unitValidation);
         if ("error".equals(unitValidation.get("status"))) {
             return;
         }
+
+        resolveStandardCostFromSourceLayers(context, lotTransactions, invTransactionMap, lotIds);
 
         Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap = itemWarehouseService.getItemWarehouseDTOByIdsMap(
                 context, siteIds, warehouseIds, locationIds, itemIds);

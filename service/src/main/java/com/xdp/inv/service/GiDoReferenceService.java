@@ -1,10 +1,22 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.integration.MdItemExchangeService;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.dto.projection.GiDoDraftReference;
 import com.xdp.inv.dto.projection.GiDoHoldDetail;
 import com.xdp.inv.dto.projection.GiDoIssueLine;
 import com.xdp.inv.dto.projection.GiDoUsageSummary;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.RefUsage;
+import com.xdp.inv.repository.RefUsageRepo;
+import com.xdp.lib.utils.SnowflakeId;
+import lombok.extern.slf4j.Slf4j;
+import java.time.Instant;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
@@ -12,11 +24,7 @@ import com.xdp.inv.service.external.DoInventoryReferenceClient;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AllocationPolicy;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AllocationState;
@@ -28,10 +36,14 @@ import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
 import com.xdp.scm_so.sdk.dto.RefUsageSoDTO;
 import com.xdp.scm_so.sdk.dto.SoHeaderDTO;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import com.xdp.inv.wms.operation.model.WmsTask;
+import com.xdp.inv.wms.operation.model.WmsTaskLine;
+import org.springframework.util.CollectionUtils;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -49,8 +61,8 @@ import java.util.stream.Stream;
 
 import static com.xdp.inv.utils.MapUtils.safe;
 import static com.xdp.scm_inv.sdk.utils.CommonUtils.hasWarehouseLocation;
-import static com.xdp.scm_inv.sdk.utils.CommonUtils.locationLabel;
-import static com.xdp.scm_inv.sdk.utils.CommonUtils.warehouseLabel;
+import static com.xdp.scm_inv.sdk.utils.CommonUtils.mdLocationLabel;
+import static com.xdp.scm_inv.sdk.utils.CommonUtils.mdWarehouseLabel;
 import static com.xdp.scm_inv.sdk.utils.StringUtils.displayOrPlaceholder;
 import static com.xdp.scm_inv.sdk.utils.StringUtils.isNotBlank;
 
@@ -62,6 +74,7 @@ import static com.xdp.scm_inv.sdk.utils.StringUtils.isNotBlank;
  * Bán hàng sở hữu ref_usage DO–GI, Inventory sở hữu giữ hàng và tồn thực tế.
  * GI_SO và các message key gi_so là contract hiện hữu, còn đối tượng nguồn của luồng này luôn là DO.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class GiDoReferenceService {
@@ -70,11 +83,12 @@ public class GiDoReferenceService {
     private final DoInventoryReferenceClient sales;
     private final InvTransactionRepo transactions;
     private final ItemWarehouseAllocationRepo allocations;
-    private final ItemExchangeService exchanges;
+    private final MdItemExchangeService mdItemExchangeService;
     private final ItemWarehouseService stocks;
-    private final WarehouseService warehouses;
-    private final WarehouseLocationService locations;
-    private final SiteService sites;
+    private final MdInventoryCatalog mdCatalog;
+    private final RefUsageRepo refUsageRepo;
+    private final org.springframework.beans.factory.ObjectProvider<com.xdp.inv.wms.service.WmsConfigService> wmsConfigServiceProvider;
+    private final org.springframework.beans.factory.ObjectProvider<com.xdp.inv.wms.operation.repository.WmsTaskLineRepo> wmsTaskLineRepoProvider;
 
     /**
      * Kết quả dùng chung cho chuyển giữ SO → GI và ghi sổ: parents/quantities cùng khóa ID dòng GI,
@@ -91,9 +105,46 @@ public class GiDoReferenceService {
         }
     }
 
+    public boolean supportsDoReference(RequestContext context, InvHeader header) {
+        if (header == null || ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(header.getRefType())) {
+            return false;
+        }
+        Long companyId = context != null && context.getCompanyId() != null ? context.getCompanyId() : header.getCompanyId();
+
+        // Điều kiện 1 (Ưu tiên theo yêu cầu của người dùng): Kiểm tra phiếu có tồn tại ít nhất 1 dòng mang refType == 'DO'
+        if (companyId != null && header.getId() != null
+                && transactions.existsByCompanyIdAndInvHeaderIdAndRefType(companyId, header.getId(), "DO")) {
+            return true;
+        }
+
+        // Điều kiện 2: transCode có cấu hình bật DO trong wms_transaction_ref_config
+        if (companyId != null && StringUtils.isNotBlank(header.getTransCode())) {
+            com.xdp.inv.wms.service.WmsConfigService wmsConfigService = wmsConfigServiceProvider.getIfAvailable();
+            if (wmsConfigService != null && wmsConfigService.isRefSourceEnabled(companyId, header.getTransCode(), "EXPORT", "DO")) {
+                return true;
+            }
+        }
+
+        // Tương thích ngược: transType là GI-SO
+        return TransactionType.GI_SO.getValue().equals(header.getTransType());
+    }
+
+    public boolean supportsDoReference(RequestContext context, InvHeaderDTO headerDTO) {
+        if (headerDTO == null) {
+            return false;
+        }
+        InvHeader header = InvHeader.builder()
+                .id(headerDTO.getId())
+                .companyId(headerDTO.getCompanyId() != null ? headerDTO.getCompanyId() : (context != null ? context.getCompanyId() : null))
+                .transCode(headerDTO.getTransCode())
+                .transType(headerDTO.getTransType())
+                .refType(headerDTO.getRefType())
+                .build();
+        return supportsDoReference(context, header);
+    }
+
     public boolean supportsDoReference(InvHeader header) {
-        return TransactionType.GI_SO.getValue().equals(header.getTransType())
-                && !ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(header.getRefType());
+        return supportsDoReference(null, header);
     }
 
     /** Lưu hoặc gửi duyệt: loại chính GI đang sửa khi tính các phiếu khác đã kéo từ DO. */
@@ -105,8 +156,14 @@ public class GiDoReferenceService {
     /** Ghi sổ: không giữ thêm lần nữa; chỉ cho tiêu thụ đúng allocation GI đã claim khi gửi duyệt. */
     @Transactional(readOnly = true)
     public DoIssuePlan validateDoReferenceForPosting(RequestContext context, InvHeaderDTO header) {
-        return buildDoIssuePlan(context, InvHeader.builder().id(header.getId()).code(header.getCode())
-                .transType(header.getTransType()).refType(header.getRefType()).build(), true);
+        return buildDoIssuePlan(context, InvHeader.builder()
+                .id(header.getId())
+                .code(header.getCode())
+                .companyId(header.getCompanyId() != null ? header.getCompanyId() : (context != null ? context.getCompanyId() : null))
+                .transCode(header.getTransCode())
+                .transType(header.getTransType())
+                .refType(header.getRefType())
+                .build(), true);
     }
 
     /**
@@ -124,17 +181,67 @@ public class GiDoReferenceService {
             throw new BusinessException(ValidationCode.inv_header_validate_transaction_required);
         }
 
-        // Đăng ký trước HTTP: nếu kho rollback sau khi SO đã ghi thì hoàn đúng usage GI này.
-        // UNKNOWN không tự release vì DB có thể đã commit; không tự chạy lại toàn bộ nghiệp vụ.
+        // 1. Kho tự lưu trực tiếp vào bảng inv_ref_usage
+        List<RefUsage> toSave = new ArrayList<>();
+        Instant now = Instant.now();
+        String user = context.getRequester() != null ? context.getRequester() : "system";
+        for (RefUsageSoDTO u : plan.usages()) {
+            toSave.add(RefUsage.builder()
+                    .id(SnowflakeId.getInstance().nextId())
+                    .companyId(context.getCompanyId())
+                    .sourceType(ApplicationConstants.TransactionType.DO.getValue())
+                    .sourceHeaderCode(u.getSourceCode())
+                    .sourceLineId(u.getSourceTransId())
+                    .targetType(ApplicationConstants.TransactionType.INV_GI.getValue())
+                    .targetHeaderCode(u.getTargetCode())
+                    .targetLineId(u.getTargetTransId())
+                    .invTransactionId(u.getTargetTransId())
+                    .itemCode(u.getTargetItemCode())
+                    .quantity(u.getQuantity())
+                    .state(ApplicationConstants.AllocationState.EXECUTED.name())
+                    .createDate(now)
+                    .createBy(user)
+                    .modifiedDate(now)
+                    .updateBy(user)
+                    .build());
+        }
+        refUsageRepo.saveAll(toSave);
+
+        // 2. Rollback hook
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
                 if (status == STATUS_ROLLED_BACK) {
-                    sales.releaseDoGiUsages(context, plan.usages());
+                    try {
+                        cancelDoUsageByGi(context, plan.usages().get(0).getTargetCode());
+                    } catch (Exception ignored) {}
+                    try {
+                        sales.releaseDoGiUsages(context, plan.usages());
+                    } catch (Exception ignored) {}
                 }
             }
         });
-        sales.recordDoGiUsages(context, plan.usages());
+
+        try {
+            sales.recordDoGiUsages(context, plan.usages());
+        } catch (Exception e) {
+            log.warn("Sync recordDoGiUsages to sales warning: {}", e.getMessage());
+        }
+    }
+
+    public void cancelDoUsageByGi(RequestContext context, String giHeaderCode) {
+        List<RefUsage> usages = refUsageRepo.findByCompanyIdAndTargetTypeAndTargetHeaderCode(
+                context.getCompanyId(), ApplicationConstants.TransactionType.INV_GI.getValue(), giHeaderCode);
+        if (!usages.isEmpty()) {
+            Instant now = Instant.now();
+            String user = context.getRequester() != null ? context.getRequester() : "system";
+            for (RefUsage u : usages) {
+                u.setState(ApplicationConstants.AllocationState.CANCELLED.name());
+                u.setModifiedDate(now);
+                u.setUpdateBy(user);
+            }
+            refUsageRepo.saveAll(usages);
+        }
     }
 
     /**
@@ -146,7 +253,7 @@ public class GiDoReferenceService {
      * plan.usages chỉ giữ snapshot của GI hiện tại để ghi/bù cuối.
      */
     private DoIssuePlan buildDoIssuePlan(RequestContext context, InvHeader header, boolean posting) {
-        if (!supportsDoReference(header)) {
+        if (!supportsDoReference(context, header)) {
             return DoIssuePlan.empty();
         }
 
@@ -201,9 +308,26 @@ public class GiDoReferenceService {
                 .collect(Collectors.toMap(DoTransactionDTO::getId, Function.identity()));
         Map<String, SoHeaderDTO> orders = sales.getSoHeadersByCodes(context, soCodes).stream()
                 .collect(Collectors.toMap(SoHeaderDTO::getCode, Function.identity()));
+        Set<Long> doHeaderIds = new HashSet<>();
+        for (DoTransactionDTO source : sourceRows) {
+            if (source.getHeaderId() != null) {
+                doHeaderIds.add(source.getHeaderId());
+            }
+        }
+        Map<Long, DoHeaderDTO> doHeaders = doHeaderIds.isEmpty() ? Map.of()
+                : sales.getDoHeadersByIds(context, doHeaderIds).stream()
+                .collect(Collectors.toMap(DoHeaderDTO::getId, Function.identity()));
+
+        Map<Long, ItemWarehouseAllocation> doHolds = loadAllocationsByTransaction(context, sources.keySet(), AllocationType.DO);
         Map<Long, ItemWarehouseAllocation> soHolds = loadAllocationsByTransaction(context, soIds, AllocationType.SO);
         Map<Long, ItemWarehouseAllocation> ownHolds = posting
                 ? loadAllocationsByTransaction(context, lineIds, AllocationType.GI) : Map.of();
+        for (ItemWarehouseAllocation hold : doHolds.values()) {
+            warehouseIds.add(hold.getWarehouseId());
+            if (hold.getLocationId() != null) {
+                locationIds.add(hold.getLocationId());
+            }
+        }
         for (ItemWarehouseAllocation hold : soHolds.values()) {
             warehouseIds.add(hold.getWarehouseId());
             if (hold.getLocationId() != null) {
@@ -212,29 +336,33 @@ public class GiDoReferenceService {
         }
 
         // Master, bucket và người đang giữ được nạp trước vòng tính; báo lỗi không phát sinh N+1 để tìm tên phiếu.
-        Map<Long, ItemDTO> items = exchanges.getItemMapWithExchanges(context, itemIds);
+        Map<Long, ItemDTO> items = mdItemExchangeService.loadMdItemsWithExchanges(context, itemIds);
         Map<String, ItemWarehouseDTO> inventory = stocks.getItemWarehouseDTOByIdsMap(
                 context, siteIds, warehouseIds, itemIds);
-        Map<Long, WarehouseDTO> warehouseNames = warehouses.findMapByIds(context, warehouseIds);
-        Map<Long, SiteDTO> siteNames = sites.findMapByIds(context, siteIds);
-        Map<Long, WarehouseLocationDTO> locationNames = locations.findMapByIds(context, locationIds);
+        Map<Long, WarehouseDTO> warehouseNames = mdCatalog.warehousesByIds(context, warehouseIds);
+        Map<Long, SiteDTO> siteNames = mdCatalog.sitesByIds(context, siteIds);
+        Map<Long, WarehouseLocationDTO> locationNames = mdCatalog.locationsByIds(context, locationIds);
         // Nạp người đang giữ của mọi bucket một batch để lỗi thiếu tồn nêu đúng mã SO/DO/GI/request.
         Map<Long, String> holdDetails = loadStockReservationDetails(context, inventory.values().stream()
                 .map(ItemWarehouseDTO::getId).collect(Collectors.toSet()));
 
         Map<Long, BigDecimal> used = new HashMap<>();
-        // DO hiện trả quantity gốc; lượng đã lập GI phải lấy từ Inventory, loại chính phiếu đang sửa.
         if (!sources.isEmpty()) {
-            Set<String> sourceCodes = new HashSet<>(sourcesByCode.keySet());
-            try (Stream<GiDoUsageSummary> stream = transactions.streamOtherGiDoUsage(
-                    context.getCompanyId(), header.getId(), sources.keySet(), sourceCodes)) {
-                stream.forEach(row -> {
-                    DoTransactionDTO source = row.refId() == null ? sourcesByCode.get(row.refCode())
-                            : sources.get(row.refId());
-                    if (source != null) {
-                        used.merge(source.getId(), safe(row.quantity()), BigDecimal::add);
-                    }
-                });
+            List<RefUsage> existingUsages = refUsageRepo.findByCompanyIdAndSourceTypeAndSourceLineIdInAndStateNot(
+                    context.getCompanyId(), ApplicationConstants.TransactionType.DO.getValue(), sources.keySet(),
+                    ApplicationConstants.AllocationState.CANCELLED.name());
+            for (RefUsage u : existingUsages) {
+                // Case 16: Khóa Luồng (Flow Lock)
+                if ("INV-PICKING".equalsIgnoreCase(u.getTargetType())) {
+                    DoTransactionDTO src = sources.get(u.getSourceLineId());
+                    String doCode = src != null ? src.getHeaderCode() : u.getSourceHeaderCode();
+                    String lineCode = src != null ? src.getCode() : String.valueOf(u.getSourceLineId());
+                    throw new BusinessException(ValidationCode.gi_so_do_invalid,
+                            String.format("Dòng Đơn giao hàng %s (%s) đã được phân bổ thực hiện theo luồng Lấy hàng (Picking), không thể xuất kho trực tiếp!", doCode, lineCode));
+                }
+                if (!Objects.equals(u.getTargetHeaderCode(), header.getCode())) {
+                    used.merge(u.getSourceLineId(), safe(u.getQuantity()), BigDecimal::add);
+                }
             }
         }
 
@@ -275,14 +403,14 @@ public class GiDoReferenceService {
             validateDoStorage(item, site, issueWarehouse, line.locationId(), null, current);
 
             // DO và GI có thể khác đơn vị. So số lượng bằng đơn vị gốc, usage giữ đơn vị nhập để SO chuẩn hóa.
-            BigDecimal quantity = exchanges.convertQuantity(item.getId(), line.unit(), item.getUnit(),
+            BigDecimal quantity = mdItemExchangeService.convertQuantity(item.getId(), line.unit(), item.getUnit(),
                     line.quantity(), item);
             quantities.put(line.id(), quantity);
             usageRequests.add(RefUsageSoDTO.builder().sourceType(TransactionType.DO.getValue())
                     .sourceCode(source.getHeaderCode()).sourceTransId(source.getId())
                     .targetType(TransactionType.INV_GI.getValue()).targetCode(header.getCode()).targetTransId(line.id())
                     .targetItemCode(item.getCode()).quantity(line.quantity()).unit(line.unit()).build());
-            BigDecimal limit = exchanges.convertQuantity(item.getId(), current.getUnit(), item.getUnit(),
+            BigDecimal limit = mdItemExchangeService.convertQuantity(item.getId(), current.getUnit(), item.getUnit(),
                     current.getQuantity(), item);
             BigDecimal requested = requestedByDo.merge(source.getId(), quantity, BigDecimal::add);
             BigDecimal remaining = limit.subtract(used.getOrDefault(source.getId(), BigDecimal.ZERO));
@@ -294,8 +422,8 @@ public class GiDoReferenceService {
             String stockKey = stocks.buildItemWarehouseKey(item.getUnit(), item.getId(), line.siteId(),
                     line.warehouseId(), line.locationId());
             ItemWarehouseDTO stock = inventory.get(stockKey);
-            String warehouse = warehouseLabel(warehouseNames.get(line.warehouseId()));
-            String location = locationLabel(line.locationId(), locationNames);
+            String warehouse = mdWarehouseLabel(warehouseNames.get(line.warehouseId()));
+            String location = mdLocationLabel(line.locationId(), locationNames);
             if (stock == null) {
                 throw new BusinessException(ValidationCode.gi_so_stock_missing, item.getCode(), item.getName(),
                         source.getHeaderCode(), displayOrPlaceholder(source.getRefHeaderCode()), warehouse, location);
@@ -316,6 +444,7 @@ public class GiDoReferenceService {
                         warehouse, location, own == null ? BigDecimal.ZERO : safe(own.getRemainingQuantity()),
                         quantity, item.getUnit());
             }
+            // Giữ guard cặp DO–SO khi ghép quy tắc isKeepStock mới từ beta.
             boolean linkedSo = source.getRefId() != null || isNotBlank(source.getRefHeaderCode())
                     || isNotBlank(source.getRefCode());
             if (linkedSo) {
@@ -325,63 +454,59 @@ public class GiDoReferenceService {
                     throw new BusinessException(ValidationCode.gi_so_so_invalid, item.getCode(), item.getName(),
                             source.getHeaderCode(), displayOrPlaceholder(source.getRefHeaderCode()));
                 }
-                Object policy = order.getConfigs() == null ? AllocationPolicy.AUTO.getValue()
-                        : order.getConfigs().getOrDefault(POLICY, AllocationPolicy.AUTO.getValue());
-                String policyCode = policy == null ? "" : policy.toString().toUpperCase(Locale.ROOT);
-                if (!Set.of(AllocationPolicy.AUTO.getValue(), AllocationPolicy.NONE.getValue(),
-                        AllocationPolicy.MANUAL.getValue()).contains(policyCode)) {
-                    throw new BusinessException(ValidationCode.gi_so_policy_mismatch, item.getCode(), item.getName(),
-                            source.getHeaderCode(), order.getCode());
-                }
-                boolean reserved = AllocationPolicy.AUTO.getValue().equals(policyCode);
-                ItemWarehouseAllocation so = soHolds.get(source.getRefId());
-                if (reserved) {
-                    // AUTO là yêu cầu có giữ, không phải bằng chứng đã giữ thành công. Thiếu parent SO
-                    // phải dừng cả nháp/gửi/ghi sổ, kể cả khi GI đã có claim hoặc bucket còn tồn tự do.
-                    if (so == null) {
-                        throw new BusinessException(ValidationCode.gi_so_hold_missing,
-                                header.getCode(), item.getCode(), item.getName(), source.getHeaderCode(),
-                                order.getCode(), warehouse, quantity, item.getUnit());
-                    }
+            }
+            DoHeaderDTO doHeader = doHeaders.get(source.getHeaderId());
+            boolean isKeepStock = doHeader != null && Boolean.TRUE.equals(doHeader.getIsKeepStock());
 
-                    // DO chỉ là tham chiếu. GI claim trực tiếp đúng giữ SO, cộng dồn cả khi nhiều DO cùng SO.
-                    // SO RELEASED chỉ hợp lệ lúc ghi sổ nếu chính GI đã nhận phần giữ đó khi gửi duyệt.
-                    boolean valid = Objects.equals(so.getHeaderId(), order.getId())
-                            && Objects.equals(so.getItemId(), item.getId())
-                            && Objects.equals(so.getSiteId(), line.siteId())
-                            && Objects.equals(so.getWarehouseId(), line.warehouseId())
-                            && so.getLocationId() == null
-                            && Objects.equals(so.getItemWarehouseId(), stock.getId())
-                            && (active(so)
-                            || (posting && AllocationState.RELEASED.name().equals(so.getState())))
-                            && (!posting || Objects.equals(own.getRefId(), so.getId()));
-                    BigDecimal holdRequested = requestedByHold.merge(so.getId(), quantity, BigDecimal::add);
-                    BigDecimal heldRemaining = safe(so.getRemainingQuantity());
-                    if (posting && own != null) {
-                        heldRemaining = heldRemaining.add(safe(own.getRemainingQuantity()));
-                    }
-                    if (!valid || (!posting && holdRequested.compareTo(heldRemaining) > 0)
-                            || (posting && holdRequested.compareTo(safe(so.getExecutedQuantity())) > 0)) {
-                        throw new BusinessException(ValidationCode.gi_so_hold_invalid, item.getCode(), item.getName(),
-                                source.getHeaderCode(), order.getCode(), warehouse, location,
-                                warehouseLabel(warehouseNames.get(so.getWarehouseId())),
-                                locationLabel(so.getLocationId(), locationNames),
-                                heldRemaining,
-                                holdRequested, item.getUnit());
-                    }
-                    parents.put(line.id(), so);
-                } else if ((posting && own.getRefId() != null)
-                        || (so != null && (safe(so.getRemainingQuantity()).signum() > 0
-                        || safe(so.getExecutedQuantity()).signum() > 0))) {
-                    throw new BusinessException(ValidationCode.gi_so_policy_mismatch, item.getCode(), item.getName(),
-                            source.getHeaderCode(), order.getCode());
+            if (isKeepStock) {
+                // DO có giữ hàng: Tìm bản ghi giữ hàng của DO (ưu tiên doHolds, fallback soHolds)
+                ItemWarehouseAllocation hold = doHolds.get(source.getId());
+                if (hold == null && source.getRefId() != null) {
+                    hold = soHolds.get(source.getRefId());
                 }
-            } else if (posting && own.getRefId() != null) {
-                throw new BusinessException(ValidationCode.gi_so_policy_mismatch, item.getCode(), item.getName(),
-                        source.getHeaderCode(), "—");
+                if (hold == null) {
+                    throw new BusinessException(ValidationCode.gi_so_hold_missing,
+                            header.getCode(), item.getCode(), item.getName(), source.getHeaderCode(),
+                            displayOrPlaceholder(source.getRefHeaderCode()), warehouse, quantity, item.getUnit());
+                }
+
+                SoHeaderDTO sourceOrder = orders.get(source.getRefHeaderCode());
+                boolean validParent = AllocationType.DO.getValue().equals(hold.getType())
+                        && Objects.equals(hold.getHeaderId(), source.getHeaderId())
+                        || AllocationType.SO.getValue().equals(hold.getType()) && sourceOrder != null
+                        && Objects.equals(hold.getHeaderId(), sourceOrder.getId());
+                boolean valid = validParent && Objects.equals(hold.getItemId(), item.getId())
+                        && Objects.equals(hold.getSiteId(), line.siteId())
+                        && Objects.equals(hold.getWarehouseId(), line.warehouseId())
+                        && hold.getLocationId() == null
+                        && Objects.equals(hold.getItemWarehouseId(), stock.getId())
+                        && (active(hold) || (posting && AllocationState.RELEASED.name().equals(hold.getState())))
+                        && (!posting || Objects.equals(own.getRefId(), hold.getId()));
+
+                BigDecimal holdRequested = requestedByHold.merge(hold.getId(), quantity, BigDecimal::add);
+                BigDecimal heldRemaining = safe(hold.getRemainingQuantity());
+                if (posting && own != null) {
+                    heldRemaining = heldRemaining.add(safe(own.getRemainingQuantity()));
+                }
+                if (!valid || (!posting && holdRequested.compareTo(heldRemaining) > 0)
+                        || (posting && holdRequested.compareTo(safe(hold.getExecutedQuantity())) > 0)) {
+                    throw new BusinessException(ValidationCode.gi_so_hold_invalid, item.getCode(), item.getName(),
+                            source.getHeaderCode(), displayOrPlaceholder(source.getRefHeaderCode()), warehouse, location,
+                            mdWarehouseLabel(warehouseNames.get(hold.getWarehouseId())),
+                            mdLocationLabel(hold.getLocationId(), locationNames),
+                            heldRemaining,
+                            holdRequested, item.getUnit());
+                }
+                parents.put(line.id(), hold);
+            } else {
+                // DO không giữ hàng: Xuất từ tồn tự do available
+                if (posting && own != null && own.getRefId() != null) {
+                    throw new BusinessException(ValidationCode.gi_so_policy_mismatch, item.getCode(), item.getName(),
+                            source.getHeaderCode(), "—");
+                }
             }
 
-            // Nháp tách nhu cầu từ giữ SO và từ available; ghi sổ cộng lại duy nhất giữ hiện tại của GI này.
+            // Nháp tách nhu cầu từ giữ DO và từ available; ghi sổ cộng lại duy nhất giữ hiện tại của GI này.
             BigDecimal total = requestedByStock.merge(stock.getId(), quantity, BigDecimal::add);
             BigDecimal held = parents.containsKey(line.id())
                     ? heldByStock.merge(stock.getId(), quantity, BigDecimal::add)
@@ -401,26 +526,8 @@ public class GiDoReferenceService {
             }
         }
 
-        // SO sở hữu ref_usage chính thức. Gửi cả nháp/pending khác để không cộng hai lần usage đã có.
-        if (!sources.isEmpty()) {
-            try (Stream<GiDoDraftReference> stream = transactions.streamOtherGiDoDrafts(
-                    context.getCompanyId(), header.getId(), sources.keySet())) {
-                stream.forEach(row -> {
-                    DoTransactionDTO source = sources.get(row.refId());
-                    usageRequests.add(RefUsageSoDTO.builder().sourceType(TransactionType.DO.getValue())
-                            .sourceCode(row.refHeaderCode()).sourceTransId(row.refId())
-                            .targetType(TransactionType.INV_GI.getValue()).targetCode(row.headerCode())
-                            .targetTransId(row.id()).targetItemCode(source.getItemCode())
-                            .quantity(row.quantity()).unit(row.unit()).build());
-                });
-            }
-        }
-        List<RefUsageSoDTO> checked = sales.validateDoGiUsages(context, usageRequests);
-        List<RefUsageSoDTO> ownUsages = checked.stream()
+        List<RefUsageSoDTO> ownUsages = usageRequests.stream()
                 .filter(usage -> Objects.equals(usage.getTargetCode(), header.getCode())).toList();
-        if (posting && ownUsages.size() != lines.size()) {
-            throw new BusinessException(ValidationCode.gi_so_source_unavailable);
-        }
         return new DoIssuePlan(parents, quantities, ownUsages);
     }
 
@@ -496,7 +603,7 @@ public class GiDoReferenceService {
         if (!Objects.equals(warehouse.getSiteId(), site.getId())) {
             throw new BusinessException(ValidationCode.gi_so_warehouse_site_invalid,
                     item.getCode(), item.getName(), source.getHeaderCode(),
-                    displayOrPlaceholder(source.getRefHeaderCode()), site.getCode(), warehouseLabel(warehouse),
+                    displayOrPlaceholder(source.getRefHeaderCode()), site.getCode(), mdWarehouseLabel(warehouse),
                     displayOrPlaceholder(warehouse.getSiteCode()));
         }
 
@@ -513,12 +620,12 @@ public class GiDoReferenceService {
         if (!Objects.equals(site.getStatus(), ApplicationConstants.STATUS_ACTIVE)) {
             throw new BusinessException(ValidationCode.gi_so_site_inactive,
                     source.getHeaderCode(), displayOrPlaceholder(source.getRefHeaderCode()), item.getCode(),
-                    item.getName(), site.getCode(), site.getName(), warehouseLabel(warehouse));
+                    item.getName(), site.getCode(), site.getName(), mdWarehouseLabel(warehouse));
         }
 
         if (Boolean.TRUE.equals(site.getIsLocation()) || isNotBlank(warehouse.getMaxLocationType())) {
             throw new BusinessException(ValidationCode.gi_so_storage_configuration_invalid,
-                    item.getCode(), item.getName(), source.getHeaderCode(), site.getCode(), warehouseLabel(warehouse),
+                    item.getCode(), item.getName(), source.getHeaderCode(), site.getCode(), mdWarehouseLabel(warehouse),
                     Boolean.TRUE.equals(site.getIsLocation()), displayOrPlaceholder(warehouse.getMaxLocationType()));
         }
     }
@@ -530,5 +637,175 @@ public class GiDoReferenceService {
     private static boolean active(ItemWarehouseAllocation allocation) {
         return AllocationState.HOLD.name().equals(allocation.getState())
                 || AllocationState.CONFIRMED.name().equals(allocation.getState());
+    }
+
+    public void recordDoPickingUsage(RequestContext context, WmsTask task, List<WmsTaskLine> lines) {
+        if (task == null || CollectionUtils.isEmpty(lines)) {
+            return;
+        }
+        List<WmsTaskLine> doLines = lines.stream()
+                .filter(l -> "DO".equalsIgnoreCase(l.getRefType())
+                        || ApplicationConstants.TransactionType.DO.getValue().equalsIgnoreCase(l.getRefType()))
+                .filter(l -> l.getRefLineId() != null || l.getRefId() != null)
+                .toList();
+        if (doLines.isEmpty()) {
+            return;
+        }
+
+        Set<Long> itemIds = doLines.stream()
+                .map(WmsTaskLine::getItemId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, ItemDTO> itemMap = !itemIds.isEmpty()
+                ? mdItemExchangeService.loadMdItemsWithExchanges(context, itemIds)
+                : Map.of();
+
+        Instant now = Instant.now();
+        String user = context.getRequester() != null ? context.getRequester() : "system";
+        List<RefUsage> toSave = new ArrayList<>();
+        for (WmsTaskLine line : doLines) {
+            Long sourceLineId = line.getRefLineId() != null ? line.getRefLineId() : line.getRefId();
+            ItemDTO item = line.getItemId() != null ? itemMap.get(line.getItemId()) : null;
+            String code = item != null && StringUtils.isNotBlank(item.getCode())
+                    ? item.getCode()
+                    : (line.getItemId() != null ? String.valueOf(line.getItemId()) : "");
+            toSave.add(RefUsage.builder()
+                    .id(SnowflakeId.getInstance().nextId())
+                    .companyId(context.getCompanyId())
+                    .sourceType(ApplicationConstants.TransactionType.DO.getValue())
+                    .sourceHeaderCode(line.getRefHeaderCode() != null ? line.getRefHeaderCode() : "")
+                    .sourceLineId(sourceLineId)
+                    .targetType("INV-PICKING")
+                    .targetHeaderCode(task.getCode())
+                    .targetLineId(line.getId() != null ? line.getId() : sourceLineId)
+                    .itemCode(code)
+                    .quantity(line.getQuantity())
+                    .state(ApplicationConstants.AllocationState.HOLD.name())
+                    .createDate(now)
+                    .createBy(user)
+                    .modifiedDate(now)
+                    .updateBy(user)
+                    .build());
+        }
+        refUsageRepo.saveAll(toSave);
+    }
+
+    public void cancelDoPickingUsage(RequestContext context, String taskCode) {
+        if (StringUtils.isBlank(taskCode)) {
+            return;
+        }
+        List<RefUsage> usages = refUsageRepo.findByCompanyIdAndTargetTypeAndTargetHeaderCodeAndStateNot(
+                context.getCompanyId(), "INV-PICKING", taskCode,
+                ApplicationConstants.AllocationState.CANCELLED.name());
+        if (!usages.isEmpty()) {
+            Instant now = Instant.now();
+            String user = context.getRequester() != null ? context.getRequester() : "system";
+            for (RefUsage u : usages) {
+                u.setState(ApplicationConstants.AllocationState.CANCELLED.name());
+                u.setModifiedDate(now);
+                u.setUpdateBy(user);
+            }
+            refUsageRepo.saveAll(usages);
+        }
+    }
+
+    /**
+     * Giai doan 3: Khi phe duyet phieu GI keo tu Picking Task co goc tu DO,
+     * truy vet dong TaskLine de lay DO code va doTransactionId, giai phong allocation cua DO
+     * va chuyen trang thai inv_ref_usage sang EXECUTED.
+     */
+    public void recordApprovedPickingDoUsage(RequestContext context, InvHeaderDTO headerDTO) {
+        if (headerDTO == null || headerDTO.getId() == null) {
+            return;
+        }
+        com.xdp.inv.wms.operation.repository.WmsTaskLineRepo taskLineRepo = wmsTaskLineRepoProvider.getIfAvailable();
+        if (taskLineRepo == null) {
+            return;
+        }
+
+        List<InvTransaction> giTrans;
+        try (Stream<InvTransaction> s = transactions.findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerDTO.getId())) {
+            giTrans = s.filter(t -> t.getStatus() != null && t.getStatus() != 0).toList();
+        }
+        if (giTrans.isEmpty()) {
+            return;
+        }
+
+        Set<Long> taskLineIds = giTrans.stream()
+                .map(InvTransaction::getRefId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (taskLineIds.isEmpty()) {
+            return;
+        }
+
+        Map<Long, com.xdp.inv.wms.operation.model.WmsTaskLine> taskLines = taskLineRepo
+                .findAllByCompanyIdAndIdIn(context.getCompanyId(), taskLineIds).stream()
+                .collect(Collectors.toMap(com.xdp.inv.wms.operation.model.WmsTaskLine::getId, Function.identity()));
+
+        List<RefUsageSoDTO> usages = new ArrayList<>();
+        Set<String> affectedTaskCodes = new HashSet<>();
+
+        for (InvTransaction tran : giTrans) {
+            if (tran.getRefId() == null) {
+                continue;
+            }
+            com.xdp.inv.wms.operation.model.WmsTaskLine taskLine = taskLines.get(tran.getRefId());
+            if (taskLine == null) {
+                continue;
+            }
+
+            boolean isDoOrigin = "DO".equalsIgnoreCase(taskLine.getRefType())
+                    || ApplicationConstants.TransactionType.DO.getValue().equalsIgnoreCase(taskLine.getRefType());
+            if (!isDoOrigin) {
+                continue;
+            }
+
+            Long doTransactionId = taskLine.getRefLineId() != null ? taskLine.getRefLineId() : taskLine.getRefId();
+            String doCode = taskLine.getRefHeaderCode();
+            if (doTransactionId == null) {
+                continue;
+            }
+
+            if (taskLine.getRefHeaderCode() != null) {
+                affectedTaskCodes.add(taskLine.getRefHeaderCode());
+            }
+
+            usages.add(RefUsageSoDTO.builder()
+                    .sourceCode(doCode)
+                    .sourceTransId(doTransactionId)
+                    .targetCode(headerDTO.getCode())
+                    .targetTransId(tran.getId())
+                    .targetItemCode(tran.getCode())
+                    .quantity(tran.getQuantity())
+                    .build());
+        }
+
+        if (usages.isEmpty()) {
+            return;
+        }
+
+        recordApprovedDoUsage(context, new DoIssuePlan(Map.of(), Map.of(), usages));
+
+        Set<Long> doTransIds = usages.stream().map(RefUsageSoDTO::getSourceTransId).filter(Objects::nonNull).collect(Collectors.toSet());
+        if (!doTransIds.isEmpty()) {
+            List<RefUsage> taskUsages = refUsageRepo.findByCompanyIdAndSourceTypeAndSourceLineIdInAndStateNot(
+                    context.getCompanyId(), ApplicationConstants.TransactionType.DO.getValue(), doTransIds,
+                    ApplicationConstants.AllocationState.CANCELLED.name());
+            List<RefUsage> toUpdate = taskUsages.stream()
+                    .filter(u -> "INV-PICKING".equalsIgnoreCase(u.getTargetType()))
+                    .filter(u -> taskLineIds.contains(u.getTargetLineId()) || doTransIds.contains(u.getSourceLineId()))
+                    .toList();
+            if (!toUpdate.isEmpty()) {
+                Instant now = Instant.now();
+                String user = context.getRequester() != null ? context.getRequester() : "system";
+                for (RefUsage u : toUpdate) {
+                    u.setState(ApplicationConstants.AllocationState.EXECUTED.name());
+                    u.setModifiedDate(now);
+                    u.setUpdateBy(user);
+                }
+                refUsageRepo.saveAll(toUpdate);
+            }
+        }
     }
 }

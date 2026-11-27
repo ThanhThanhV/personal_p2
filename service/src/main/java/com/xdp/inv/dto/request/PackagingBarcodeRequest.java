@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Schema(name = "PackagingBarcodeRequest", description = "Payload quét barcode quy cách")
+@Deprecated(forRemoval = true)
 public class PackagingBarcodeRequest {
 
     @NotBlank

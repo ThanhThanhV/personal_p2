@@ -1,12 +1,12 @@
 package com.xdp.inv.handler.transaction.transfer;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.integration.MasterDataService;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.LotService;
@@ -30,12 +30,13 @@ import java.util.*;
 
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
-/** Xây dựng một InvTransaction và N cặp lot SOURCE/TARGET cho TRANSFER V2. */
+/**
+ * Xây dựng một InvTransaction và N cặp lot SOURCE/TARGET cho TRANSFER V2.
+ */
 @Component
 @RequiredArgsConstructor
 public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTransactionDTO> {
 
-    private final ItemRepo itemRepo;
     private final LotMasterRepo lotMasterRepo;
     private final PackagingResolverService packagingResolverService;
     private final MasterDataService masterDataService;
@@ -65,7 +66,7 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         // refId của dòng vẫn bắt buộc để claim đúng allocation dưới khóa lúc gửi duyệt.
         if (header.getRefCode() != null
                 && header.getRefCode().startsWith(
-                        ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode())) {
+                ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode())) {
             header.setRequestSourceType(
                     ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode());
             header.setRefType(ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode());
@@ -125,7 +126,7 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         }
 
         ApplicationConstants.ValidationCode packagingError =
-                packagingResolverService.resolve(context, header.getTransaction(), request);
+                packagingResolverService.resolve(header.getTransaction(), request, refs.getPackagingSnapshot());
         if (packagingError != null) {
             handleInfoMessages(showError, infoMessages, checkId, "itemPackagingId",
                     packagingError);
@@ -179,19 +180,17 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         request.setQuantity(baseQuantity);
         request.setUnit(baseUnit);
 
-        Item localItem = itemRepo.findByCompanyIdAndId(context.getCompanyId(), item.getId())
-                .orElseThrow(() -> new BusinessException(
-                        ApplicationConstants.ValidationCode.item_not_found_or_inactive));
         // Item quản lý lô luôn phải chọn lô nguồn. Phương pháp giá chỉ quyết định
         // thứ tự phân bổ tự động khi item không quản lý lô.
         boolean specific = requiresSpecificLot(
-                Boolean.TRUE.equals(localItem.getLotManaged()),
+                Boolean.TRUE.equals(item.getLotManaged()),
                 request.getPricingMethod()
         );
 
         List<Allocation> allocations = specific
                 ? allocateSpecific(context, header, request, baseQuantity, refs, checkId, showError, infoMessages)
-                : allocateAutomatically(context, header, request, item, baseQuantity, refs, checkId, showError, infoMessages);
+                : allocateAutomatically(context, header, request, item, baseQuantity, refs, checkId, showError,
+                infoMessages);
         if (allocations.isEmpty() || infoMessages.containsKey(checkId)) {
             return;
         }
@@ -340,7 +339,7 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         }
         loadPendingQuantities(context, header, refs, List.of(lot));
         if (remainingAvailability(refs, lot).compareTo(quantity) < 0) {
-            reportInsufficientAvailability(context, header, refs, List.of(lot), quantity,
+            reportInsufficientAvailability(context, header, request, refs, List.of(lot), quantity,
                     checkId, showError, errors);
             return List.of();
         }
@@ -371,7 +370,9 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         BigDecimal remaining = quantity;
         List<Allocation> result = new ArrayList<>();
         for (LotMaster lot : candidates) {
-            if (remaining.compareTo(BigDecimal.ZERO) <= 0) break;
+            if (remaining.compareTo(BigDecimal.ZERO) <= 0) {
+                break;
+            }
             BigDecimal effectiveAvailable = remainingAvailability(refs, lot).max(BigDecimal.ZERO);
             BigDecimal picked = effectiveAvailable.min(remaining);
             if (picked.compareTo(BigDecimal.ZERO) > 0) {
@@ -380,7 +381,7 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
             }
         }
         if (remaining.compareTo(BigDecimal.ZERO) > 0) {
-            reportInsufficientAvailability(context, header, refs, candidates, quantity,
+            reportInsufficientAvailability(context, header, request, refs, candidates, quantity,
                     checkId, showError, errors);
             return List.of();
         }
@@ -578,7 +579,7 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         return Objects.equals(transaction.getSiteId(), transaction.getToSiteId())
                 && Objects.equals(transaction.getWarehouseId(), transaction.getToWarehouseId())
                 && Objects.equals(normalizeLocation(transaction.getLocationId()),
-                                  normalizeLocation(transaction.getToLocationId()));
+                normalizeLocation(transaction.getToLocationId()));
     }
 
     private boolean matchesSource(InvTransactionDTO transaction, LotMaster lot) {
@@ -586,7 +587,7 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
                 && Objects.equals(transaction.getSiteId(), lot.getSiteId())
                 && Objects.equals(transaction.getWarehouseId(), lot.getWarehouseId())
                 && Objects.equals(normalizeLocation(transaction.getLocationId()),
-                                  normalizeLocation(lot.getLocationId()))
+                normalizeLocation(lot.getLocationId()))
                 && Objects.equals(transaction.getUnit(), lot.getUnit())
                 && Objects.equals(ApplicationConstants.STATUS_ACTIVE, lot.getStatus());
     }
@@ -642,16 +643,18 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
                 .subtract(alreadyAllocated(refs, lot.getId()));
     }
 
-    /** Giữ lỗi theo checkId của dòng; log cùng mã phiếu/lô để đối soát ở backend. */
+    /**
+     * Giữ lỗi theo checkId của dòng; log cùng mã phiếu/lô để đối soát ở backend.
+     */
     private void reportInsufficientAvailability(
-            RequestContext context, InvHeader header, RefTransactionResponse refs,
+            RequestContext context, InvHeader header, InvTransactionDTO request, RefTransactionResponse refs,
             List<LotMaster> lots, BigDecimal quantity, Long checkId,
             boolean showError, Map<Long, List<InfoMessageDTO>> errors
     ) {
         Map<Long, BigDecimal> used = new HashMap<>();
         lots.forEach(lot -> used.put(lot.getId(), alreadyAllocated(refs, lot.getId())));
         Object[] args = TransferAvailabilityDiagnostics.describe(context, header, "SAVE", checkId,
-                lots, refs.getTransferPendingQuantityByLot(), used, quantity, lotTransactionRepo, false);
+                lots, refs.getTransferPendingQuantityByLot(), used, quantity, lotTransactionRepo, false, request);
         handleInfoMessages(showError, errors, checkId, "quantity",
                 ApplicationConstants.ValidationCode.lot_transaction_validate_transfer_availability_conflicts, args);
     }
@@ -669,7 +672,9 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    /** Fail closed nếu Master Data không xác nhận được mã tài khoản. */
+    /**
+     * Fail closed nếu Master Data không xác nhận được mã tài khoản.
+     */
     boolean accountExists(RequestContext context, String accountCode) {
         try {
             return masterDataService.getAccounting(context, accountCode) != null;
@@ -678,11 +683,14 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         }
     }
 
-    private record Allocation(LotMaster lot, BigDecimal quantity) {}
+    private record Allocation(LotMaster lot, BigDecimal quantity) {
+    }
 
-    record UnitConversion(BigDecimal baseQuantity, BigDecimal rate) {}
+    record UnitConversion(BigDecimal baseQuantity, BigDecimal rate) {
+    }
 
-    private record UnitEdge(String unit, BigDecimal rate) {}
+    private record UnitEdge(String unit, BigDecimal rate) {
+    }
 
     @Override
     public void processDelete(

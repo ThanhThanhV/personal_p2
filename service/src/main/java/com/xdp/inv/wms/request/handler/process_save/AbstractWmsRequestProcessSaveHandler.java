@@ -1,11 +1,12 @@
 package com.xdp.inv.wms.request.handler.process_save;
 
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.*;
-import com.xdp.inv.service.ItemService;
-import com.xdp.inv.service.SiteService;
-import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.request.dto.WmsReference;
 import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
@@ -13,9 +14,6 @@ import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.extern.slf4j.Slf4j;
@@ -36,29 +34,17 @@ import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 @Slf4j
 public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequestProcessSaveHandler {
 
-    @Autowired
-    protected ItemRepo itemRepo;
 
-    @Autowired
-    protected WarehouseRepo warehouseRepo;
 
-    @Autowired
-    protected SiteRepo siteRepo;
 
-    @Autowired
-    protected WarehouseLocationRepo warehouseLocationRepo;
 
     @Autowired
     protected LotMasterRepo lotMasterRepo;
 
     @Autowired
-    protected ItemService itemService;
+    protected MdInventoryCatalog mdCatalog;
 
-    @Autowired
-    protected WarehouseService warehouseService;
 
-    @Autowired
-    protected SiteService siteService;
 
     // --- TEMPLATE METHOD VALIDATION FLAGS (OVERRIDABLE BY SUBCLASSES) ---
     protected boolean isValidateItem() {
@@ -304,7 +290,7 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             return;
         }
 
-        WarehouseLocation location = locationId != null
+        WarehouseLocationDTO location = locationId != null
                 ? reference.getLocationMap().get(locationId)
                 : reference.getLocationCodeMap().get(locationCode);
         if (location == null) {
@@ -354,8 +340,7 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
         WmsReference reference = new WmsReference();
 
         if (!itemIds.isEmpty()) {
-            // Validation must use this Inventory database, not cache presence or a remote environment.
-            Map<Long, ItemDTO> items = itemService.findMapByIds(context, itemIds);
+            Map<Long, ItemDTO> items = mdCatalog.itemsWithExchangesByIds(context, itemIds);
             if (items != null) {
                 reference.getItemMap().putAll(items);
                 items.values().forEach(i -> {
@@ -364,7 +349,7 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             }
         }
         if (!itemCodes.isEmpty()) {
-            Map<String, ItemDTO> itemsByCode = itemService.findMapByCodes(context, itemCodes);
+            Map<String, ItemDTO> itemsByCode = mdCatalog.itemsWithExchangesByCodes(context, itemCodes);
             if (itemsByCode != null) {
                 reference.getItemCodeMap().putAll(itemsByCode);
                 itemsByCode.values().forEach(i -> {
@@ -373,7 +358,7 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             }
         }
         if (!warehouseIds.isEmpty()) {
-            Map<Long, WarehouseDTO> warehouses = warehouseService.findMapByIds(context, warehouseIds);
+            Map<Long, WarehouseDTO> warehouses = mdCatalog.warehousesByIds(context, warehouseIds);
             if (warehouses != null) {
                 reference.getWarehouseMap().putAll(warehouses);
                 warehouses.values().forEach(w -> {
@@ -383,7 +368,7 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             }
         }
         if (!warehouseCodes.isEmpty()) {
-            Map<String, WarehouseDTO> whsByCode = warehouseService.findMapByCodes(context, warehouseCodes);
+            Map<String, WarehouseDTO> whsByCode = mdCatalog.warehousesByCodes(context, warehouseCodes);
             if (whsByCode != null) {
                 reference.getWarehouseCodeMap().putAll(whsByCode);
                 whsByCode.values().forEach(w -> {
@@ -393,7 +378,7 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             }
         }
         if (!siteIds.isEmpty()) {
-            Map<Long, SiteDTO> sites = siteService.findMapByIds(context, siteIds);
+            Map<Long, SiteDTO> sites = mdCatalog.sitesByIds(context, siteIds);
             if (sites != null) {
                 reference.getSiteMap().putAll(sites);
                 sites.values().forEach(s -> {
@@ -402,22 +387,20 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             }
         }
         if (!locationIds.isEmpty()) {
-            try (Stream<WarehouseLocation> locations =
-                         warehouseLocationRepo.streamAllByCompanyIdAndIdIn(
-                                 context.getCompanyId(), locationIds)) {
-                locations.forEach(l -> {
-                    reference.getLocationMap().put(l.getId(), l);
-                    if (StringUtils.isNotBlank(l.getCode())) reference.getLocationCodeMap().put(l.getCode(), l);
-                });
-            }
+            mdCatalog.locationsByIds(context, locationIds).forEach((id, location) -> {
+                reference.getLocationMap().put(id, location);
+                if (StringUtils.isNotBlank(location.getCode())) {
+                    reference.getLocationCodeMap().put(location.getCode(), location);
+                }
+            });
         }
         if (!locationCodes.isEmpty()) {
-            try (Stream<WarehouseLocation> locStream = warehouseLocationRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), locationCodes)) {
-                locStream.forEach(l -> {
-                    if (l.getId() != null) reference.getLocationMap().put(l.getId(), l);
-                    if (StringUtils.isNotBlank(l.getCode())) reference.getLocationCodeMap().put(l.getCode(), l);
-                });
-            }
+            mdCatalog.physicalLocationsByCodes(context, locationCodes).forEach((code, location) -> {
+                if (location.getId() != null) {
+                    reference.getLocationMap().put(location.getId(), location);
+                }
+                reference.getLocationCodeMap().put(code, location);
+            });
         }
 
         if (!lotIds.isEmpty()) {
@@ -432,7 +415,7 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             }
         }
         if (!siteCodes.isEmpty()) {
-            Map<String, SiteDTO> sitesByCode = siteService.findMapByCodes(context, siteCodes);
+            Map<String, SiteDTO> sitesByCode = mdCatalog.sitesByCodes(context, siteCodes);
             if (sitesByCode != null) {
                 reference.getSiteCodeMap().putAll(sitesByCode);
                 sitesByCode.values().forEach(site -> {

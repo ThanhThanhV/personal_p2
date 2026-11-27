@@ -1,5 +1,8 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdItemExchangeService;
+
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.projection.PickingLocationStock;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
@@ -27,7 +30,6 @@ import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -93,7 +95,7 @@ class ItemWarehouseAllocationServicePickingTest {
     @Mock
     InvTransactionRepo invTransactionRepo;
     @Mock
-    ItemClient itemClient;
+    MdInventoryCatalog mdCatalog;
     @Mock
     ItemSiteService itemSiteService;
     @Mock
@@ -101,7 +103,7 @@ class ItemWarehouseAllocationServicePickingTest {
     @Mock
     LotService lotService;
     @Mock
-    ItemExchangeService itemExchangeService;
+    MdItemExchangeService mdItemExchangeService;
     @Mock
     ConfigService configService;
     @Mock
@@ -540,7 +542,7 @@ class ItemWarehouseAllocationServicePickingTest {
         when(configService.isCompany(context)).thenReturn(true);
         when(invTransactionRepo.findByCompanyIdAndInvHeaderId(1L, 100L))
                 .thenReturn(Stream.of(transaction));
-        when(itemClient.getMapByIds(context, Set.of(10L))).thenReturn(Map.of());
+        when(mdCatalog.itemsByIds(context, Set.of(10L))).thenReturn(Map.of());
         when(itemWarehouseService.getItemWarehouseByIdsMap(
                 1L, Set.of(10L), Set.of(30L), Set.of(20L)
         )).thenReturn(Map.of());
@@ -675,7 +677,7 @@ class ItemWarehouseAllocationServicePickingTest {
         when(configService.isCompany(context)).thenReturn(true);
         when(invTransactionRepo.findByCompanyIdAndInvHeaderId(1L, 100L))
                 .thenReturn(Stream.of(transaction));
-        when(itemClient.getMapByIds(context, Set.of(10L))).thenReturn(Map.of());
+        when(mdCatalog.itemsByIds(context, Set.of(10L))).thenReturn(Map.of());
         when(itemWarehouseService.getItemWarehouseByIdsMap(
                 1L, Set.of(10L), Set.of(30L), Set.of(20L)
         )).thenReturn(Map.of());
@@ -925,7 +927,7 @@ class ItemWarehouseAllocationServicePickingTest {
         when(configService.isCompany(context)).thenReturn(true);
         when(invTransactionRepo.findByCompanyIdAndInvHeaderId(1L, 100L))
                 .thenReturn(transactions.stream());
-        when(itemClient.getMapByIds(context, Set.of(10L))).thenReturn(Map.of());
+        when(mdCatalog.itemsByIds(context, Set.of(10L))).thenReturn(Map.of());
         when(itemWarehouseService.getItemWarehouseByIdsMap(
                 1L, Set.of(10L), Set.of(30L), Set.of(20L)
         )).thenReturn(Map.of());

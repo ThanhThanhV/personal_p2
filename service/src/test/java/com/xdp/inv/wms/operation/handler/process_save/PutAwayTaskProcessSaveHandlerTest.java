@@ -1,16 +1,16 @@
 package com.xdp.inv.wms.operation.handler.process_save;
 
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.Site;
-import com.xdp.inv.model.Warehouse;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.SiteRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
-import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.service.LotLocationBindingService;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.model.WmsTask;
@@ -63,13 +63,9 @@ class PutAwayTaskProcessSaveHandlerTest {
     private LotLocationBindingService lotLocationBindingService;
 
     @Mock
-    private WarehouseLocationRepo warehouseLocationRepo;
+    private MdInventoryCatalog mdCatalog;
 
-    @Mock
-    private WarehouseRepo warehouseRepo;
 
-    @Mock
-    private SiteRepo siteRepo;
 
     @Mock
     private WmsPutAwayTaskService putAwayTaskService;
@@ -90,9 +86,7 @@ class PutAwayTaskProcessSaveHandlerTest {
                 itemLocationCalculationProcessor
         );
         ReflectionTestUtils.setField(handler, "lotLocationBindingService", lotLocationBindingService);
-        ReflectionTestUtils.setField(handler, "warehouseLocationRepo", warehouseLocationRepo);
-        ReflectionTestUtils.setField(handler, "warehouseRepo", warehouseRepo);
-        ReflectionTestUtils.setField(handler, "siteRepo", siteRepo);
+        ReflectionTestUtils.setField(handler, "mdCatalog", mdCatalog);
         context = RequestContext.of(1L, "tester");
     }
 
@@ -121,15 +115,15 @@ class PutAwayTaskProcessSaveHandlerTest {
                 .toLocationCode("TARGET")
                 .actualQuantity(line.getQuantity())
                 .build();
-        WarehouseLocation target = WarehouseLocation.builder()
+        WarehouseLocationDTO target = WarehouseLocationDTO.builder()
                 .id(50L)
                 .companyId(1L)
                 .warehouseId(30L)
                 .code("TARGET")
                 .isLeaf(true)
                 .build();
-        when(warehouseLocationRepo.findByCompanyIdAndCodeIn(1L, Set.of("TARGET")))
-                .thenReturn(Stream.of(target));
+        when(mdCatalog.physicalLocationsByCodes(context, Set.of("TARGET")))
+                .thenReturn(Stream.of(target).collect(Collectors.toMap(WarehouseLocationDTO::getCode, Function.identity(), (first, second) -> first)));
         stubTaskLocationContext();
 
         assertDoesNotThrow(() -> handler.validate(
@@ -342,20 +336,20 @@ class PutAwayTaskProcessSaveHandlerTest {
     }
 
     private void stubTaskLocationContext() {
-        Warehouse warehouse = Warehouse.builder()
+        WarehouseDTO warehouse = WarehouseDTO.builder()
                 .id(30L)
                 .companyId(1L)
                 .siteId(20L)
                 .build();
-        Site site = Site.builder()
+        SiteDTO site = SiteDTO.builder()
                 .id(20L)
                 .companyId(1L)
                 .isLocation(true)
                 .build();
-        when(warehouseRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(30L)))
-                .thenReturn(Stream.of(warehouse));
-        when(siteRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(20L)))
-                .thenReturn(Stream.of(site));
+        when(mdCatalog.warehousesByIds(context, Set.of(30L)))
+                .thenReturn(Stream.of(warehouse).collect(Collectors.toMap(WarehouseDTO::getId, Function.identity(), (first, second) -> first)));
+        when(mdCatalog.sitesByIds(context, Set.of(20L)))
+                .thenReturn(Stream.of(site).collect(Collectors.toMap(SiteDTO::getId, Function.identity(), (first, second) -> first)));
     }
 
     private void stubGrSource(BigDecimal sourceQuantity, List<WmsTaskLine> referencedLines) {

@@ -1,9 +1,10 @@
 package com.xdp.inv.handler.sync_calculation.transfer;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.service.ConfigService;
-import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.ItemSiteService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.LotService;
@@ -11,6 +12,7 @@ import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -41,7 +44,31 @@ class TransferCalculationHandlerMultiLotTest {
     private static final RequestContext CONTEXT = RequestContext.of(1L, "test");
 
     @Test
-    void approvesOneTransactionAllocatedAcrossThreeLotsConsistently() {
+    void missingItemCodeAndCatalogFailsBeforeStockOrCodeGeneration() {
+        ConfigService config = mock(ConfigService.class);
+        LotService lots = mock(LotService.class);
+        ItemWarehouseService warehouses = mock(ItemWarehouseService.class);
+        ItemSiteService sites = mock(ItemSiteService.class);
+        SupportService support = mock(SupportService.class);
+        TestHandler handler = new TestHandler(config, lots, warehouses, sites, support);
+        LotTransactionDTO source = source(1L, 101L, "P1", "2", "1000000");
+        LotTransactionDTO target = target(2L, "P1", "2", "1000000");
+        source.setItemCode(null);
+        target.setItemCode(null);
+        CalculationResult result = CalculationResult.builder()
+                .validate(new HashMap<>(Map.of("status", "success")))
+                .lotTransactions(List.of(source, target)).build();
+
+        handler.processCalculation(CONTEXT, InvHeaderDTO.builder().id(500L).transaction("TRANSFER").build(),
+                result, false, false);
+
+        assertThat(result.getValidate()).containsEntry("status", "error");
+        Mockito.verifyNoInteractions(lots, warehouses, sites, support);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void approvesOneTransactionAllocatedAcrossThreeLotsConsistently(boolean missingItemCode) {
         ConfigService configService = mock(ConfigService.class);
         LotService lotService = mock(LotService.class);
         ItemWarehouseService warehouseService = mock(ItemWarehouseService.class);
@@ -64,6 +91,13 @@ class TransferCalculationHandlerMultiLotTest {
                 101L, lot(101L, "LOT-1", "10", "100"),
                 102L, lot(102L, "LOT-2", "15", "200"),
                 103L, lot(103L, "LOT-3", "30", "300"));
+        MdInventoryCatalog items = (MdInventoryCatalog) ReflectionTestUtils.getField(handler, "mdCatalog");
+        when(items.itemsWithExchangesByIds(CONTEXT, Set.of(100L))).thenReturn(Map.of(100L,
+                ItemDTO.builder().id(100L).code("ITEM-1").name("Item 1").unit("EA").status(1).build()));
+        if (missingItemCode) {
+            rows.forEach(row -> row.setItemCode(null));
+            sourceLots.values().forEach(lot -> lot.setItemCode(null));
+        }
         Instant sourceManufacture = Instant.parse("2026-08-01T00:00:00Z");
         Instant sourceExpiry = Instant.parse("2030-08-01T17:00:00Z");
         sourceLots.values().forEach(lot -> {
@@ -142,6 +176,11 @@ class TransferCalculationHandlerMultiLotTest {
                 .extracting(LotMasterDTO::getAvailable)
                 .containsExactlyInAnyOrder(
                         new BigDecimal("10"), new BigDecimal("15"), new BigDecimal("25"));
+        assertThat(result.getLots().stream().filter(LotMasterDTO::isNew).toList())
+                .allSatisfy(lot -> assertThat(lot.getItemCode()).isEqualTo("ITEM-1"));
+        Mockito.verify(supportService, Mockito.times(3)).generateCode(
+                Mockito.eq(CONTEXT), Mockito.eq(ApplicationConstants.EntityType.lot), Mockito.isNull(),
+                Mockito.eq(Map.of(ApplicationConstants.GenCodeType.ITEM.getValue(), "ITEM-1")));
 
         assertThat(sourceWarehouse.getOnHand()).isEqualByComparingTo("50");
         assertThat(targetWarehouse.getOnHand()).isEqualByComparingTo("70");
@@ -279,7 +318,7 @@ class TransferCalculationHandlerMultiLotTest {
                 ItemSiteService siteService,
                 SupportService supportService
         ) {
-            this.itemService = mock(ItemService.class);
+            this.mdCatalog = mock(MdInventoryCatalog.class);
             this.configService = configService;
             this.lotService = lotService;
             this.itemWarehouseService = warehouseService;

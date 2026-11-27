@@ -13,6 +13,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Schema(name = "ItemPackagingImportRequest", description = "Yêu cầu import nhiều quy cách đóng gói")
+@Deprecated(forRemoval = true)
 public class ItemPackagingImportRequest {
 
     @Builder.Default

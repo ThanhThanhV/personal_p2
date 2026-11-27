@@ -11,13 +11,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 class WarehouseMonthlySummaryMovingAverageQueryTest {
 
     @Test
+    void quantityAndAmountUseTheSameMdConfigurationWithoutCatalogTables() throws Exception {
+        for (String method : new String[]{"sumQtyByMonth", "sumAmountByMonth"}) {
+            String sql = WarehouseMonthlySummaryRepo.class
+                    .getMethod(method, Long.class, Instant.class, Instant.class, String.class)
+                    .getAnnotation(Query.class).value();
+            assertThat(sql).contains("jsonb_to_recordset(CAST(:catalog AS jsonb))", "JOIN md_items")
+                    .doesNotContain("scm_inv_service.item ", "scm_inv_service.item_exchange", "CAST(NULL");
+        }
+    }
+
+    @Test
     void movingAverageUsesTheSameQuantityAndAmountBucketsAsAverage() throws Exception {
         String quantitySql = WarehouseMonthlySummaryRepo.class
-                .getMethod("sumQtyByMonth", Long.class, Instant.class, Instant.class)
+                .getMethod("sumQtyByMonth", Long.class, Instant.class, Instant.class, String.class)
                 .getAnnotation(Query.class)
                 .value();
         String amountSql = WarehouseMonthlySummaryRepo.class
-                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class)
+                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class, String.class)
                 .getAnnotation(Query.class)
                 .value();
 
@@ -32,7 +43,7 @@ class WarehouseMonthlySummaryMovingAverageQueryTest {
     @Test
     void standardCostGoodsIssueUsesTransactionLotSnapshotInsteadOfActualLotHistoryCost() throws Exception {
         String amountSql = WarehouseMonthlySummaryRepo.class
-                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class)
+                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class, String.class)
                 .getAnnotation(Query.class)
                 .value();
 
@@ -45,7 +56,7 @@ class WarehouseMonthlySummaryMovingAverageQueryTest {
     @Test
     void standardCostGoodsReceiptUsesTransactionValuationInsteadOfActualLotHistoryCost() throws Exception {
         String amountSql = WarehouseMonthlySummaryRepo.class
-                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class)
+                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class, String.class)
                 .getAnnotation(Query.class)
                 .value();
 
@@ -57,7 +68,7 @@ class WarehouseMonthlySummaryMovingAverageQueryTest {
     @Test
     void standardCostAdjustAndTransferNeverUseActualCostForMonthlyValuation() throws Exception {
         String amountSql = WarehouseMonthlySummaryRepo.class
-                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class)
+                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class, String.class)
                 .getAnnotation(Query.class)
                 .value();
 
@@ -71,7 +82,7 @@ class WarehouseMonthlySummaryMovingAverageQueryTest {
     @Test
     void manualSpecificCostGoodsIssueUsesStoredManualTransactionLayerCost() throws Exception {
         String amountSql = WarehouseMonthlySummaryRepo.class
-                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class)
+                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class, String.class)
                 .getAnnotation(Query.class)
                 .value();
 
@@ -83,7 +94,7 @@ class WarehouseMonthlySummaryMovingAverageQueryTest {
     @Test
     void standardCostSplitMergeResolvesOriginalLotLayerSnapshot() throws Exception {
         String amountSql = WarehouseMonthlySummaryRepo.class
-                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class)
+                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class, String.class)
                 .getAnnotation(Query.class)
                 .value();
 
@@ -96,7 +107,7 @@ class WarehouseMonthlySummaryMovingAverageQueryTest {
     @Test
     void transferV2AmountUsesEachSourceAndTargetLotExactlyOnce() throws Exception {
         String amountSql = WarehouseMonthlySummaryRepo.class
-                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class)
+                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class, String.class)
                 .getAnnotation(Query.class)
                 .value();
 
@@ -111,10 +122,10 @@ class WarehouseMonthlySummaryMovingAverageQueryTest {
     @Test
     void transferV2AlwaysCarriesFixedLotValueInsteadOfBeingRepricedAsMonthlyWacExport() throws Exception {
         String quantitySql = WarehouseMonthlySummaryRepo.class
-                .getMethod("sumQtyByMonth", Long.class, Instant.class, Instant.class)
+                .getMethod("sumQtyByMonth", Long.class, Instant.class, Instant.class, String.class)
                 .getAnnotation(Query.class).value();
         String amountSql = WarehouseMonthlySummaryRepo.class
-                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class)
+                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class, String.class)
                 .getAnnotation(Query.class).value();
 
         assertThat(quantitySql)

@@ -17,6 +17,7 @@ import java.util.Set;
 @AllArgsConstructor
 @SuperBuilder
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Deprecated(forRemoval = true)
 public class WarehouseSearch extends BasicSearch {
 
     @Schema(description = "Mã nhà máy / chi nhánh")

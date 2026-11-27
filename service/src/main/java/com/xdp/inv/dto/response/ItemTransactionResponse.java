@@ -11,6 +11,10 @@ import java.time.Instant;
  */
 public interface ItemTransactionResponse {
 
+    BigDecimal getAvailable();
+
+    String getBaseUnit();
+
     /**
      * Lấy ID của transaction
      */

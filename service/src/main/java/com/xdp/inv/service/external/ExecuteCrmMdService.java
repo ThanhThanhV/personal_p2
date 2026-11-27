@@ -1,7 +1,7 @@
 package com.xdp.inv.service.external;
 
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.crm.VendorDTO;
+import com.xdp.md.sdk.dto.scm.VendorDTO;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -69,10 +69,12 @@ public class ExecuteCrmMdService extends AbstractExternalService {
         List<String> missingCodes = new ArrayList<>();
 
         for (String code : codes) {
-            VendorDTO cached = getFromCache(context, api.getKey(), code);
+            Object cached = getFromCache(context, api.getKey(), code);
 
-            if (cached != null) {
-                result.put(code, cached);
+            // CRM_VENDOR is shared with PO; only reuse the canonical MD DTO.
+            // Legacy INV DTOs or untyped cache entries are refreshed from MD.
+            if (cached instanceof VendorDTO vendor) {
+                result.put(code, vendor);
             } else {
                 missingCodes.add(code);
             }

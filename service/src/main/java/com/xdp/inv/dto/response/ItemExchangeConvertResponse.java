@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 
 @Schema(name = "ItemExchangeConvertResponse", description = "Kết quả quy đổi số lượng giữa hai đơn vị")
+@Deprecated(forRemoval = true)
 public record ItemExchangeConvertResponse(
         @Schema(description = "ID hàng hóa nếu request dùng itemId", example = "101") Long itemId,
         @Schema(description = "Mã hàng hóa", example = "PHONE-A") String itemCode,

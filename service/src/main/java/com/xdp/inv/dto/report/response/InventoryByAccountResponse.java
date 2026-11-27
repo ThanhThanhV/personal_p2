@@ -1,4 +1,3 @@
-/**
 package com.xdp.inv.dto.report.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -55,4 +54,3 @@ public class InventoryByAccountResponse {
     Boolean canceled; // đã bị hủy hay chưa
 
 }
- */

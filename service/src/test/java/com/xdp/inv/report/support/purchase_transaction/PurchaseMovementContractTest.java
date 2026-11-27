@@ -9,9 +9,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.aot.hint.RuntimeHints;
 import org.springframework.aot.hint.predicate.RuntimeHintsPredicates;
 import org.springframework.context.support.ResourceBundleMessageSource;
+
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+
 import static org.assertj.core.api.Assertions.*;
 
 class PurchaseMovementContractTest {
@@ -22,7 +24,8 @@ class PurchaseMovementContractTest {
         assertThat(models.get("PurchaseTransactionMovement").getProperties()).containsKeys(
                 "transactionAmount", "quantity", "unitCost", "reversal", "sourceCount", "sourceGrCode", "sourceGrTransactionId",
                 "glDocumentCode", "movementDirection", "warehouseCode", "warehouseName", "relatedWarehouseCode", "relatedWarehouseName");
-        assertThat(models.get("PurchaseTransactionMovement").getProperties()).doesNotContainKeys("amount", "unitPrice");
+        assertThat(models.get("PurchaseTransactionMovement").getProperties())
+                .doesNotContainKeys("amount", "unitPrice", "itemId", "warehouseId", "relatedWarehouseId");
         Map<String, Schema> filters = ModelConverters.getInstance().readAll(PurchaseMovementRequest.class);
         assertThat(filters.get("PurchaseMovementRequest").getRequired()).contains("fromDate", "toDate");
         Schema types = (Schema) filters.get("PurchaseMovementRequest").getProperties().get("transactions");

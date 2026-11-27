@@ -1,6 +1,6 @@
 package com.xdp.inv.handler.export.transfer;
 
-import com.xdp.inv.dto.response.WarehouseResponse;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.handler.export.AbstractExportHandler;
 import com.xdp.inv.handler.export.ExportResponse;
 import com.xdp.inv.model.InvHeader;
@@ -11,8 +11,8 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
@@ -81,11 +81,11 @@ public class TransferV2ExportHandler extends AbstractExportHandler<InvHeaderDTO,
     @Override
     protected List<InvHeaderDTO> getHeaders(RequestContext context, Set<Long> ids) {
         Map<Long, List<InvTransactionDTO>> transactionByHeaderId;
-        try (var stream = invTransactionRepo.findTransferByHeaderIds(
+        try (var stream = mdCatalog.readCatalogRows(context, invTransactionRepo.findTransferByHeaderIds(
                 context.getCompanyId(),
                 ids,
                 ApplicationConstants.TransactionType.TRANSFER.getValue()
-        )) {
+        )).stream()) {
             transactionByHeaderId = stream.collect(
                     Collectors.groupingBy(InvTransactionDTO::getInvHeaderId));
         }
@@ -186,9 +186,9 @@ public class TransferV2ExportHandler extends AbstractExportHandler<InvHeaderDTO,
             String locationCode,
             ExportResponse<InvHeaderDTO> response
     ) {
-        WarehouseResponse location = safeGet(
+        WarehouseLocationDTO location = safeGet(
                 response.getWarehousePathMap(), locationCode, () -> null);
-        data.put(prefix + "Code", location != null ? location.getLocationCode() : locationCode);
+        data.put(prefix + "Code", location != null ? location.getCode() : locationCode);
         data.put(prefix + "Name", location != null ? location.getName() : null);
         data.put(prefix + "PathCode", location != null ? location.getPathCode() : null);
         data.put(prefix + "PathName", location != null ? location.getPathName() : null);

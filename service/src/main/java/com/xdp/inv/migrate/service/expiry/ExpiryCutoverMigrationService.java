@@ -11,6 +11,13 @@ import com.xdp.inv.migrate.service.expiry.ExpiryCutoverRepository.HistoryMatch;
 import com.xdp.inv.migrate.service.expiry.ExpiryCutoverRepository.ItemRow;
 import com.xdp.inv.migrate.service.expiry.ExpiryCutoverRepository.Policy;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.migrate.constant.MigrationConstants.TransactionType;
+import com.xdp.inv.migrate.constant.MigrationConstants.ReferenceType;
+import com.xdp.inv.migrate.service.expiry.ExpiryCutoverRepository.ReceiptRow;
+import com.xdp.md.sdk.dto.record.ItemRecords;
+import com.xdp.md.sdk.dto.request.ItemRequests;
+import com.xdp.md.sdk.shared.ItemExpiryMigrationSharedService;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import lombok.RequiredArgsConstructor;
@@ -20,19 +27,21 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.Objects;
+import java.util.stream.Collectors;
+
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATUS_NEW;
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATUS_PENDING;
 
 /**
- * Cutover HSD theo company, mỗi request một transaction/batch có giới hạn.
- *
- * <p>Writer nghiệp vụ phải được dừng và cache được làm mới trước khi mở lại.
- * Advisory lock chỉ tuần tự các API cutover, không thay cho maintenance window.
- * REPEATABLE_READ và khóa theo tập bảo vệ plan; xung đột/timeout/lỗi ghi rollback cả
- * batch, caller retry đúng checkpoint cũ. Không gọi HTTP/Kafka hoặc lưu từng dòng.</p>
+ * Metadata HSD thuộc MD; snapshot GR thuộc Kho. Mỗi phía tự bảo vệ transaction của mình.
+ * Dừng writer trong maintenance window; đọc/ghi MD theo batch, không I/O theo dòng.
+ * MD có thể commit trước khi Kho lỗi: retry đúng checkpoint xác nhận lại trạng thái MD,
+ * không tạo history trùng, rồi hoàn tất snapshot Kho với guard dữ liệu gốc.
  */
 @Service
 @RequiredArgsConstructor
@@ -40,6 +49,8 @@ public class ExpiryCutoverMigrationService {
 
     private final ExpiryCutoverRepository repository;
     private final ExpiryCutoverSchemaService schemaService;
+    private final MdInventoryCatalog mdCatalog;
+    private final ItemExpiryMigrationSharedService itemExpiryMigrationSharedService;
     private final ExpiryCutoverPlanner planner = new ExpiryCutoverPlanner();
 
     @Transactional(isolation = Isolation.REPEATABLE_READ, timeout = 60, rollbackFor = Exception.class)
@@ -65,34 +76,52 @@ public class ExpiryCutoverMigrationService {
         if (!check && !repository.acquire(companyId)) {
             throw new BusinessException(ValidationCode.lot_master_expiry_migration_busy);
         }
-        long[] highWater = request.getItemThroughId() == null || request.getTransactionThroughId() == null
-                ? repository.highWater(companyId) : new long[]{request.getItemThroughId(), request.getTransactionThroughId()};
-        long itemThrough = request.getItemThroughId() == null ? highWater[0] : request.getItemThroughId();
-        long transactionThrough = request.getTransactionThroughId() == null ? highWater[1] : request.getTransactionThroughId();
+        ItemRecords.ExpiryPageRecord page = itemExpiryMigrationSharedService.page(companyId, context.getRequester(),
+                new ItemRequests.ExpiryPageRequest(request.getKey(), request.getItemAfterId(),
+                        request.getItemThroughId(), request.getBatchSize()));
+        long itemThrough = page.throughId();
+        long transactionThrough = request.getTransactionThroughId() == null
+                ? repository.transactionHighWater(companyId) : request.getTransactionThroughId();
         if (itemThrough < request.getItemAfterId() || transactionThrough < request.getTransactionAfterId()) {
             throw new BusinessException(ValidationCode.request_invalid);
         }
         MapSqlParameterSource params = new MapSqlParameterSource().addValue("cid", companyId)
-                .addValue("itemAfter", request.getItemAfterId()).addValue("itemThrough", itemThrough)
                 .addValue("transactionAfter", request.getTransactionAfterId()).addValue("transactionThrough", transactionThrough)
                 .addValue("batchSize", request.getBatchSize());
-        List<ItemRow> items = repository.items(params, !check);
-        Map<Long, Policy> latest = repository.latestPolicies(companyId, items.stream().map(ItemRow::id).toList());
-        List<ItemPlan> itemPlans = items.stream().map(row -> planner.item(row, latest.get(row.id()))).toList();
+        List<ItemRow> items = page.items().stream()
+                .map(row -> new ItemRow(row.id(), policy(row.policy()), row.revision())).toList();
+        List<ItemPlan> itemPlans = items.stream()
+                .map(row -> planner.item(row, policy(page.latestPolicies().get(row.id())))).toList();
 
         List<Long> transactionIds = repository.transactionIds(params);
         if (!check) {
             repository.lockReceipts(companyId, transactionIds);
         }
-        List<ReceiptPlan> inspected = repository.receipts(companyId, transactionIds).stream().map(planner::receipt).toList();
-        List<Map<String, Object>> candidates = inspected.stream()
-                .filter(plan -> plan.action() == Action.RESTORE_SNAPSHOT_VERSION).map(ReceiptPlan::matchPayload).toList();
+        List<ReceiptRow> receipts = repository.receipts(companyId, transactionIds);
+        Set<Long> receiptItemIds = receipts.stream().filter(row -> !row.missingHeader()
+                        && TransactionType.GR.equals(row.transaction())
+                        && (Objects.equals(row.status(), STATUS_PENDING) || Objects.equals(row.status(), STATUS_NEW))
+                        && !ReferenceType.DOCUMENT_CANCEL.equals(row.refType()))
+                .map(ReceiptRow::itemId).filter(Objects::nonNull).filter(id -> id > 0).collect(Collectors.toSet());
+        Set<Long> existingItemIds = receiptItemIds.isEmpty() ? Set.of() : mdCatalog.itemsByIds(context, receiptItemIds).keySet();
+        List<ReceiptPlan> inspected = receipts.stream()
+                .map(row -> planner.receipt(row.withExistingItem(row.itemId() != null && existingItemIds.contains(row.itemId())))).toList();
+        List<ItemRequests.ExpiryMatchRowRequest> candidates = inspected.stream()
+                .filter(plan -> plan.action() == Action.RESTORE_SNAPSHOT_VERSION).map(plan -> {
+                    Map<String, Object> values = plan.matchPayload();
+                    return new ItemRequests.ExpiryMatchRowRequest(plan.row().id(), plan.row().itemId(),
+                            new ItemRecords.ExpiryPolicyRecord((Boolean) values.get("managed"),
+                                    (String) values.get("method"), (Integer) values.get("days"), null));
+                }).toList();
         Map<Long, HistoryMatch> matches = candidates.isEmpty() ? Map.of()
-                : repository.matchingPolicies(companyId, planner.json(candidates));
+                : itemExpiryMigrationSharedService.match(companyId, context.getRequester(),
+                        new ItemRequests.ExpiryMatchRequest(request.getKey(), candidates)).matches().stream()
+                        .collect(Collectors.toMap(ItemRecords.ExpiryMatchRecord::id,
+                                row -> new HistoryMatch(row.count(), row.version())));
         List<ReceiptPlan> receiptPlans = inspected.stream().map(plan -> plan.action() == Action.RESTORE_SNAPSHOT_VERSION
                 ? planner.restore(plan, matches.get(plan.row().id())) : plan).toList();
-        Set<Long> collisions = new HashSet<>(repository.historyCollisions(itemPlans.stream()
-                .filter(plan -> plan.action() == Action.CREATE_CURRENT_HISTORY).map(plan -> plan.row().id()).toList()));
+        Set<Long> collisions = itemPlans.stream().filter(plan -> plan.action() == Action.CREATE_CURRENT_HISTORY)
+                .map(plan -> plan.row().id()).filter(page.historyCollisions()::contains).collect(Collectors.toSet());
 
         // Chỉ xử lý bộ nhớ trong vòng lặp: thu thập lỗi/counter trước mọi câu ghi.
         List<ExpiryCutoverIssue> issues = new ArrayList<>();
@@ -124,24 +153,30 @@ public class ExpiryCutoverMigrationService {
         int insertedHistories = 0;
         int updatedSnapshots = 0;
         if (!check && blocked == 0) {
-            List<Map<String, Object>> changedItems = itemPlans.stream().filter(ItemPlan::changed).map(ItemPlan::payload).toList();
-            List<Map<String, Object>> missingHistories = itemPlans.stream()
-                    .filter(plan -> plan.action() == Action.CREATE_CURRENT_HISTORY).map(ItemPlan::payload).toList();
+            List<ItemRequests.ExpiryChangeRequest> changes = itemPlans.stream()
+                    .filter(plan -> plan.changed() || plan.action() == Action.CREATE_CURRENT_HISTORY)
+                    .map(plan -> new ItemRequests.ExpiryChangeRequest(
+                            new ItemRecords.ExpiryItemRecord(plan.row().id(), plan.row().revision(), policy(plan.row().policy())),
+                            policy(plan.policy()), plan.action() == Action.CREATE_CURRENT_HISTORY)).toList();
+            long expectedItems = itemPlans.stream().filter(ItemPlan::changed).count();
+            long expectedHistories = itemPlans.stream().filter(plan -> plan.action() == Action.CREATE_CURRENT_HISTORY).count();
             List<Map<String, Object>> snapshots = receiptPlans.stream()
                     .filter(plan -> plan.action() == Action.LEGACY_SNAPSHOT || plan.action() == Action.RESTORE_SNAPSHOT_VERSION)
                     .map(ReceiptPlan::payload).toList();
-            if (!changedItems.isEmpty()) {
-                updatedItems = repository.updateItems(companyId, planner.json(changedItems));
-            }
-            if (!missingHistories.isEmpty()) {
-                insertedHistories = repository.insertHistories(companyId, planner.json(missingHistories),
-                        context.getRequester() == null ? "migration" : context.getRequester());
+            if (!changes.isEmpty()) {
+                // HTTP không chung transaction với Kho: chỉ advance cursor sau cả hai bước thành công.
+                ItemRecords.ExpiryApplyRecord applied = itemExpiryMigrationSharedService.apply(companyId, context.getRequester(),
+                        new ItemRequests.ExpiryApplyRequest(request.getKey(), request.getWritesPausedConfirmed(), changes));
+                if (applied.confirmedItems() != expectedItems || applied.confirmedHistories() != expectedHistories) {
+                    throw new BusinessException(ValidationCode.lot_master_expiry_migration_write_changed);
+                }
+                updatedItems = applied.updatedItems();
+                insertedHistories = applied.insertedHistories();
             }
             if (!snapshots.isEmpty()) {
                 updatedSnapshots = repository.updateSnapshots(companyId, planner.json(snapshots));
             }
-            if (updatedItems != changedItems.size() || insertedHistories != missingHistories.size()
-                    || updatedSnapshots != snapshots.size()) {
+            if (updatedSnapshots != snapshots.size()) {
                 // Không trả thành công khi guard tenant/status/data loại mất một dòng trong tập ghi.
                 throw new BusinessException(ValidationCode.lot_master_expiry_migration_write_changed);
             }
@@ -164,6 +199,14 @@ public class ExpiryCutoverMigrationService {
                 .insertedHistories(insertedHistories).updatedSnapshots(updatedSnapshots)
                 .actions(Map.copyOf(actions)).issues(List.copyOf(issues)).issuesTruncated(blocked + warnings > issues.size())
                 .continuation(continuation).build();
+    }
+
+    private static Policy policy(ItemRecords.ExpiryPolicyRecord value) {
+        return value == null ? null : new Policy(value.managed(), value.method(), value.days(), value.version());
+    }
+
+    private static ItemRecords.ExpiryPolicyRecord policy(Policy value) {
+        return new ItemRecords.ExpiryPolicyRecord(value.managed(), value.method(), value.days(), value.version());
     }
 
     private void validate(RequestContext context, ExpiryCutoverRequest request) {

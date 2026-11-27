@@ -3,11 +3,15 @@ package com.xdp.inv.controller;
 import com.xdp.inv.dto.request.GrPoRefRequest;
 import com.xdp.inv.dto.response.GrPoLineResponse;
 import com.xdp.inv.service.GrPoRefQueryService;
+import com.xdp.inv.service.GrPoRefService;
+import org.springframework.web.bind.annotation.PostMapping;
 import com.xdp.scm_po.sdk.dto.GrHeaderDTO;
 import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.web.PageableHandlerMethodArgumentResolver;
@@ -41,7 +45,7 @@ class GrPoControllerTest {
         GrPoRefQueryService service = mock(GrPoRefQueryService.class);
         when(service.refs(any(), any(), any())).thenReturn(new PageImpl<>(
                 List.of(GrHeaderDTO.builder().code("GR-1").build()), PageRequest.of(0, 20), 1));
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new GrPoController(service))
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new GrPoController(service, mock(GrPoRefService.class)))
                 .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver()).build();
 
         mvc.perform(post("/gr-po/refs").header("cid", "137").header("uid", "tester")
@@ -67,7 +71,7 @@ class GrPoControllerTest {
         when(service.lines(any(), any(), any())).thenReturn(new PageImpl<>(List.of(
                 new GrPoLineResponse(source, new BigDecimal("6"), BigDecimal.ONE,
                         new BigDecimal("2"), new BigDecimal("3"))), PageRequest.of(0, 10), 1));
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new GrPoController(service))
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new GrPoController(service, mock(GrPoRefService.class)))
                 .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver()).build();
 
         mvc.perform(post("/gr-po/lines?page=0&size=10").header("cid", "137")
@@ -91,12 +95,27 @@ class GrPoControllerTest {
         verify(service).lines(any(), argThat(request -> "GR-1".equals(request.getGrCode())), any());
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {990, 1000})
+    void linesBindSizeLonVaGiuPageSizeTrongResponse(int size) throws Exception {
+        GrPoRefQueryService service = mock(GrPoRefQueryService.class);
+        when(service.lines(any(), any(), any())).thenReturn(new PageImpl<>(
+                List.of(), PageRequest.of(0, size), 0));
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new GrPoController(service, mock(GrPoRefService.class)))
+                .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver()).build();
+        mvc.perform(post("/gr-po/lines?page=0&size=" + size).header("cid", "137")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"grCode\":\"GR-1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pageSize").value(size));
+        verify(service).lines(any(), any(), argThat(page -> page.getPageSize() == size));
+    }
+
     @Test
     void maQuaDaiBiChanTaiBienApi() throws Exception {
         GrPoRefQueryService service = mock(GrPoRefQueryService.class);
         try (LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean()) {
             validator.afterPropertiesSet();
-            MockMvc mvc = MockMvcBuilders.standaloneSetup(new GrPoController(service))
+            MockMvc mvc = MockMvcBuilders.standaloneSetup(new GrPoController(service, mock(GrPoRefService.class)))
                     .setValidator(validator)
                     .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver()).build();
             mvc.perform(post("/gr-po/refs").contentType(MediaType.APPLICATION_JSON)
@@ -112,9 +131,15 @@ class GrPoControllerTest {
             Operation operation = method.getAnnotation(Operation.class);
             assertThat(operation).isNotNull();
             assertThat(operation.operationId()).isNotBlank();
-            assertThat(operation.description()).contains("data.content", "size 1..200");
+            assertThat(operation.description()).isNotBlank();
             assertThat(operation.responses()[0].useReturnTypeSchema()).isTrue();
-            assertThat(method.getGenericReturnType().getTypeName()).contains("BaseResponse", "PageResponse");
+            if (method.isAnnotationPresent(PostMapping.class)) {
+                assertThat(operation.description()).contains("data.content",
+                        method.getName().equals("lines") ? "size 1..1000" : "size 1..200");
+                assertThat(method.getGenericReturnType().getTypeName()).contains("BaseResponse", "PageResponse");
+            } else {
+                assertThat(method.getGenericReturnType().getTypeName()).contains("BaseResponse", "List");
+            }
         }
         for (Field field : GrPoRefRequest.class.getDeclaredFields()) {
             assertThat(field.getAnnotation(Schema.class).description()).isNotBlank();
