@@ -12,7 +12,7 @@ import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.hibernate.Transaction;
 import org.hibernate.boot.MetadataSources;
-import org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy;
+import org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.query.SelectionQuery;
@@ -50,7 +50,7 @@ class GiDoReferencePostgresTest {
                 .applySetting("hibernate.connection.password", "")
                 .applySetting("hibernate.connection.pool_size", 3)
                 .applySetting("hibernate.default_schema", schema)
-                .applySetting("hibernate.physical_naming_strategy", CamelCaseToUnderscoresNamingStrategy.class)
+                .applySetting("hibernate.physical_naming_strategy", PhysicalNamingStrategySnakeCaseImpl.class)
                 .applySetting("hibernate.hbm2ddl.auto", "create-only")
                 .applySetting("hibernate.hbm2ddl.halt_on_error", true).build();
         try {

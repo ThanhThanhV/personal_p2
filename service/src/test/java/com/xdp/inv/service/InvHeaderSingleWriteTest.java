@@ -148,6 +148,28 @@ class InvHeaderSingleWriteTest {
         verify(repo, never()).updateTotalAmount(anyLong(), anyLong());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void headerOnlySaveRechecksCurrentStockLimitsBeforeWriting(boolean blocked) {
+        bindType();
+        InvHeader old = InvHeader.builder().id(10L).companyId(137L).code(dto.getCode()).transCode(dto.getTransCode())
+                .transType("GR-INT").transaction("GR").status(ApplicationConstants.STATUS_NEW).version(4L).build();
+        when(repo.findByCompanyIdAndId(137L, 10L)).thenReturn(Optional.of(old));
+        StockLimitService limits = mock(StockLimitService.class);
+        IllegalStateException failure = new IllegalStateException("Max changed");
+        if (blocked) doThrow(failure).when(limits).validateDocument(context, old);
+        try (MockedStatic<StaticContextAccessor> beans = mockStatic(StaticContextAccessor.class)) {
+            beans.when(() -> StaticContextAccessor.getBean(StockLimitService.class)).thenReturn(limits);
+            InvRequest request = InvRequest.builder().header(dto).build();
+            if (blocked) assertThatThrownBy(() -> service.updateV2(context, 10L, request)).isSameAs(failure);
+            else service.updateV2(context, 10L, request);
+        }
+        verify(limits).validateDocument(context, old);
+        if (blocked) verify(writer, never()).update(any(), any());
+        else verify(writer).update(context, old);
+        verifyNoInteractions(details);
+    }
+
     @Test
     void loiChiTietKhongInsertHeaderTam() {
         bindType();

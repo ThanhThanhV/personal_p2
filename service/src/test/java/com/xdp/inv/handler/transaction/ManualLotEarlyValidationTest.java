@@ -1,5 +1,10 @@
 package com.xdp.inv.handler.transaction;
 
+import org.mockito.MockedStatic;
+import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.inv.dto.response.StockLimitResult.Mode;
+import com.xdp.inv.dto.response.StockLimitResult;
+import com.xdp.inv.service.StockLimitService;
 import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.md.sdk.dto.WarehouseDTO;
@@ -49,7 +54,25 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import static org.mockito.Mockito.mockStatic;
+
+
 class ManualLotEarlyValidationTest {
+    private MockedStatic<StaticContextAccessor> stockBeans;
+
+    @BeforeEach
+    void configureStockLimitBoundary() {
+        StockLimitService stock = mock(StockLimitService.class);
+        when(stock.check(any(), any(), any())).thenReturn(new StockLimitResult(Mode.WARN, List.of()));
+        stockBeans = mockStatic(StaticContextAccessor.class);
+        stockBeans.when(() -> StaticContextAccessor.getBean(StockLimitService.class)).thenReturn(stock);
+    }
+
+    @AfterEach
+    void closeStockLimitBoundary() {
+        stockBeans.close();
+    }
+
 
     @BeforeEach
     void useVietnameseMessages() {

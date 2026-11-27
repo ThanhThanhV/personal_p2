@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.repository.custom.StockLimitHistoryCustomRepo;
+
 import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.projection.InvHeaderProjection;
@@ -169,6 +171,10 @@ public class InvHeaderService {
         return StaticContextAccessor.getBean(LotTransactionService.class);
     }
 
+    private StockLimitService getStockLimitService() {
+        return StaticContextAccessor.getBean(StockLimitService.class);
+    }
+
     private InvTransactionService getItemTransactionService() {
         return StaticContextAccessor.getBean(InvTransactionService.class);
     }
@@ -331,7 +337,9 @@ public class InvHeaderService {
         dto.setTotalAmount(header.getTotalAmount());
         serialFacade.create(context, dto);
 
-        return new InvResponse().buildInfoResponse(dto, infoMessages);
+        InvResponse response = new InvResponse().buildInfoResponse(dto, infoMessages);
+        response.setStockLimit(header.getStockLimit());
+        return response;
     }
 
     /**
@@ -495,15 +503,24 @@ public class InvHeaderService {
         }
         receiptExpiryService.validateDraft(context, entity, Boolean.TRUE.equals(dto.getRefreshExpiryPolicy()), false);
 
+        if (!hasDetailWork(request.getItem())) {
+            getStockLimitService().validateDocument(context, entity);
+        }
+
         // Lưu riêng header vẫn phải tái kiểm dữ liệu DO/SO hiện tại của toàn bộ dòng đã lưu.
         if (giDoReferences.supportsDoReference(context, entity) && !hasDetailWork(request.getItem())) {
             giDoReferences.validateDoReference(context, entity);
         }
 
         headerWriter.update(context, entity);
+        if (!hasDetailWork(request.getItem())) {
+            getStockLimitService().record(context, entity, StockLimitHistoryCustomRepo.SAVE);
+        }
         dto.setTotalAmount(entity.getTotalAmount());
         serialFacade.update(context, dto);
-        return new InvResponse().buildInfoResponse(dto, infoMessages);
+        InvResponse response = new InvResponse().buildInfoResponse(dto, infoMessages);
+        response.setStockLimit(entity.getStockLimit());
+        return response;
     }
 
     /**

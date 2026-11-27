@@ -211,7 +211,7 @@ class ItemCopyCreationTest {
         ItemRequest request = new JsonObject("""
                 {
                   "_id": "694744977167104", "id": null, "companyId": 137,
-                  "code": "TPS-000394_clone", "name": "Trà xanh (Sao chép)", "unit": "LON",
+                  "code": "TPS_000394_clone", "name": "Trà xanh (Sao chép)", "unit": "LON",
                   "pricingMethod": "AVERAGE_PERIOD", "standardCost": null,
                   "goodsGroupId": 666913493999616, "goodsTypeId": 581875689856256,
                   "goodsOriginId": 657657423158016,
@@ -237,13 +237,13 @@ class ItemCopyCreationTest {
                         CategoryDetailsDTO.builder().id(666913493999616L).type("goods-group").code("20005002").build(),
                         CategoryDetailsDTO.builder().id(581875689856256L).type("goods-type").info(CategoryInfoDTO.builder().itemType("item").build()).build(),
                         CategoryDetailsDTO.builder().id(657657423158016L).type("goods-origin").build()));
-        when(identity.getCode()).thenReturn("TPS-000394_CLONE");
+        when(identity.getCode()).thenReturn("TPS_000394_CLONE");
         when(exchanges.findItemLockIdentities(137L, Set.of(200L))).thenReturn(List.of(identity));
 
         Item saved = service.create(company137, request);
 
         assertThat(saved.getCompanyId()).isEqualTo(137L);
-        assertThat(saved.getCode()).isEqualTo("TPS-000394_CLONE");
+        assertThat(saved.getCode()).isEqualTo("TPS_000394_CLONE");
         assertThat(saved.getUnit()).isEqualTo("LON");
         assertThat(saved.getPricingMethod()).isEqualTo("AVERAGE_PERIOD");
         ArgumentCaptor<Collection<ItemExchange>> written = ArgumentCaptor.forClass(Collection.class);

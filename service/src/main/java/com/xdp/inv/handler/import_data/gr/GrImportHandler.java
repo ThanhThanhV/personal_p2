@@ -20,6 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -71,6 +72,17 @@ public class GrImportHandler extends AbstractImportHandler {
             errors.addTransactionText(transaction.getCheckId(), "expiredAt",
                     MessageContext.getMessage(exception.getMessage(), exception.getArgs()));
             return;
+        }
+
+        BigDecimal baseQuantity = Optional.ofNullable(transaction.getBaseQuantity())
+                .orElseGet(() -> Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO));
+        if (response.getStockLimitCheck() != null && itemDTO != null && baseQuantity.signum() > 0) {
+            try {
+                response.getStockLimitCheck().maximum(transaction, itemDTO, baseQuantity);
+            } catch (BusinessException e) {
+                errors.addTransactionText(transaction.getCheckId(), "quantity", e.getMessage());
+                return;
+            }
         }
 
         // Lay du lieu tai khoan

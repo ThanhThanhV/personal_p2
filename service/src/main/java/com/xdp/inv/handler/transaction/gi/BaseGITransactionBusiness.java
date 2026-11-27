@@ -188,6 +188,10 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         transaction.setUnitBase(baseUnit);
         transaction.setBaseQuantity(baseQuantity);
 
+        if (refResponse.getStockLimitCheck() != null && baseQuantity.signum() > 0) {
+            refResponse.getStockLimitCheck().minimum(transaction, itemDTO, baseQuantity);
+        }
+
         if (ObjectUtils.isNotEmpty(quantity)
                 && (ObjectUtils.isEmpty(baseQuantity)
                 || baseQuantity.compareTo(BigDecimal.ZERO) <= 0)) {
