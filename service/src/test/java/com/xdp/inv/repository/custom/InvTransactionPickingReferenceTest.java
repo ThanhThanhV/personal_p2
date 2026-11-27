@@ -64,14 +64,17 @@ class InvTransactionPickingReferenceTest {
         int updateParameters = parameterCount(updateSql);
         assertThat(insertParameters).isEqualTo(columns.size());
         verify(insert).setObject(columns.indexOf("picking_execution_id") + 1, executionId);
-        verify(insert).setObject(insertParameters, executionId);
-        verify(insert).setObject(columns.indexOf("manufactured_at") + 1, DateUtils.toTimestamp(input.getManufacturedAt()));
+        verify(insert).setObject(insertParameters - 1, executionId);
+        verify(insert).setObject(columns.indexOf("receipt_order_quantity") + 1, null);
+        verify(insert).setObject(columns.indexOf("manufactured_at") + 1,
+                DateUtils.toTimestamp(input.getManufacturedAt()));
         verify(insert).setObject(columns.indexOf("expired_at") + 1, DateUtils.toTimestamp(input.getExpiredAt()));
         verify(insert).setObject(columns.indexOf("data") + 1, repository.toJson(input.getData()));
-        verify(update).setObject(updateParameters - 5, DateUtils.toTimestamp(input.getManufacturedAt()));
-        verify(update).setObject(updateParameters - 4, DateUtils.toTimestamp(input.getExpiredAt()));
-        verify(update).setObject(updateParameters - 3, repository.toJson(input.getData()));
-        verify(update).setObject(updateParameters - 2, executionId);
+        verify(update).setObject(updateParameters - 6, DateUtils.toTimestamp(input.getManufacturedAt()));
+        verify(update).setObject(updateParameters - 5, DateUtils.toTimestamp(input.getExpiredAt()));
+        verify(update).setObject(updateParameters - 4, repository.toJson(input.getData()));
+        verify(update).setObject(updateParameters - 3, executionId);
+        verify(update).setObject(updateParameters - 2, null);
         verify(update).setObject(updateParameters - 1, 137L);
         verify(update).setObject(updateParameters, 101L);
         assertThat(insertSql).contains("manufactured_at", "expired_at", "data");

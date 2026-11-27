@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.sync_calculation.gr;
 
 import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.service.GrPoRefService;
 
 import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
@@ -148,6 +149,7 @@ class GRLegacyExpirySnapshotTest {
         private CalculationResult posted;
 
         private RecordingHandler(InvTransactionDTO line) {
+            super(mock(GrPoRefService.class));
             this.line = line;
         }
 

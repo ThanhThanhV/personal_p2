@@ -1,6 +1,9 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.service.support.MdUnitConverter;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import com.xdp.inv.model.LogSyncData;
 import com.xdp.inv.repository.LogSyncDataRepo;
 import com.xdp.inv.dto.response.GrPoLineResponse.ProgressLine;
@@ -9,6 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.PageRequest;
 
 import java.time.Instant;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.lib.dto.RequestContext;
@@ -85,10 +90,11 @@ public class GrPoRefService {
         withConnection(context, header, true);
     }
 
-    public void validate(RequestContext context, InvHeader header, List<InvTransactionDTO> lines) {
+    public Map<Long, GrTransactionDTO> validate(RequestContext context, InvHeader header,
+                                                List<InvTransactionDTO> lines) {
         Connection connection = DataSourceUtils.getConnection(dataSource);
         try {
-            validate(connection, context, header, lines);
+            return validate(connection, context, header, lines);
         } catch (SQLException e) {
             throw new DataAccessResourceFailureException("GR-PO reference query failed", e);
         } finally {
@@ -169,6 +175,136 @@ public class GrPoRefService {
         return null;
     }
 
+    /**
+     * Tính theo dòng GR, không lấy usage PENDING làm lượng đã nhập. Caller đã nạp nguồn/Item theo batch.
+     * Lưu nháp lấy số tạm; ghi sổ tính lại trong transaction hiện hữu rồi giữ nguyên khi đọc phiếu cũ.
+     */
+    public Map<Long, BigDecimal> receiptOrderQuantities(RequestContext context, Long ownHeaderId,
+                                                        Map<Long, GrTransactionDTO> sources, Map<Long, ItemDTO> items) {
+        Map<Long, Map<String, BigDecimal>> rates = new HashMap<>();
+        Map<Long, BigDecimal> result = remainingGrBaseQuantities(context, ownHeaderId, sources, items, rates);
+        for (GrTransactionDTO source : sources.values()) {
+            result.computeIfPresent(source.getId(), (id, quantity) -> quantity
+                    .divide(receiptUnitRate(items.get(source.getItemId()), source.getUnit(), rates), 8,
+                            RoundingMode.HALF_UP));
+        }
+        return result;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, List<ProgressLine>> approvedProgressSnapshot(RequestContext context, Set<String> codes) {
+        if (codes == null || codes.isEmpty() || codes.size() > 200
+                || codes.stream().anyMatch(code -> code == null || code.isBlank() || code.length() > 50
+                || !code.equals(code.trim()) || "#".equals(code))) {
+            throw new BusinessException(ValidationCode.invalid_request);
+        }
+        Map<String, List<ProgressLine>> result = localTransactions.grPoApprovedProgress(context, codes);
+        for (String code : codes) {
+            result.computeIfAbsent(code, ignored -> List.of());
+        }
+        return result;
+    }
+
+    private Map<Long, BigDecimal> remainingGrBaseQuantities(RequestContext context, Long ownHeaderId,
+                                                            Map<Long, GrTransactionDTO> sources,
+                                                            Map<Long, ItemDTO> items,
+                                                            Map<Long, Map<String, BigDecimal>> rates) {
+        Map<Long, String> keys = new HashMap<>();
+        Map<Long, BigDecimal> result = new HashMap<>();
+        for (GrTransactionDTO source : sources.values()) {
+            keys.put(source.getId(), source.getHeaderCode());
+            result.put(source.getId(), source.getQuantity()
+                    .multiply(receiptUnitRate(items.get(source.getItemId()), source.getUnit(), rates)));
+        }
+        for (ProgressLine row : localTransactions.grPoApprovedQuantities(context, ownHeaderId, keys)) {
+            GrTransactionDTO source = sources.get(row.sourceTransId());
+            BigDecimal base = row.quantity()
+                    .multiply(receiptUnitRate(items.get(source.getItemId()), row.unit(), rates));
+            result.computeIfPresent(source.getId(), (id, quantity) -> quantity.subtract(base));
+        }
+        return result;
+    }
+
+    public void captureReceiptOrderQuantities(RequestContext context, InvHeader header,
+                                              Collection<InvTransactionDTO> lines, Map<Long, GrTransactionDTO> sources,
+                                              Map<Long, ItemDTO> items) {
+        if (!supports(header) || lines.isEmpty()) {
+            return;
+        }
+        // GR cũ có thể thiếu headerCode; dòng Kho vẫn giữ mã nguồn đã được validate bằng headerId.
+        Map<Long, BigDecimal> requested = new HashMap<>();
+        Map<Long, GrTransactionDTO> requestedSources = new HashMap<>();
+        Map<Long, Map<String, BigDecimal>> rates = new HashMap<>();
+        for (InvTransactionDTO line : lines) {
+            GrTransactionDTO source = sources.get(line.getRefId());
+            if (source == null || !Objects.equals(source.getItemId(), line.getItemId())
+                    || line.getQuantity() == null || line.getQuantity().signum() <= 0) {
+                throw new BusinessException(ValidationCode.gr_po_reference_invalid);
+            }
+            requested.merge(source.getId(), line.getQuantity()
+                    .multiply(receiptUnitRate(items.get(source.getItemId()), line.getUnit(), rates)), BigDecimal::add);
+            if (source.getHeaderCode() == null || source.getHeaderCode().isBlank()) {
+                source.setHeaderCode(line.getRefHeaderCode());
+            }
+            if (!Objects.equals(source.getHeaderCode(), line.getRefHeaderCode())) {
+                throw new BusinessException(ValidationCode.gr_po_reference_invalid);
+            }
+            requestedSources.put(source.getId(), source);
+        }
+        Map<Long, BigDecimal> remaining =
+                remainingGrBaseQuantities(context, header.getId(), requestedSources, items, rates);
+        for (InvTransactionDTO line : lines) {
+            GrTransactionDTO source = sources.get(line.getRefId());
+            BigDecimal total = requested.remove(source.getId());
+            if (total != null && total.compareTo(remaining.get(source.getId())) > 0) {
+                throw new BusinessException(ValidationCode.transaction_validate_check_value_gr_quantity_exceed);
+            }
+            ItemDTO item = items.get(source.getItemId());
+            BigDecimal quantity = remaining.get(source.getId())
+                    .divide(receiptUnitRate(item, line.getUnit(), rates), 8, RoundingMode.HALF_UP);
+            line.setReceiptOrderQuantity(quantity);
+        }
+    }
+
+    private BigDecimal receiptUnitRate(ItemDTO item, String unit, Map<Long, Map<String, BigDecimal>> rates) {
+        if (item == null || item.getUnit() == null || unit == null) {
+            throw new BusinessException(ValidationCode.transaction_validate_not_found_quantity_exchange);
+        }
+        String baseUnit = CodeValidator.validateAndNormalizeUnit(item.getUnit());
+        String normalized = CodeValidator.validateAndNormalizeUnit(unit);
+        Map<String, BigDecimal> itemRates = rates.computeIfAbsent(item.getId(), id -> new HashMap<>());
+        BigDecimal cached = itemRates.get(normalized);
+        if (cached != null) {
+            return cached;
+        }
+        BigDecimal rate = baseUnit.equals(normalized) ? BigDecimal.ONE
+                : MdUnitConverter.convertAll(item, normalized, BigDecimal.ONE).get(baseUnit);
+        if (rate == null || rate.signum() <= 0) {
+            throw new BusinessException(ValidationCode.transaction_validate_not_found_quantity_exchange);
+        }
+        itemRates.put(normalized, rate);
+        return rate;
+    }
+
+    public void captureReceiptOrderQuantities(RequestContext context, InvHeader header,
+                                              List<InvTransactionDTO> lines, Map<Long, ItemDTO> items) {
+        if (!supports(header) || lines.isEmpty()) {
+            return;
+        }
+        // Duyệt tay dùng lại khóa ghi GR-PO của lưu/submit/sync; snapshot và ghi sổ cùng commit/rollback.
+        lock(context);
+        Set<String> codes = new HashSet<>();
+        Set<Long> ids = new HashSet<>();
+        for (InvTransactionDTO line : lines) {
+            codes.add(line.getRefHeaderCode());
+            ids.add(line.getRefId());
+        }
+        Map<Long, GrTransactionDTO> sources = transactions.inventoryLines(context, codes).stream()
+                .filter(source -> ids.contains(source.getId()))
+                .collect(Collectors.toMap(GrTransactionDTO::getId, source -> source));
+        captureReceiptOrderQuantities(context, header, lines, sources, items);
+    }
+
     public void preserveOrigin(InvHeader header) {
         if (!supports(header)) {
             return;
@@ -230,14 +366,14 @@ public class GrPoRefService {
         }
     }
 
-    public void validate(
+    public Map<Long, GrTransactionDTO> validate(
             Connection connection,
             RequestContext context,
             InvHeader header,
             List<InvTransactionDTO> lines
     ) throws SQLException {
         if (!supports(header)) {
-            return;
+            return Map.of();
         }
         if (lines.isEmpty()) {
             throw new BusinessException(ValidationCode.inv_header_validate_required_transaction);
@@ -282,6 +418,7 @@ public class GrPoRefService {
         request.addAll(otherDrafts(connection, context, header.getId(), codes, new HashSet<>(), true));
         // PO quy doi don vi va cong theo dong nguon, bao gom nhap khac va usage chinh thuc.
         usages.validateOther(context, request);
+        return sources;
     }
 
     private boolean matchesHeader(GrTransactionDTO source, GrHeaderDTO header, String code) {

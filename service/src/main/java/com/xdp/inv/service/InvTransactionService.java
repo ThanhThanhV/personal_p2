@@ -485,6 +485,7 @@ public class InvTransactionService {
             return;
         }
         dto.setBaseQuantity(entity.getBaseQuantity());
+        dto.setReceiptOrderQuantity(entity.getReceiptOrderQuantity());
         dto.setPickingExecutionId(entity.getPickingExecutionId());
         if (ObjectUtils.isNotEmpty(entity.getBaseUnit())) {
             dto.setUnitBase(entity.getBaseUnit());
