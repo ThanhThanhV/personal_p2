@@ -23,6 +23,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.inv.integration.MdItemExchangeService;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -231,9 +232,9 @@ public class StockLimitService {
             Violation violation = new Violation(line.getCheckId(), line.getId(), result.getMode().name(),
                     line.getItemCode(), line.getSiteCode(), line.getWarehouseCode(), item.getUnit(), stock, total, after, threshold, Limit.MIN,
                     MessageContext.getMessage("stock_limit.minimum", new Object[] {line.getItemCode(),
-                            line.getWarehouseCode(), stock.toPlainString(), after.toPlainString(), threshold.toPlainString(),
-                            available.getOrDefault(key, BigDecimal.ZERO).toPlainString(),
-                            allocated.getOrDefault(key, BigDecimal.ZERO).toPlainString()}),
+                            line.getWarehouseCode(), displayQuantity(stock), displayQuantity(after), displayQuantity(threshold),
+                            displayQuantity(available.getOrDefault(key, BigDecimal.ZERO)),
+                            displayQuantity(allocated.getOrDefault(key, BigDecimal.ZERO))}),
                     available.getOrDefault(key, BigDecimal.ZERO), allocated.getOrDefault(key, BigDecimal.ZERO));
             Integer index = warningIndex.get(key);
             if (index == null) {
@@ -258,7 +259,7 @@ public class StockLimitService {
             Violation violation = new Violation(line.getCheckId(), line.getId(), result.getMode().name(),
                     line.getItemCode(), line.getSiteCode(), line.getWarehouseCode(), item.getUnit(), stock, total, after, threshold, Limit.MAX,
                     MessageContext.getMessage("stock_limit.maximum", new Object[] {line.getItemCode(),
-                            line.getWarehouseCode(), stock.toPlainString(), after.toPlainString(), threshold.toPlainString()}));
+                            line.getWarehouseCode(), displayQuantity(stock), displayQuantity(after), displayQuantity(threshold)}));
             Integer index = warningIndex.get(key);
             if (index == null) {
                 warningIndex.put(key, result.getViolations().size());
@@ -397,9 +398,9 @@ public class StockLimitService {
                 violations.add(new Violation(line.getCheckId(), line.getId(), mode.name(), bucket.itemCode(), line.getSiteCode(),
                         line.getWarehouseCode(), item.getUnit(), onHand, quantity, after, bound, limit,
                         MessageContext.getMessage(key, new Object[] { bucket.itemCode(), line.getWarehouseCode(),
-                                onHand.toPlainString(), after.toPlainString(), bound.toPlainString(),
-                                available.getOrDefault(bucket, BigDecimal.ZERO).toPlainString(),
-                                allocated.getOrDefault(bucket, BigDecimal.ZERO).toPlainString() }),
+                                displayQuantity(onHand), displayQuantity(after), displayQuantity(bound),
+                                displayQuantity(available.getOrDefault(bucket, BigDecimal.ZERO)),
+                                displayQuantity(allocated.getOrDefault(bucket, BigDecimal.ZERO)) }),
                         limit == Limit.MIN ? available.getOrDefault(bucket, BigDecimal.ZERO) : null,
                         limit == Limit.MIN ? allocated.getOrDefault(bucket, BigDecimal.ZERO) : null));
             }
@@ -465,6 +466,11 @@ public class StockLimitService {
             return new Bucket(null);
         }
         return new Bucket(line.getItemCode());
+    }
+
+    private static String displayQuantity(BigDecimal quantity) {
+        // Chỉ làm tròn thông báo; số liệu và phép so ngưỡng giữ nguyên độ chính xác.
+        return quantity.setScale(3, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
     }
 
     private static BusinessException invalid() {
