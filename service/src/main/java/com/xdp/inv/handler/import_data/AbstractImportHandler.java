@@ -46,6 +46,7 @@ import io.vertx.core.json.JsonObject;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.datasource.DataSourceUtils;
@@ -292,8 +293,8 @@ public abstract class AbstractImportHandler implements ImportHandler {
                     continue;
                 }
 
-                // Đã resolve hàng/kho/vị trí: trả đúng lỗi theo checkId import trước xử lý lô/tài khoản/save.
-                if (!duplicates.add(transaction, response)) {
+                // Chỉ kiểm trùng khi tạo trực tiếp; chứng từ/dòng có tham chiếu không chặn trùng.
+                if (StringUtils.isBlank(header.getRefCode()) && !duplicates.add(transaction, response)) {
                     errors.addTransaction(transaction.getCheckId(), "item",
                             ValidationCode.inv_header_duplicate_item_storage,
                             ValidateUtils.ItemStorageDuplicates.messageArgs(header.getCode(), transaction, response));

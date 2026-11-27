@@ -616,6 +616,60 @@ class StockLimitServiceTest {
                 .isInstanceOf(BusinessException.class);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "WARN,MIN,15.0000000,10.0000000,3.0000000,15,10,5,2",
+            "WARN,MIN,15.1234567,10.0000000,3.0000000,15.123,10,5.123,2.123",
+            "WARN,MIN,15.1235000,10.0000000,3.0000000,15.124,10,5.124,2.124",
+            "BLOCK,MIN,10.0000000,0.0000000,0.0004000,10,0,10,10",
+            "WARN,MAX,350.0000000,0.0000000,1.0000000,350,0,350,351",
+            "WARN,MAX,350.1200000,0.0000000,0.0034567,350.12,0,350.12,350.123",
+            "WARN,MAX,350.1235000,0.0000000,0.0010000,350.124,0,350.124,350.125",
+            "BLOCK,MAX,350.0000000,0.0000000,0.0004000,350,0,350,350"
+    })
+    void vietnameseMessagesFormatPreviewAndSaveWithoutRoundingValidation(Mode mode, Limit limit,
+            String stock, String held, String quantity, String shownStock, String shownHeld,
+            String shownAvailable, String shownAfter) {
+        ResourceBundle bundle = ResourceBundle.getBundle("language.message", Locale.forLanguageTag("vi"));
+        messages.when(() -> MessageContext.getMessage(anyString(), any(Object[].class)))
+                .thenAnswer(call -> MessageFormat.format(bundle.getString(call.getArgument(0)),
+                        call.getArgument(1, Object[].class)));
+        when(config.stockLimitMode(context)).thenReturn(mode);
+        item.setMaxOnHand(350);
+        Balance balance = new Balance("A", "EA", new BigDecimal(stock), new BigDecimal(held), BigDecimal.ZERO);
+        when(repo.stock(eq(context), any(), any(), any())).thenReturn(List.of(balance));
+        BaseTransactionDTO demand = line(2L, quantity);
+        StockLimitResult preview = service.check(context, List.of(demand), limit);
+        StockLimitService.Check check = new StockLimitService.Check(mode, context, exchanges);
+        check.addStock(balance, Map.of("A", item));
+        Runnable save = () -> {
+            if (limit == Limit.MIN) check.minimum(demand, item, demand.getQuantity());
+            else check.maximum(demand, item, demand.getQuantity());
+        };
+        if (mode == Mode.BLOCK) {
+            assertThatThrownBy(save::run).isInstanceOf(BusinessException.class);
+        } else {
+            save.run();
+        }
+        assertThat(preview.isBlocked()).isEqualTo(mode == Mode.BLOCK);
+        assertThat(check.result().getViolations()).isEqualTo(preview.getViolations());
+        String expected = limit == Limit.MIN
+                ? "Hàng hóa A: Tổng tồn sau xuất (" + shownAfter + ") thấp hơn số lượng tồn tối thiểu (10). "
+                        + "Tồn hiện tại toàn bộ kho: " + shownStock
+                        + ". Số lượng khả dụng sau khi trừ phần giữ của phiếu khác: " + shownAvailable
+                        + ". Tổng số lượng đang giữ: " + shownHeld + "."
+                : "Hàng hóa A: Tổng tồn sau nhập (" + shownAfter + ") vượt số lượng tồn tối đa (350). "
+                        + "Tồn hiện tại toàn bộ kho: " + shownStock + ".";
+        assertThat(preview.getViolations()).singleElement().satisfies(violation -> {
+            assertThat(violation.message()).isEqualTo(expected).doesNotContain("Min", "Max");
+            assertThat(violation.onHand()).isEqualByComparingTo(stock);
+            BigDecimal exactAfter = limit == Limit.MIN
+                    ? new BigDecimal(stock).subtract(new BigDecimal(held)).subtract(new BigDecimal(quantity))
+                    : new BigDecimal(stock).add(new BigDecimal(quantity));
+            assertThat(violation.afterQuantity()).isEqualByComparingTo(exactAfter);
+        });
+    }
+
     private InvHeader header() { return InvHeader.builder().id(5L).transaction("GI").build(); }
     private BaseTransactionDTO line(Long id, String quantity) {
         return BaseTransactionDTO.builder().id(id).checkId(id).itemCode("A").siteCode("S")
