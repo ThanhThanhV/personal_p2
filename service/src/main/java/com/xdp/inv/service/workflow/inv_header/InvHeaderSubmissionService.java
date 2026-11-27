@@ -1,5 +1,8 @@
 package com.xdp.inv.service.workflow.inv_header;
 
+import com.xdp.inv.service.StockLimitService;
+import com.xdp.inv.repository.custom.StockLimitHistoryCustomRepo;
+
 import com.xdp.inv.handler.transaction.adjust.AdjustAuditTransactionBusiness;
 import com.xdp.inv.handler.transaction.gi.material.GIMaterialTransactionHandler;
 import com.xdp.inv.handler.transaction.gr.material.GRMaterialTransactionHandler;
@@ -83,6 +86,8 @@ public class InvHeaderSubmissionService {
     private final HistoricalStockValidator historicalStockValidator;
     private final InventoryDocumentValidator inventoryDocumentValidator;
 
+    private final StockLimitService stockLimits;
+
     /**
      * Chạy trong transaction đã có; mọi validation/claim/workflow phải xong trước writer.update ở cuối hàm.
      */
@@ -109,6 +114,8 @@ public class InvHeaderSubmissionService {
 
         // Kiểm lại toàn phiếu GR: catalog/binding/phạm vi lô thủ công và HSD phải hợp lệ trước workflow,
         // serial hoặc chuyển PENDING; không dồn lỗi lựa chọn lô đến callback finish-request.
+        stockLimits.validateDocument(context, invHeader);
+        stockLimits.record(context, invHeader, StockLimitHistoryCustomRepo.SUBMIT);
         receiptExpiryService.validateDraft(context, invHeader, false, true);
         snapshots.freeze(context, invHeader);
 

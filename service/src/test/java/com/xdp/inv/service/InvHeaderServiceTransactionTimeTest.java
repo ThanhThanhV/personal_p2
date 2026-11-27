@@ -8,6 +8,9 @@ import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.utils.StaticContextAccessor;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
@@ -37,6 +40,20 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class InvHeaderServiceTransactionTimeTest {
+    private MockedStatic<StaticContextAccessor> stockBeans;
+
+    @BeforeEach
+    void configureStockLimitBoundary() {
+        StockLimitService limits = mock(StockLimitService.class);
+        stockBeans = mockStatic(StaticContextAccessor.class);
+        stockBeans.when(() -> StaticContextAccessor.getBean(StockLimitService.class)).thenReturn(limits);
+    }
+
+    @AfterEach
+    void closeStockLimitBoundary() {
+        stockBeans.close();
+    }
+
 
     private static final Instant MIDNIGHT = Instant.parse("2026-09-30T00:00:00+07:00");
     private static final Instant NOW = Instant.parse("2026-11-10T17:41:48+07:00");

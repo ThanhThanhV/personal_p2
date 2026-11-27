@@ -18,7 +18,7 @@ import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import org.hibernate.SessionFactory;
 import org.hibernate.boot.MetadataSources;
-import org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy;
+import org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.junit.jupiter.api.Test;
@@ -64,7 +64,7 @@ class ManualLotAutoReceiptPostgresTest {
         StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
                 .applySetting("hibernate.connection.datasource", source)
                 .applySetting("hibernate.default_schema", schema)
-                .applySetting("hibernate.physical_naming_strategy", CamelCaseToUnderscoresNamingStrategy.class)
+                .applySetting("hibernate.physical_naming_strategy", PhysicalNamingStrategySnakeCaseImpl.class)
                 .applySetting("hibernate.hbm2ddl.auto", "create-only")
                 .applySetting("hibernate.hbm2ddl.halt_on_error", true).build();
         try (SessionFactory factory = new MetadataSources(registry).addAnnotatedClass(LotCatalog.class)

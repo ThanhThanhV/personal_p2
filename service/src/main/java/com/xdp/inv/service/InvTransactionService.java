@@ -12,6 +12,7 @@ import com.xdp.inv.dto.response.InvTransactionResponse;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.response.ItemTransactionResponseDTO;
 import com.xdp.inv.dto.response.PickItem;
+import com.xdp.inv.dto.response.StockLimitInfoResponse;
 import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
@@ -187,7 +188,9 @@ public class InvTransactionService {
         Map<Long, List<InfoMessageDTO>> infoMessages =
                 getTransactionProcessor().process(context, transType, invHeader, request);
 
-        InfoResponse response = InfoResponse.builder().build();
+        InfoResponse response = invHeader.getStockLimit() != null
+                ? new StockLimitInfoResponse(invHeader.getStockLimit())
+                : InfoResponse.builder().build();
         if (ObjectUtils.isNotEmpty(infoMessages)) {
             response.setError(true);
             response.setInfoMessages(infoMessages);

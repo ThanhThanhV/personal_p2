@@ -1,6 +1,9 @@
 package com.xdp.inv.handler.sync.gr;
 
 import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.inv.dto.response.StockLimitResult.Limit;
+import com.xdp.inv.dto.response.StockLimitResult;
+import com.xdp.inv.repository.custom.StockLimitHistoryCustomRepo;
 import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvHeader;
@@ -9,6 +12,7 @@ import com.xdp.inv.service.GrPoExpirySnapshotService;
 import com.xdp.inv.service.LotAssignmentPolicyService;
 import com.xdp.inv.service.ReceiptExpiryPolicy;
 import com.xdp.inv.service.RedisLockService;
+import com.xdp.inv.service.StockLimitService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
@@ -268,12 +272,22 @@ public class GrSyncHandler extends BaseSyncHandler {
         //                      syncAuto=false → saveBatchAll (chỉ lưu status=NEW)
         log.info("---> [B3-GR] [B3f] handleProcess() syncAuto={} → mode={}",
                 syncAuto, Boolean.TRUE.equals(syncAuto) ? "AUTO (calculateSync)" : "MANUAL (saveBatchAll status=NEW)");
+        StockLimitResult stockCheck = null;
+        if (Boolean.TRUE.equals(syncAuto)) {
+            stockCheck = StaticContextAccessor.getBean(StockLimitService.class).check(context, invTransactionDTOs, Limit.MAX);
+            stockCheck.requireAllowed();
+        }
         Map<String, Object> result = handleProcess(context, syncAuto, TransactionType.GR, request);
         log.info("---> [B3-GR] [B3f] → DONE status={}", result.get("status"));
 
         if ("error".equals(result.get("status"))) {
             log.error("---> [B3-GR] ERROR: {}", result);
             return result;
+        }
+
+        if (stockCheck != null && !stockCheck.getObservations().isEmpty()) {
+            StaticContextAccessor.getBean(StockLimitService.class).record(context,
+                    List.of(headerDTO.getId()), headerDTO.getCode(), StockLimitHistoryCustomRepo.SYNC, stockCheck);
         }
 
         // [B3g] Sync ERP GL

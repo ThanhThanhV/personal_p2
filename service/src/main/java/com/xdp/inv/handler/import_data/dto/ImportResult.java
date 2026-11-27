@@ -1,10 +1,12 @@
 package com.xdp.inv.handler.import_data.dto;
 
+import com.xdp.inv.dto.response.StockLimitResult;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
+import lombok.Setter;
 import lombok.experimental.FieldDefaults;
 
 @Getter
@@ -27,12 +29,16 @@ public class ImportResult {
             nullable = true)
     ImportErrors errors;
 
+    @Setter
+    @Schema(description = "Kết quả kiểm tra tồn kho Min/Max (nếu có cảnh báo ở chế độ WARN)", nullable = true)
+    StockLimitResult stockLimit;
+
     public static ImportResult success(int count) {
-        return new ImportResult(true, count, null);
+        return new ImportResult(true, count, null, null);
     }
 
     public static ImportResult errors(int count, ImportErrors errors) {
-        return new ImportResult(false, count, errors);
+        return new ImportResult(false, count, errors, null);
     }
 
 }

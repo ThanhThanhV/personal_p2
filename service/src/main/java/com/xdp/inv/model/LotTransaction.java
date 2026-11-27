@@ -43,6 +43,7 @@ import java.util.Optional;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
+        @Index(name = "lot_transaction_idx_inv_header_id", columnList = "companyId, invHeaderId"),
         @Index(name = "lot_transaction_idx_item_id", columnList = "companyId, itemId"),
         @Index(name = "lot_transaction_idx_warehouse_id", columnList = "companyId, warehouseId"),
         @Index(name = "lot_transaction_idx_site_warehouse_id", columnList = "companyId, siteId, warehouseId"),

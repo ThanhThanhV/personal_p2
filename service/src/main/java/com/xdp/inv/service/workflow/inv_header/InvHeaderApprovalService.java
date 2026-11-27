@@ -1,5 +1,8 @@
 package com.xdp.inv.service.workflow.inv_header;
 
+import com.xdp.inv.service.StockLimitService;
+import com.xdp.inv.repository.custom.StockLimitHistoryCustomRepo;
+
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.service.GrPoRefService;
@@ -51,6 +54,8 @@ public class InvHeaderApprovalService {
     private final ObjectProvider<WmsGiExecutionPolicyService> wmsGiExecutionPolicyService;
     private final HistoricalStockValidator historicalStockValidator;
 
+    private final StockLimitService stockLimits;
+
     /**
      * Hoàn tất đúng một nhánh trong transaction và tập khóa của caller.
      */
@@ -61,6 +66,8 @@ public class InvHeaderApprovalService {
         }
 
         InvHeader current = documents.findById(context, header.getId());
+        stockLimits.validateDocument(context, current);
+        stockLimits.record(context, current, StockLimitHistoryCustomRepo.APPROVE);
         if (executionService.requiresTransferTask(context, current)) {
             if (ApplicationConstants.STATUS_PENDING.equals(current.getStatus())) {
                 historicalStockValidator.validate(context, HistoricalStockValidator.Document.of(current));
