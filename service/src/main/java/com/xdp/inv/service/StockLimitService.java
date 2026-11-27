@@ -180,6 +180,7 @@ public class StockLimitService {
         private final StockLimitResult result;
         private final Map<Bucket, BigDecimal> onHand = new LinkedHashMap<>();
         private final Map<Bucket, BigDecimal> available = new LinkedHashMap<>();
+        private final Map<Bucket, BigDecimal> allocated = new LinkedHashMap<>();
         private final Map<Bucket, BigDecimal> demand = new LinkedHashMap<>();
         private final Map<Bucket, Integer> observationIndex = new LinkedHashMap<>();
         private final Map<Bucket, Integer> warningIndex = new LinkedHashMap<>();
@@ -202,6 +203,7 @@ public class StockLimitService {
                     || (item.getMaxOnHand() != null && item.getMaxOnHand() >= 0))) {
                 onHand.merge(bucket(stock), baseQuantity(context, exchanges, item, stock), BigDecimal::add);
                 available.merge(bucket(stock), minimumQuantity(context, exchanges, item, stock), BigDecimal::add);
+                allocated.merge(bucket(stock), allocatedQuantity(context, exchanges, item, stock), BigDecimal::add);
             }
         }
 
@@ -230,8 +232,9 @@ public class StockLimitService {
                     line.getItemCode(), line.getSiteCode(), line.getWarehouseCode(), item.getUnit(), stock, total, after, threshold, Limit.MIN,
                     MessageContext.getMessage("stock_limit.minimum", new Object[] {line.getItemCode(),
                             line.getWarehouseCode(), stock.toPlainString(), after.toPlainString(), threshold.toPlainString(),
-                            available.getOrDefault(key, BigDecimal.ZERO).toPlainString()}),
-                    available.getOrDefault(key, BigDecimal.ZERO));
+                            available.getOrDefault(key, BigDecimal.ZERO).toPlainString(),
+                            allocated.getOrDefault(key, BigDecimal.ZERO).toPlainString()}),
+                    available.getOrDefault(key, BigDecimal.ZERO), allocated.getOrDefault(key, BigDecimal.ZERO));
             Integer index = warningIndex.get(key);
             if (index == null) {
                 warningIndex.put(key, result.getViolations().size());
@@ -360,12 +363,14 @@ public class StockLimitService {
 
         Map<Bucket, BigDecimal> stock = new LinkedHashMap<>();
         Map<Bucket, BigDecimal> available = new LinkedHashMap<>();
+        Map<Bucket, BigDecimal> allocated = new LinkedHashMap<>();
         for (BaseTransactionDTO stockLine : stock(context, codes, headerId)) {
             Bucket key = bucket(stockLine);
             if (demand.containsKey(key)) {
                 ItemDTO item = items.get(stockLine.getItemCode());
                 stock.merge(key, baseQuantity(context, exchanges, item, stockLine), BigDecimal::add);
                 available.merge(key, minimumQuantity(context, exchanges, item, stockLine), BigDecimal::add);
+                allocated.merge(key, allocatedQuantity(context, exchanges, item, stockLine), BigDecimal::add);
             }
         }
 
@@ -393,8 +398,10 @@ public class StockLimitService {
                         line.getWarehouseCode(), item.getUnit(), onHand, quantity, after, bound, limit,
                         MessageContext.getMessage(key, new Object[] { bucket.itemCode(), line.getWarehouseCode(),
                                 onHand.toPlainString(), after.toPlainString(), bound.toPlainString(),
-                                available.getOrDefault(bucket, BigDecimal.ZERO).toPlainString() }),
-                        limit == Limit.MIN ? available.getOrDefault(bucket, BigDecimal.ZERO) : null));
+                                available.getOrDefault(bucket, BigDecimal.ZERO).toPlainString(),
+                                allocated.getOrDefault(bucket, BigDecimal.ZERO).toPlainString() }),
+                        limit == Limit.MIN ? available.getOrDefault(bucket, BigDecimal.ZERO) : null,
+                        limit == Limit.MIN ? allocated.getOrDefault(bucket, BigDecimal.ZERO) : null));
             }
         }
         return result;
@@ -403,6 +410,13 @@ public class StockLimitService {
     private List<BaseTransactionDTO> stock(RequestContext context, Set<String> codes, Long headerId) {
         return headerId == null ? repo.stock(context, codes, Set.of(), Set.of())
                 : repo.stock(context, codes, Set.of(), Set.of(), headerId);
+    }
+
+    private static BigDecimal allocatedQuantity(RequestContext context, MdItemExchangeService exchanges,
+                                                ItemDTO item, BaseTransactionDTO stock) {
+        if (!(stock instanceof Balance balance)) return BigDecimal.ZERO;
+        return baseQuantity(context, exchanges, item, BaseTransactionDTO.builder().itemCode(stock.getItemCode())
+                .unit(stock.getUnit()).quantity(balance.getAllocated()).build());
     }
 
     /** Lấy on_hand - allocated + phần giữ của chính GI từ cùng snapshot SQL, không dùng lịch sử. */
