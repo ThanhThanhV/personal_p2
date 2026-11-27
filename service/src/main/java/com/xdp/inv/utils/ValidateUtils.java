@@ -10,6 +10,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.RefType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import org.apache.commons.lang3.ObjectUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.*;
 
@@ -424,7 +425,16 @@ public class ValidateUtils {
 
         private final Set<ItemStorageKey> seen = new HashSet<>();
 
+        public static boolean hasReference(Long refId, String refCode, String refHeaderCode) {
+            return (refId != null && refId > 0)
+                    || StringUtils.isNotBlank(refCode)
+                    || StringUtils.isNotBlank(refHeaderCode);
+        }
+
         public boolean add(BaseTransactionDTO row, RefTransactionResponse references) {
+            if (row == null || hasReference(row.getRefId(), row.getRefCode(), row.getRefHeaderCode())) {
+                return true;
+            }
             StorageReference storage = resolveStorage(row.getWarehouseCode(), row.getWarehouseId(),
                     row.getLocationCode(), row.getLocationId(), references);
             ItemDTO item = resolveByCodeThenId(row.getItemCode(), row.getItemId(),
@@ -440,6 +450,9 @@ public class ValidateUtils {
         }
 
         public boolean add(BaseTransactionDTO row) {
+            if (row == null || hasReference(row.getRefId(), row.getRefCode(), row.getRefHeaderCode())) {
+                return true;
+            }
             return register(key(row.getItemId(), row.getSiteId(), row.getWarehouseId(), row.getLocationId()));
         }
 

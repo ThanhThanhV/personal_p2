@@ -68,9 +68,9 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
             try {
                 if (validateCommon(header, record, showError, infoMessages)) {
                     if (validateQuantityPolicy(context, record, refResponse, showError, infoMessages)) {
-                        // Kiểm ngay trong lượt validate sẵn có, trước phân bổ lô/tài khoản/nghiệp vụ dòng.
-                        // Resolver chỉ dùng các map đã nạp batch, nhận cùng khóa dù FE gửi code hay ID.
-                        if (!refResponse.getItemStorageDuplicates().add(record, refResponse)) {
+                        // Chỉ kiểm trùng khi tạo trực tiếp; chứng từ/dòng có tham chiếu không chặn trùng.
+                        if (StringUtils.isBlank(header.getRefCode())
+                                && !refResponse.getItemStorageDuplicates().add(record, refResponse)) {
                             Long checkId = record.getCheckId() != null ? record.getCheckId() : record.getId();
                             if (checkId == null) {
                                 checkId = SnowflakeId.getInstance().nextId();
