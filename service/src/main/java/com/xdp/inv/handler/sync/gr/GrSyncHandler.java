@@ -24,6 +24,7 @@ import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
+import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
@@ -108,7 +109,7 @@ public class GrSyncHandler extends BaseSyncHandler {
                 if (!sameSource || Boolean.TRUE.equals(receipt.getCanceled()) || receipt.getStatus() == null
                         || !List.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING,
                                 ApplicationConstants.STATUS_REJECTED, ApplicationConstants.STATUS_APPROVED)
-                                .contains(receipt.getStatus())) {
+                        .contains(receipt.getStatus())) {
                     throw new BusinessException(
                             ApplicationConstants.ValidationCode.inv_header_validate_exists_code, refHeaderCode);
                 }
@@ -190,7 +191,8 @@ public class GrSyncHandler extends BaseSyncHandler {
             headerDTO.setTransaction(ApplicationConstants.TransactionType.GR.getValue());
             headerDTO.setApplication(ApplicationConstants.Application.scm_so_service.getValue());
             if (ObjectUtils.isEmpty(headerDTO.getRelatedRef())) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_related_ref);
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.inv_header_validate_required_related_ref);
             }
         }
 
@@ -251,7 +253,8 @@ public class GrSyncHandler extends BaseSyncHandler {
             transaction.setShelfLife(itemDTO.getShelfLife());
             transaction.setPricingMethod(itemDTO.getPricingMethod());
             transaction.setStandardCost(itemDTO.getStandardCost());
-            invAccountingService.buildInvAccounting(context, headerDTO, transaction, itemDTO, transCoaDTO, invAccountingDTOs);
+            invAccountingService.buildInvAccounting(context, headerDTO, transaction, itemDTO, transCoaDTO,
+                    invAccountingDTOs);
             invAccountingService.validateTransactionPostingAccounts(
                     context, transaction, postableAccountCodes, "GrSyncHandler.transaction");
         });
@@ -259,7 +262,9 @@ public class GrSyncHandler extends BaseSyncHandler {
 
         headerDTO.setTransactions(invTransactionDTOs);
         if (isGrPo) {
-            grPoRefService.validate(context, MapperUtils.copy(headerDTO, new InvHeader()), invTransactionDTOs);
+            InvHeader receipt = MapperUtils.copy(headerDTO, new InvHeader());
+            Map<Long, GrTransactionDTO> sources = grPoRefService.validate(context, receipt, invTransactionDTOs);
+            grPoRefService.captureReceiptOrderQuantities(context, receipt, invTransactionDTOs, sources, itemDTOByMap);
         }
         HeaderRequest request = HeaderRequest.builder()
                 .header(headerDTO)
@@ -297,7 +302,8 @@ public class GrSyncHandler extends BaseSyncHandler {
             invAccountIds = invAccountingDTOs.stream().map(InvAccountingDTO::getId).toList();
         }
         elements = coElementService.getByInvAccountIds(context, invAccountIds);
-        log.info("---> [B3-GR] [B3g] syncErpGL() → {} accounting | {} coElements", invAccountingDTOs.size(), elements.size());
+        log.info("---> [B3-GR] [B3g] syncErpGL() → {} accounting | {} coElements", invAccountingDTOs.size(),
+                elements.size());
         // Nháp GR-PO chưa ghi tồn nên chưa được gửi bút toán sang GL.
         if (!isGrPo || syncAuto) {
             syncErpGL(context, headerDTO, invAccountingDTOs, elements, postableAccountCodes);
@@ -341,7 +347,8 @@ public class GrSyncHandler extends BaseSyncHandler {
             sourceTotalAmount = transaction.getTotalAmount();
         }
         if (sourceTotalAmount == null) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_blank_total_amount);
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.transaction_validate_not_blank_total_amount);
         }
 
         BigDecimal effectiveUnitCost = unitCost;

@@ -31,6 +31,7 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -102,12 +103,19 @@ public class GrPoRefQueryService {
         // Available da loai usage/nhap cua chinh phieu. Own chi de hien thi, khong tru lan nua.
         Map<Long, List<RefUsagePoDTO>> ownBySource = own(context, receipt).stream()
                 .collect(Collectors.groupingBy(RefUsagePoDTO::getSourceTransId));
-        Set<Long> convertedIds = result.getContent().stream()
-                .filter(line -> ownBySource.getOrDefault(line.source().getId(), List.of()).stream()
-                        .anyMatch(ref -> !Objects.equals(ref.getUnit(), line.source().getUnit())))
-                .map(line -> line.source().getItemId())
-                .collect(Collectors.toSet());
+        Set<Long> convertedIds = new HashSet<>();
+        Map<Long, GrTransactionDTO> sources = new HashMap<>();
+        for (GrInvLineDTO line : result.getContent()) {
+            GrTransactionDTO source = line.source();
+            convertedIds.add(source.getItemId());
+            if (source.getHeaderCode() == null || source.getHeaderCode().isBlank()) {
+                source.setHeaderCode(code);
+            }
+            sources.put(source.getId(), source);
+        }
         Map<Long, ItemDTO> itemMap = mdCatalog.itemsWithExchangesByIds(context, convertedIds);
+        Map<Long, BigDecimal> receiptQuantities = references.receiptOrderQuantities(context,
+                receipt == null ? null : receipt.getId(), sources, itemMap);
         List<GrPoLineResponse> rows = result.getContent().stream()
                 .map(line -> new GrPoLineResponse(
                         line.source(),
@@ -115,7 +123,7 @@ public class GrPoRefQueryService {
                         line.draftQuantity(),
                         ownQuantity(itemMap.get(line.source().getItemId()), line.source(),
                                 ownBySource.getOrDefault(line.source().getId(), List.of())),
-                        line.availableQuantity()))
+                        line.availableQuantity(), receiptQuantities.get(line.source().getId())))
                 .toList();
 
         return new PageImpl<>(rows, pageable, result.getTotal());

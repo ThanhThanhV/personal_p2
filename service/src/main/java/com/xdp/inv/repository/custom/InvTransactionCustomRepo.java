@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.HashMap;
 import java.util.HashSet;
 
@@ -28,6 +29,7 @@ import java.math.BigDecimal;
 import java.sql.*;
 import java.util.Arrays;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -60,6 +62,33 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                         row.getInt("status"), row.getBigDecimal("quantity")));
     }
 
+    /** Một batch cho màn theo dõi GR bên PO; không lấy usage PENDING làm thực nhập. */
+    public Map<String, List<ProgressLine>> grPoApprovedProgress(RequestContext context, Set<String> codes) {
+        if (codes.isEmpty()) {
+            return Map.of();
+        }
+        String sql = """
+                SELECT t.ref_header_code, t.ref_id, t.unit, SUM(t.quantity) AS quantity
+                FROM %s.inv_transaction t
+                JOIN %s.inv_header h ON h.company_id=t.company_id AND h.id=t.inv_header_id
+                WHERE t.company_id=:cid AND t.ref_header_code IN (:codes) AND h.trans_type=:type
+                  AND h.status=:approved AND t.status=h.status
+                  AND COALESCE(h.canceled, false)=false AND COALESCE(h.ref_type, '')<>:cancel
+                GROUP BY t.ref_header_code, t.ref_id, t.unit
+                """.formatted(getDBSchema(), getDBSchema());
+        Map<String, List<ProgressLine>> result = new HashMap<>();
+        new NamedParameterJdbcTemplate(getDataSource(context)).query(sql,
+                Map.of("cid", context.getCompanyId(), "codes", codes,
+                        "type", ApplicationConstants.TransactionType.GR_PO.getValue(),
+                        "approved", ApplicationConstants.STATUS_APPROVED,
+                        "cancel", ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue()), row -> {
+                    result.computeIfAbsent(row.getString("ref_header_code"), code -> new ArrayList<>())
+                            .add(new ProgressLine(row.getLong("ref_id"), row.getString("unit"),
+                                    ApplicationConstants.STATUS_APPROVED, row.getBigDecimal("quantity")));
+                });
+        return result;
+    }
+
     public Set<String> grPoProgressSources(RequestContext context, List<Long> ids) {
         if (ids.isEmpty()) {
             return Set.of();
@@ -73,6 +102,43 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         return new HashSet<>(new NamedParameterJdbcTemplate(getDataSource(context)).queryForList(sql,
                 Map.of("cid", context.getCompanyId(), "ids", ids,
                         "type", ApplicationConstants.TransactionType.GR_PO.getValue()), String.class));
+    }
+
+    /**
+     * Chỉ lượng đã ghi sổ của phiếu khác; usage PO còn bao gồm cả PENDING nên không dùng ở đây.
+     */
+    public List<ProgressLine> grPoApprovedQuantities(RequestContext context, Long ownHeaderId,
+                                                     Map<Long, String> sources) {
+        if (sources.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("cid", context.getCompanyId());
+        parameters.put("own", ownHeaderId == null ? -1L : ownHeaderId);
+        parameters.put("type", ApplicationConstants.TransactionType.GR_PO.getValue());
+        parameters.put("approved", ApplicationConstants.STATUS_APPROVED);
+        parameters.put("cancel", ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue());
+        StringJoiner keys = new StringJoiner(", ");
+        int index = 0;
+        for (Map.Entry<Long, String> source : sources.entrySet()) {
+            keys.add("(:id" + index + ", :code" + index + ")");
+            parameters.put("id" + index, source.getKey());
+            parameters.put("code" + index, source.getValue());
+            index++;
+        }
+        String sql = """
+                SELECT t.ref_id, t.unit, SUM(t.quantity) AS quantity
+                FROM %s.inv_transaction t
+                JOIN %s.inv_header h ON h.company_id=t.company_id AND h.id=t.inv_header_id
+                WHERE t.company_id=:cid AND (t.ref_id, t.ref_header_code) IN (%s) AND h.id<>:own
+                  AND h.trans_type=:type AND h.status=:approved AND t.status=h.status
+                  AND COALESCE(h.canceled, false)=false AND COALESCE(h.ref_type, '')<>:cancel
+                GROUP BY t.ref_id, t.unit
+                """.formatted(getDBSchema(), getDBSchema(), keys);
+        return new NamedParameterJdbcTemplate(getDataSource(context)).query(sql,
+                parameters,
+                (row, rowIndex) -> new ProgressLine(row.getLong("ref_id"), row.getString("unit"),
+                        ApplicationConstants.STATUS_APPROVED, row.getBigDecimal("quantity")));
     }
 
     public Map<Long, Long> grPoProgressVersions(RequestContext context, List<Long> ids) {
@@ -101,7 +167,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
             "packaging_code", "packaging_barcode", "packaging_selection_source", "unit_cost", "standard_cost",
             "total_amount", "cost_variance_amount",
             "adjust_diff_amount", "state", "description", "manufactured_at", "expired_at", "data",
-            "picking_execution_id", "is_discount_item"
+            "picking_execution_id", "receipt_order_quantity", "is_discount_item"
     );
 
     public String getName() {
@@ -174,7 +240,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 item_packaging_id = ?, packaging_code = ?, packaging_barcode = ?, packaging_selection_source = ?, unit_cost = ?,
                 standard_cost = COALESCE(?, standard_cost), total_amount = ?, cost_variance_amount = ?, adjust_diff_amount = ?, state = ?, description = ?,
                 manufactured_at = ?, expired_at = ?, data = COALESCE(?, data),
-                picking_execution_id = COALESCE(?, picking_execution_id), is_discount_item = ?
+                picking_execution_id = COALESCE(?, picking_execution_id),
+                receipt_order_quantity = COALESCE(?, receipt_order_quantity), is_discount_item = ?
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -374,6 +441,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 DateUtils.toTimestamp(dto.getExpiredAt()),
                 toJson(dto.getData()),
                 dto.getPickingExecutionId(),
+                dto.getReceiptOrderQuantity(),
                 dto.getIsDiscountItem());
     }
 
@@ -426,6 +494,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 DateUtils.toTimestamp(dto.getExpiredAt()),
                 toJson(dto.getData()),
                 dto.getPickingExecutionId(),
+                dto.getReceiptOrderQuantity(),
                 dto.getIsDiscountItem(),
                 context.getCompanyId(),
                 dto.getId());
@@ -434,7 +503,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
     public StringBuilder getUpdateSqlByLot() {
         String sql = """
                 UPDATE {db_schema}.inv_transaction SET \s
-                update_by = ?, modified_date = ?, version = ?, status = ?, lot_id = ?, manufactured_at = ?, expired_at = ? \s
+                update_by = ?, modified_date = ?, version = ?, status = ?, lot_id = ?, manufactured_at = ?, expired_at = ?,
+                receipt_order_quantity = COALESCE(?, receipt_order_quantity)
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -502,6 +572,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 dto.getLotId(),
                 DateUtils.toTimestamp(dto.getManufacturedAt()),
                 DateUtils.toTimestamp(dto.getExpiredAt()),
+                dto.getReceiptOrderQuantity(),
                 context.getCompanyId(),
                 dto.getId());
     }

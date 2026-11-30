@@ -5,6 +5,7 @@ import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.service.GrPoRefService;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -125,7 +126,7 @@ class AbstractCalculationHandlerUnitValidationTest {
     void invalidItemBlocksEveryCalculationBeforeStockChangesEvenWithCompleteSnapshot(
             String type, boolean isThrow, int status, String itemType, String code) {
         AbstractCalculationHandler calculation = switch (type) {
-            case "GR" -> new GRCalculationHandler();
+            case "GR" -> new GRCalculationHandler(mock(GrPoRefService.class));
             case "GI" -> new GICalculationHandler();
             case "ADJ-IN" -> new AdjustCalculationHandler();
             default -> new TransferV2CalculationHandler();
@@ -137,7 +138,8 @@ class AbstractCalculationHandlerUnitValidationTest {
         ReflectionTestUtils.setField(calculation, "mdCatalog", mdCatalog);
         ReflectionTestUtils.setField(calculation, "configService", mock(ConfigService.class));
         ReflectionTestUtils.setField(calculation, "lotService", mock(LotService.class));
-        com.xdp.inv.repository.LotTransactionRepo lotTransactions = mock(com.xdp.inv.repository.LotTransactionRepo.class);
+        com.xdp.inv.repository.LotTransactionRepo lotTransactions =
+                mock(com.xdp.inv.repository.LotTransactionRepo.class);
         when(lotTransactions.findStandardCostSnapshotsByLotIds(eq(10L), anySet()))
                 .thenAnswer(call -> java.util.stream.Stream.empty());
         ReflectionTestUtils.setField(calculation, "lotTransactionRepo", lotTransactions);
@@ -201,9 +203,11 @@ class AbstractCalculationHandlerUnitValidationTest {
         ReflectionTestUtils.setField(calculation, "itemSiteService", sites);
         ReflectionTestUtils.setField(calculation, "lotService", lots);
         ItemDTO sourceItem = ItemDTO.builder().id(10L).code("SOURCE-ITEM").unit("EA").status(1).build();
-        ItemDTO targetItem = ItemDTO.builder().id(20L).code("TARGET-ITEM").unit("EA").status(status).itemType(type).build();
+        ItemDTO targetItem =
+                ItemDTO.builder().id(20L).code("TARGET-ITEM").unit("EA").status(status).itemType(type).build();
         when(mdCatalog.itemsWithExchangesByIds(context, Set.of(10L))).thenReturn(Map.of(10L, sourceItem));
-        when(mdCatalog.itemsWithExchangesByIds(context, Set.of(10L, 20L))).thenReturn(Map.of(10L, sourceItem, 20L, targetItem));
+        when(mdCatalog.itemsWithExchangesByIds(context, Set.of(10L, 20L))).thenReturn(
+                Map.of(10L, sourceItem, 20L, targetItem));
         LotTransactionDTO source = LotTransactionDTO.builder().id(1L).itemId(10L)
                 .refCode("TRF-1").refType("source").lotId(3L).unit("EA").unitBase("EA")
                 .quantity(BigDecimal.ONE).baseQuantity(BigDecimal.ONE).pricingMethod("FIFO").build();
@@ -224,7 +228,8 @@ class AbstractCalculationHandlerUnitValidationTest {
                     .isInstanceOfSatisfying(BusinessException.class,
                             error -> assertThat(error.getCode()).isEqualTo(code));
         } else {
-            ReflectionTestUtils.invokeMethod(calculation, "processCalculation", context, header, result, nestedTarget, false);
+            ReflectionTestUtils.invokeMethod(calculation, "processCalculation", context, header, result, nestedTarget,
+                    false);
             assertThat(result.getValidate().get("status")).isEqualTo("error");
             assertThat(result.getValidate().get("messages")).asList()
                     .contains(MessageContext.getMessage(status == 0 ? "item.validate.inactive"
