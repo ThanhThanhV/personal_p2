@@ -35,6 +35,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * API UI kho; backend tu xac dinh scope va tinh luong kha dung qua SDK PO.
@@ -132,6 +134,23 @@ public class GrPoController {
             return ResponseUtils.handlerSuccess(service.lines(RequestContext.of(cid, uid), request, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/inventory-approved-quantities")
+    @ActionMapping(action = Permission.VIEW)
+    @Operation(operationId = "getGrPoApprovedInventoryQuantities",
+            summary = "Lượng Kho đã duyệt theo batch mã GR, tối đa 200 mã",
+            description = "Chỉ đọc lượng APPROVED chưa hủy trong tenant hiện tại; nhóm theo mã GR, dòng nguồn và đơn vị. "
+                    + "Mỗi mã không có thực nhập trả danh sách rỗng; không dùng usage PENDING làm thực nhập.",
+            responses = @ApiResponse(responseCode = "200", useReturnTypeSchema = true))
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<BaseResponse<Map<String, List<GrPoLineResponse.ProgressLine>>>> approvedQuantities(
+            @RequestHeader("cid") Long cid, @RequestHeader("uid") String uid, @RequestBody Set<String> codes) {
+        try {
+            return ResponseUtils.handlerSuccess(references.approvedProgressSnapshot(RequestContext.of(cid, uid), codes));
+        } catch (Exception failure) {
+            return ResponseUtils.handlerException(failure);
         }
     }
 

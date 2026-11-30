@@ -25,11 +25,13 @@ import java.lang.reflect.Method;
 import java.lang.reflect.RecordComponent;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -37,8 +39,25 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Kiem tra binding {} va JSON envelope thuc te qua MVC, khong can DB/service ngoai. */
+/**
+ * Kiem tra binding {} va JSON envelope thuc te qua MVC, khong can DB/service ngoai.
+ */
 class GrPoControllerTest {
+    @Test
+    void batchApprovedQuantitiesExposeTypedPerGrSnapshot() throws Exception {
+        GrPoRefService references = mock(GrPoRefService.class);
+        when(references.approvedProgressSnapshot(any(), any())).thenReturn(Map.of(
+                "GR-1", List.of(new GrPoLineResponse.ProgressLine(10L, "KG", 1, new BigDecimal("50"))),
+                "GR-2", List.of()));
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new GrPoController(mock(GrPoRefQueryService.class), references)).build();
+        mvc.perform(post("/gr-po/inventory-approved-quantities").header("cid", "137").header("uid", "tester")
+                        .contentType(MediaType.APPLICATION_JSON).content("[\"GR-1\",\"GR-2\"]"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data['GR-1'][0].sourceTransId").value(10))
+                .andExpect(jsonPath("$.data['GR-1'][0].quantity").value(50))
+                .andExpect(jsonPath("$.data['GR-2']").isEmpty());
+        verify(references, times(1)).approvedProgressSnapshot(any(), any());
+    }
 
     @Test
     void refsNhanBodyRongVaTraDungContentPhanTrangChoUI() throws Exception {
@@ -70,7 +89,7 @@ class GrPoControllerTest {
                 .quantity(BigDecimal.TEN).unit("EA").build();
         when(service.lines(any(), any(), any())).thenReturn(new PageImpl<>(List.of(
                 new GrPoLineResponse(source, new BigDecimal("6"), BigDecimal.ONE,
-                        new BigDecimal("2"), new BigDecimal("3"))), PageRequest.of(0, 10), 1));
+                        new BigDecimal("2"), new BigDecimal("3"), new BigDecimal("4"))), PageRequest.of(0, 10), 1));
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new GrPoController(service, mock(GrPoRefService.class)))
                 .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver()).build();
 
@@ -91,6 +110,7 @@ class GrPoControllerTest {
                 .andExpect(jsonPath("$.data.content[0].draftQuantity").value(1))
                 .andExpect(jsonPath("$.data.content[0].ownQuantity").value(2))
                 .andExpect(jsonPath("$.data.content[0].availableQuantity").value(3))
+                .andExpect(jsonPath("$.data.content[0].receiptOrderQuantity").value(4))
                 .andExpect(jsonPath("$.data.pageSize").value(10));
         verify(service).lines(any(), argThat(request -> "GR-1".equals(request.getGrCode())), any());
     }
@@ -133,7 +153,10 @@ class GrPoControllerTest {
             assertThat(operation.operationId()).isNotBlank();
             assertThat(operation.description()).isNotBlank();
             assertThat(operation.responses()[0].useReturnTypeSchema()).isTrue();
-            if (method.isAnnotationPresent(PostMapping.class)) {
+            if (method.getName().equals("approvedQuantities")) {
+                assertThat(operation.description()).contains("APPROVED", "PENDING");
+                assertThat(method.getGenericReturnType().getTypeName()).contains("BaseResponse", "Map", "List");
+            } else if (method.isAnnotationPresent(PostMapping.class)) {
                 assertThat(operation.description()).contains("data.content",
                         method.getName().equals("lines") ? "size 1..1000" : "size 1..200");
                 assertThat(method.getGenericReturnType().getTypeName()).contains("BaseResponse", "PageResponse");

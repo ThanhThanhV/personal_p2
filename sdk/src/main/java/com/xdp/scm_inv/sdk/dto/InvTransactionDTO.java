@@ -52,7 +52,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
             + "phiên bản bị chặn (7601).", defaultValue = "false", example = "false")
     Boolean refreshExpiryPolicy;
 
-    @Schema(description = "ID dòng kiểm kê (alias của refId). AUDIT tham chiếu theo từng dòng: refType=AUDIT, refHeaderCode=mã kiểm kê, refId=ID dòng kiểm kê. Nếu gửi auditDetailId thì phải khớp refId.", example = "689451593111808")
+    @Schema(description = "ID dòng kiểm kê (alias của refId). AUDIT tham chiếu theo từng dòng: refType=AUDIT, refHeaderCode=mã kiểm kê, refId=ID dòng kiểm kê. Nếu gửi auditDetailId thì phải khớp refId.",
+            example = "689451593111808")
     Long auditDetailId;
 
     @Schema(description = "Mã định danh (ID)")
@@ -196,6 +197,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Số lượng giao dịch")
     BigDecimal quantity;
 
+    @Schema(description = "Số lượng nhập hàng từ GR tại lần nhận này, theo đơn vị dòng Kho; backend tính")
+    BigDecimal receiptOrderQuantity;
+
     @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 
@@ -208,7 +212,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Barcode quy cách đóng gói snapshot tại thời điểm ghi nhận")
     String packagingBarcode;
 
-    @Schema(description = "Nguồn chọn quy cách", allowableValues = {"MANUAL", "BARCODE", "DEFAULT", "AUTO_UNIQUE", "NONE"})
+    @Schema(description = "Nguồn chọn quy cách",
+            allowableValues = {"MANUAL", "BARCODE", "DEFAULT", "AUTO_UNIQUE", "NONE"})
     String packagingSelectionSource;
 
     @Schema(description = "Giá tiêu chuẩn")
@@ -265,7 +270,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Danh sách thông tin lô hàng")
     List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
 
-    /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
+    /**
+     * Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD.
+     */
     public InvTransactionDTO(
             Long id, String code, String type, Long refId, String refCode, String refHeaderCode, Long prdOrdId,
             String prdOrdCode, Long invHeaderId, Long lotId, String lotCode, Boolean useManualLot,
@@ -329,7 +336,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
-    /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
+    /**
+     * Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD.
+     */
     public InvTransactionDTO(
             Long id, String code, String type, Long refId, String refCode, String refHeaderCode, Long invHeaderId,
             Long lotId, String lotCode, Boolean useManualLot, Long selectedLotCatalogId, Long itemId,
@@ -402,7 +411,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                              Long invHeaderId, Long lotId, String lotCode, Boolean useManualLot,
                              Long selectedLotCatalogId,
                              Long itemId, String itemCode, String unitBase,
-                             Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
+                             Integer shelfLife, String pricingMethod, String transCode, String transType,
+                             String transaction,
                              Instant transDate, Long siteId, String siteCode, Long warehouseId, String warehouseCode,
                              String credit, String debit, Long coaId, Long sobId,
                              Long locationId, String locationCode, String locationPath, String locationType,
@@ -441,7 +451,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                              Long invHeaderId, Long lotId, String lotCode, Boolean useManualLot,
                              Long selectedLotCatalogId,
                              Long itemId, String itemCode, String unitBase,
-                             Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
+                             Integer shelfLife, String pricingMethod, String transCode, String transType,
+                             String transaction,
                              Instant transDate, Long siteId, String siteCode, Long warehouseId, String warehouseCode,
                              String credit, String debit, Long coaId, Long sobId,
                              Long locationId, String locationCode, String locationPath, String locationType,
@@ -473,7 +484,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                              Long invHeaderId, Long lotId, String lotCode, Boolean useManualLot,
                              Long selectedLotCatalogId,
                              Long itemId, String itemCode, String itemName, String unitBase,
-                             Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
+                             Integer shelfLife, String pricingMethod, String transCode, String transType,
+                             String transaction,
                              Instant transDate,
                              Long siteId, String siteCode, String siteName,
                              Long warehouseId, String warehouseCode, String warehouseName,
@@ -486,7 +498,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                              BigDecimal quantity, String unit,
                              Long itemPackagingId, String packagingCode, String packagingBarcode,
                              String packagingSelectionSource,
-                             BigDecimal standardCost, BigDecimal unitCost, BigDecimal totalAmount, String state, String description, Integer headerStatus,
+                             BigDecimal standardCost, BigDecimal unitCost, BigDecimal totalAmount, String state,
+                             String description, Integer headerStatus,
                              Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                              String updateBy, Long version, Integer status) {
         this.id = id;
@@ -559,7 +572,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                              Long invHeaderId, Long lotId, String lotCode, Boolean useManualLot,
                              Long selectedLotCatalogId,
                              Long itemId, String itemCode, String unitBase,
-                             Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
+                             Integer shelfLife, String pricingMethod, String transCode, String transType,
+                             String transaction,
                              Instant transDate, Long siteId, String siteCode, Long warehouseId, String warehouseCode,
                              String credit, String debit, Long coaId, Long sobId,
                              Long locationId, String locationCode, String locationPath, String locationType,
@@ -587,7 +601,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                              Long invHeaderId, Long lotId, String lotCode, Boolean useManualLot,
                              Long selectedLotCatalogId,
                              Long itemId, String itemCode, String unitBase,
-                             Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
+                             Integer shelfLife, String pricingMethod, String transCode, String transType,
+                             String transaction,
                              Instant transDate, Long siteId, String siteCode, Long warehouseId, String warehouseCode,
                              String credit, String debit, Long coaId, Long sobId,
                              Long locationId, String locationCode, String locationPath, String locationType,
@@ -614,7 +629,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                              Long invHeaderId, Long lotId, String lotCode, Boolean useManualLot,
                              Long selectedLotCatalogId,
                              Long itemId, String itemCode, String itemName, String unitBase,
-                             Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
+                             Integer shelfLife, String pricingMethod, String transCode, String transType,
+                             String transaction,
                              Instant transDate,
                              Long siteId, String siteCode, String siteName,
                              Long warehouseId, String warehouseCode, String warehouseName,
@@ -627,7 +643,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                              BigDecimal quantity, String unit,
                              Long itemPackagingId, String packagingCode, String packagingBarcode,
                              String packagingSelectionSource,
-                             BigDecimal standardCost, BigDecimal unitCost, BigDecimal totalAmount, String state, String description,
+                             BigDecimal standardCost, BigDecimal unitCost, BigDecimal totalAmount, String state,
+                             String description,
                              Integer headerStatus,
                              Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                              String updateBy, Long version, Integer status,
@@ -718,6 +735,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .locationPath(dto.getLocationPath())
                 .locationType(dto.getLocationType())
                 .quantity(dto.getQuantity())
+                .receiptOrderQuantity(dto.getReceiptOrderQuantity())
                 .unit(dto.getUnit())
                 .baseQuantity(dto.getBaseQuantity())
                 .unitBase(dto.getUnitBase())
@@ -767,6 +785,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.locationPath = dto.getLocationPath();
         this.locationType = dto.getLocationType();
         this.quantity = dto.getQuantity();
+        if (dto.getReceiptOrderQuantity() != null) {
+            this.receiptOrderQuantity = dto.getReceiptOrderQuantity();
+        }
         this.baseQuantity = dto.getBaseQuantity();
         this.unitBase = dto.getUnitBase();
         this.debit = dto.getDebit();

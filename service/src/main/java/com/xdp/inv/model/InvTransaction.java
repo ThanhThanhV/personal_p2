@@ -72,7 +72,9 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long invHeaderId;
 
-    /** Lô của dòng chứng từ; GI từ Picking giữ đúng lô thực lấy, không chọn lại. */
+    /**
+     * Lô của dòng chứng từ; GI từ Picking giữ đúng lô thực lấy, không chọn lại.
+     */
     Long lotId;
 
     /**
@@ -114,7 +116,9 @@ public class InvTransaction extends PersistableEntity<Long> {
     // Sổ kế toán
     Long sobId;
 
-    /** Vị trí bucket tồn chính thức; khác sourceLocationId/targetLocationId của execution. */
+    /**
+     * Vị trí bucket tồn chính thức; khác sourceLocationId/targetLocationId của execution.
+     */
     Long locationId;
 
     Long toSiteId;
@@ -129,12 +133,16 @@ public class InvTransaction extends PersistableEntity<Long> {
     // Loại Vị trí trong kho
     String locationType;
 
-    /** ID dòng nguồn theo nghiệp vụ; GI từ REQ-GI giữ ID WmsRequestLine tại đây. */
+    /**
+     * ID dòng nguồn theo nghiệp vụ; GI từ REQ-GI giữ ID WmsRequestLine tại đây.
+     */
     Long refId;
 
     String refCode;
 
-    /** Mã đầu phiếu nguồn, không phải mã task Picking thay thế liên kết request. */
+    /**
+     * Mã đầu phiếu nguồn, không phải mã task Picking thay thế liên kết request.
+     */
     String refHeaderCode;
 
     /**
@@ -159,6 +167,12 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     @Column(precision = 38, scale = 6)
     BigDecimal quantity;
+
+    /**
+     * Lượng GR còn phải nhập tại lần nhận này; chốt khi ghi sổ, không phải số dư hiện tại.
+     */
+    @Column(name = "receipt_order_quantity", precision = 38, scale = 8)
+    BigDecimal receiptOrderQuantity;
 
     String unit;
 
@@ -433,6 +447,9 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.locationPath = dto.getLocationPath();
         this.locationType = dto.getLocationType();
         this.quantity = dto.getQuantity();
+        if (dto.getReceiptOrderQuantity() != null) {
+            this.receiptOrderQuantity = dto.getReceiptOrderQuantity();
+        }
         this.unit = dto.getUnit();
         this.baseQuantity = dto.getBaseQuantity();
         this.unitBase = dto.getUnitBase();
@@ -470,7 +487,8 @@ public class InvTransaction extends PersistableEntity<Long> {
     }
 
     public void updateSite(RequestContext context, String transaction, Long siteId) {
-        ApplicationConstants.TransactionType transactionType = ApplicationConstants.TransactionType.fromValue(transaction);
+        ApplicationConstants.TransactionType transactionType =
+                ApplicationConstants.TransactionType.fromValue(transaction);
         if (transactionType == ApplicationConstants.TransactionType.GI) {
             this.quantity = null;
             this.totalAmount = null;

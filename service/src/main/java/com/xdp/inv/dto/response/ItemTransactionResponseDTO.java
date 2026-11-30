@@ -31,11 +31,13 @@ public class ItemTransactionResponseDTO implements ItemTransactionResponse {
     @Schema(description = "ID dòng giao dịch")
     Long id;
 
-    @Schema(description = "Ngày sản xuất ghi nhận trên dòng nhập; không suy ra từ Item hiện tại", type = "string", format = "date-time", example = "2026-09-30T17:00:00Z", nullable = true)
+    @Schema(description = "Ngày sản xuất ghi nhận trên dòng nhập; không suy ra từ Item hiện tại", type = "string",
+            format = "date-time", example = "2026-09-30T17:00:00Z", nullable = true)
     Instant manufacturedAt;
 
     @Schema(description = "Mốc hết hạn loại trừ của dòng nhập. HSD 31/10/2026 dùng hết ngày, lưu 01/11/2026 00:00 "
-            + "theo Asia/Ho_Chi_Minh.", type = "string", format = "date-time", example = "2026-10-31T17:00:00Z", nullable = true)
+            + "theo Asia/Ho_Chi_Minh.", type = "string", format = "date-time", example = "2026-10-31T17:00:00Z",
+            nullable = true)
     Instant expiredAt;
 
     @Schema(description = "ID dòng tham chiếu chứng từ (PO/SO Line ID)")
@@ -162,6 +164,9 @@ public class ItemTransactionResponseDTO implements ItemTransactionResponse {
     @Schema(description = "Số lượng giao dịch")
     BigDecimal quantity;
 
+    @Schema(description = "Số lượng nhập hàng tại lần nhận GR này, theo đơn vị dòng Kho")
+    BigDecimal receiptOrderQuantity;
+
     @Schema(description = "Số lượng giao dịch PO")
     BigDecimal poQuantity;
 
@@ -279,6 +284,7 @@ public class ItemTransactionResponseDTO implements ItemTransactionResponse {
                 .debit(source.getDebit())
                 .credit(source.getCredit())
                 .quantity(source.getQuantity())
+                .receiptOrderQuantity(source.getReceiptOrderQuantity())
                 .unit(source.getUnit())
                 .itemPackagingId(source.getItemPackagingId())
                 .packagingCode(source.getPackagingCode())

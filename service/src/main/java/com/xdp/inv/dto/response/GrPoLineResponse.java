@@ -25,7 +25,10 @@ public record GrPoLineResponse(
 
         @Schema(description = "Gioi han duoc keo/sua = source.quantity - usedQuantity - draftQuantity. "
                 + "Chi tra dong con luong > 0; luu/gui duyet van kiem tra lai.", example = "3")
-        BigDecimal availableQuantity
+        BigDecimal availableQuantity,
+
+        @Schema(description = "SL GR gốc trừ lượng Kho đã duyệt của phiếu khác, theo source.unit")
+        BigDecimal receiptOrderQuantity
 ) {
     public record ProgressLine(Long sourceTransId, String unit, Integer status, BigDecimal quantity) {
     }
