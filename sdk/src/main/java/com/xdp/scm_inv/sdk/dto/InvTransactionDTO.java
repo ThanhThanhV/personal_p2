@@ -755,6 +755,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .description(dto.getDescription())
                 .manufacturedAt(dto.getManufacturedAt()).expiredAt(dto.getExpiredAt())
                 .data(dto.getData())
+                .isDiscountItem(dto.getIsDiscountItem())
                 .isNew(true)
                 .build();
     }
@@ -823,6 +824,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         }
         this.refType = dto.getRefType();
         this.pickingExecutionId = dto.getPickingExecutionId();
+        if (dto.getIsDiscountItem() != null) {
+            this.isDiscountItem = dto.getIsDiscountItem();
+        }
         // Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(now);
