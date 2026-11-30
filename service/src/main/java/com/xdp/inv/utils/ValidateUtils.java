@@ -442,6 +442,10 @@ public class ValidateUtils {
 
         private final Set<ItemStorageKey> seen = new HashSet<>();
 
+        public static boolean isDiscountItem(BaseTransactionDTO row) {
+            return row instanceof InvTransactionDTO inv && Boolean.TRUE.equals(inv.getIsDiscountItem());
+        }
+
         public static boolean hasReference(Long refId, String refCode, String refHeaderCode) {
             return (refId != null && refId > 0)
                     || StringUtils.isNotBlank(refCode)
@@ -449,7 +453,8 @@ public class ValidateUtils {
         }
 
         public boolean add(BaseTransactionDTO row, RefTransactionResponse references) {
-            if (row == null || hasReference(row.getRefId(), row.getRefCode(), row.getRefHeaderCode())) {
+            if (row == null || isDiscountItem(row)
+                    || hasReference(row.getRefId(), row.getRefCode(), row.getRefHeaderCode())) {
                 return true;
             }
             StorageReference storage = resolveStorage(row.getWarehouseCode(), row.getWarehouseId(),
@@ -467,7 +472,8 @@ public class ValidateUtils {
         }
 
         public boolean add(BaseTransactionDTO row) {
-            if (row == null || hasReference(row.getRefId(), row.getRefCode(), row.getRefHeaderCode())) {
+            if (row == null || isDiscountItem(row)
+                    || hasReference(row.getRefId(), row.getRefCode(), row.getRefHeaderCode())) {
                 return true;
             }
             return register(key(row.getItemId(), row.getSiteId(), row.getWarehouseId(), row.getLocationId()));

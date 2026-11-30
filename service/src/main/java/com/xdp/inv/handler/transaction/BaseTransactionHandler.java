@@ -280,6 +280,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
                         context.getCompanyId(), invHeader.getId())) {
                     rows.filter(row -> !Objects.equals(row.getStatus(), ApplicationConstants.STATUS_INACTIVE)
                                     && !replacedIds.contains(row.getId())
+                                    && !Boolean.TRUE.equals(row.getIsDiscountItem())
                                     && !ValidateUtils.ItemStorageDuplicates.hasReference(
                                             row.getRefId(), row.getRefCode(), row.getRefHeaderCode()))
                             .forEach(row -> response.getItemStorageDuplicates().seed(
