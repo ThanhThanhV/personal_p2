@@ -49,6 +49,16 @@ public class GRPOTransactionHandler extends BaseGRTransactionHandler {
         references.validate(connection, context, header, references.receiptLines(connection, context, header));
     }
 
+    @Override
+    protected void persistAll(RequestContext context, InvHeader header, RefTransactionResponse response,
+                              Set<Long> deleteIds) {
+        // Tận dụng nguồn và Item đã nạp trước vòng business; không gọi PO/MD theo từng dòng.
+        references.captureReceiptOrderQuantities(context, header,
+                response.getInvTransactionDTOMap().values(), response.getGrPoSources(),
+                response.getItemDTOByIdMap());
+        super.persistAll(context, header, response, deleteIds);
+    }
+
     @Autowired
     SharedGrTransactionAPI sharedGrTransactionAPI;
 
@@ -91,7 +101,10 @@ public class GRPOTransactionHandler extends BaseGRTransactionHandler {
         if (ObjectUtils.isNotEmpty(grTransactions)) {
             for (GrTransactionDTO dto : grTransactions) {
                 String code = dto.getCode();
-                if (code == null) continue;
+                if (code == null) {
+                    continue;
+                }
+                refResponse.getGrPoSources().put(dto.getId(), dto);
 
                 BaseTransactionDTO baseDT0 = BaseTransactionDTO
                         .builder()
@@ -113,7 +126,8 @@ public class GRPOTransactionHandler extends BaseGRTransactionHandler {
     }
 
     @Override
-    protected void postPersist(RequestContext context, Connection connection, RefTransactionResponse refResponse) throws Exception {
+    protected void postPersist(RequestContext context, Connection connection, RefTransactionResponse refResponse) throws
+            Exception {
 
     }
 

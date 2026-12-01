@@ -9,6 +9,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.math.BigDecimal;
 import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -36,6 +37,7 @@ class InvTransactionPickingReferenceTest {
         RequestContext context = RequestContext.of(137L, "tester");
         Instant manufacturedAt = Instant.parse("2026-10-01T00:00:00Z");
         Instant expiredAt = Instant.parse("2026-10-31T17:00:00Z");
+        BigDecimal receiptOrderQuantity = executionId == null ? null : new BigDecimal("123.45678901");
         Map<String, Object> metadata = Map.of(
                 "expiryPolicy", Map.of("managed", true),
                 "serialPolicy", Map.of("required", true));
@@ -45,6 +47,7 @@ class InvTransactionPickingReferenceTest {
                 .refCode("REQ-LINE-11")
                 .refHeaderCode("TSK-PICKING-01")
                 .pickingExecutionId(executionId)
+                .receiptOrderQuantity(receiptOrderQuantity)
                 .manufacturedAt(manufacturedAt)
                 .expiredAt(expiredAt)
                 .data(metadata)
@@ -52,7 +55,7 @@ class InvTransactionPickingReferenceTest {
         InvTransactionDTO created = InvTransactionDTO.create(context, "GI", input);
         InvTransactionDTO updated = InvTransactionDTO.builder().id(101L).build();
         updated.update(context, "GI", input);
-        // Cột discount được thêm sau picking execution; kiểm tra hai vị trí bind độc lập.
+        // Kiểm tra độc lập picking, lượng lệnh nhập và discount để tránh bind lệch cột sau merge.
         created.setIsDiscountItem(true);
         updated.setIsDiscountItem(true);
         PreparedStatement insert = mock(PreparedStatement.class);
@@ -76,17 +79,22 @@ class InvTransactionPickingReferenceTest {
         verify(insert).setObject(columns.indexOf("data") + 1, repository.toJson(metadata));
         assertThat(columns.getLast()).isEqualTo("is_discount_item");
         verify(insert).setObject(insertParameters, created.getIsDiscountItem());
-        verify(update).setObject(updateParameters - 6, Timestamp.from(manufacturedAt));
-        verify(update).setObject(updateParameters - 5, Timestamp.from(expiredAt));
-        verify(update).setObject(updateParameters - 4, repository.toJson(metadata));
-        verify(update).setObject(updateParameters - 3, executionId);
+        verify(insert).setObject(columns.indexOf("receipt_order_quantity") + 1, receiptOrderQuantity);
+        verify(update).setObject(updateParameters - 7, Timestamp.from(manufacturedAt));
+        verify(update).setObject(updateParameters - 6, Timestamp.from(expiredAt));
+        verify(update).setObject(updateParameters - 5, repository.toJson(metadata));
+        verify(update).setObject(updateParameters - 4, executionId);
+        verify(update).setObject(updateParameters - 3, receiptOrderQuantity);
         verify(update).setObject(updateParameters - 2, updated.getIsDiscountItem());
         verify(update).setObject(updateParameters - 1, 137L);
         verify(update).setObject(updateParameters, 101L);
         assertThat(updateSql).contains("picking_execution_id = COALESCE(?, picking_execution_id)")
+                .contains("receipt_order_quantity = COALESCE(?, receipt_order_quantity), is_discount_item = ?")
                 .contains("manufactured_at = ?, expired_at = ?, data = COALESCE(?, data)");
         assertThat(created.getPickingExecutionId()).isEqualTo(executionId);
         assertThat(updated.getPickingExecutionId()).isEqualTo(executionId);
+        assertThat(created.getReceiptOrderQuantity()).isEqualTo(receiptOrderQuantity);
+        assertThat(updated.getReceiptOrderQuantity()).isEqualTo(receiptOrderQuantity);
         assertThat(created.getIsDiscountItem()).isTrue();
         assertThat(updated.getIsDiscountItem()).isTrue();
         if (executionId != null) {

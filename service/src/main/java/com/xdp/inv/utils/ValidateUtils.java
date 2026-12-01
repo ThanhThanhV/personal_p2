@@ -14,10 +14,41 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.RefType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import org.apache.commons.lang3.ObjectUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.*;
+import java.util.Collection;
+import java.time.Instant;
 
 public class ValidateUtils {
+
+    /** Chốt cuối kỳ tồn: không ngày đọc hiện tại; thiếu cuối kỳ dùng thời điểm request, khoảng phải tăng. */
+    public static Instant availabilityToDate(Instant fromDate, Instant toDate, Instant requestTime) {
+        if (fromDate == null && toDate == null) {
+            return null;
+        }
+        Instant end = toDate == null ? requestTime : toDate;
+        if (end == null || (fromDate != null && !fromDate.isBefore(end))) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+        }
+        return end;
+    }
+
+    /** Kiểm định dạng và giới hạn danh sách mã đầu vào; không kiểm tra tồn tại hoặc quy tắc nghiệp vụ. */
+    public static boolean invalidCodes(Collection<String> codes, int maxSize) {
+        return codes != null && (codes.size() > maxSize
+                || codes.stream().anyMatch(code -> code == null || code.isBlank()));
+    }
+
+    /** Tập null/rỗng không lọc; ID được khai báo phải dương và nằm trong giới hạn đầu vào. */
+    public static boolean invalidIds(Collection<Long> ids, int maxSize) {
+        return ids != null && (ids.size() > maxSize || ids.stream().anyMatch(id -> id == null || id <= 0));
+    }
+
+    /** Có bộ lọc mã nhưng không resolve được ID thì phải trả rỗng, không bỏ bộ lọc. */
+    public static boolean emptyResolved(Collection<String> codes, Collection<Long> ids) {
+        return ObjectUtils.isNotEmpty(codes) && ObjectUtils.isEmpty(ids);
+    }
 
     public static void requireActiveInventoryItems(Set<Long> ids, Map<Long, ItemDTO> items) {
         for (Long id : ids) {
@@ -441,7 +472,21 @@ public class ValidateUtils {
 
         private final Set<ItemStorageKey> seen = new HashSet<>();
 
+        public static boolean isDiscountItem(BaseTransactionDTO row) {
+            return row instanceof InvTransactionDTO inv && Boolean.TRUE.equals(inv.getIsDiscountItem());
+        }
+
+        public static boolean hasReference(Long refId, String refCode, String refHeaderCode) {
+            return (refId != null && refId > 0)
+                    || StringUtils.isNotBlank(refCode)
+                    || StringUtils.isNotBlank(refHeaderCode);
+        }
+
         public boolean add(BaseTransactionDTO row, RefTransactionResponse references) {
+            if (row == null || isDiscountItem(row)
+                    || hasReference(row.getRefId(), row.getRefCode(), row.getRefHeaderCode())) {
+                return true;
+            }
             StorageReference storage = resolveStorage(row.getWarehouseCode(), row.getWarehouseId(),
                     row.getLocationCode(), row.getLocationId(), references);
             ItemDTO item = resolveByCodeThenId(row.getItemCode(), row.getItemId(),
@@ -457,6 +502,10 @@ public class ValidateUtils {
         }
 
         public boolean add(BaseTransactionDTO row) {
+            if (row == null || isDiscountItem(row)
+                    || hasReference(row.getRefId(), row.getRefCode(), row.getRefHeaderCode())) {
+                return true;
+            }
             return register(key(row.getItemId(), row.getSiteId(), row.getWarehouseId(), row.getLocationId()));
         }
 

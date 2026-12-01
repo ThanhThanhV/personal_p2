@@ -19,6 +19,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
@@ -56,6 +57,7 @@ public class InventoryDocumentValidator {
             @Schema(description = "Loại nghiệp vụ đã chuẩn hóa") String transaction,
             @Schema(description = "Backend xác định có cần kiểm tồn hiện tại theo trạng thái/loại phiếu")
             @JsonProperty("check_stock") boolean checkStock,
+            @Schema(description = "Backend xác định có kiểm trùng dòng hay không (bỏ qua chứng từ có tham chiếu hoặc phiếu hủy)")
             @JsonProperty("check_duplicates") boolean checkDuplicates) {
 
         public Document(Long id, String code, String transaction, boolean checkStock) {
@@ -66,14 +68,19 @@ public class InventoryDocumentValidator {
             return new Document(header.getId(), header.getCode(), header.getTransaction(),
                     shouldCheckStock(header.getStatus(), header.getRefType(),
                             HistoricalStockValidator.Document.of(header).consumesStock()),
-                    !ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(header.getRefType()));
+                    shouldCheckDuplicates(header.getRefCode(), header.getRefType()));
         }
 
         public static Document of(InvHeaderDTO header) {
             return new Document(header.getId(), header.getCode(), header.getTransaction(),
                     shouldCheckStock(header.getStatus(), header.getRefType(),
                             HistoricalStockValidator.Document.of(header).consumesStock()),
-                    !ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(header.getRefType()));
+                    shouldCheckDuplicates(header.getRefCode(), header.getRefType()));
+        }
+
+        private static boolean shouldCheckDuplicates(String refCode, String refType) {
+            return StringUtils.isBlank(refCode)
+                    && !ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(refType);
         }
 
         private static boolean shouldCheckStock(Integer status, String refType, boolean consumesStock) {
