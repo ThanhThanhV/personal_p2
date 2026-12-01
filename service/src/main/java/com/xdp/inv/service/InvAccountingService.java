@@ -16,6 +16,8 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.Constants;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+import com.xdp.md.sdk.dto.CategoryInfoDTO;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
@@ -450,6 +452,8 @@ public class InvAccountingService {
                 context, transactionDTO, typeOpposite, itemAccountId, descOpp);
         // Chỉ thêm cả cặp sau khi đủ tài khoản; đồng bộ GR không được lưu một vế Nợ/Có.
         applyDebitCredit(typeMain, transactionDTO, accountingMainDTO, accountingOppositeDTO);
+        // Hach toan TK no cho item KM
+        processDiscountItemAccount(context, itemDTO, accountingOppositeDTO, isCredit, transactionDTO);
         invAccountingDTOs.add(accountingMainDTO);
         invAccountingDTOs.add(accountingOppositeDTO);
     }
@@ -940,5 +944,29 @@ public class InvAccountingService {
     public List<InvAccounting> getByIds(RequestContext context, List<Long> invAccountIds) {
         return invAccountingRepo.findByCompanyIdAndIdInAndStatus(context.getCompanyId(), invAccountIds, Constants.ENTITY_ACTIVE);
     }
+
+    private void processDiscountItemAccount(RequestContext context,
+                                            ItemDTO item,
+                                            InvAccountingDTO accountingOppositeDTO,
+                                            Boolean isCredit,
+                                            InvTransactionDTO transactionDTO){
+
+        log.info("Process discount item accounting");
+        // TK Nợ lấy từ TK triết khấu từ MD nhóm hàng hóa
+        if (isCredit && Boolean.TRUE.equals(transactionDTO.getIsDiscountItem())){
+            Map<Long, CategoryDetailsDTO> groups = mdCatalog.categoriesByIds(context, Set.of(item.getGoodsGroupId()));
+            log.info("Process discount item accounting groups {}", groups.size());
+            CategoryDetailsDTO group = groups.get(item.getGoodsGroupId());
+
+            if (group != null){
+                CategoryInfoDTO info = group.getInfo();
+                if (info != null && info.getPurchaseDiscountAccount() != null){
+                    accountingOppositeDTO.setAccounting(info.getPurchaseDiscountAccount());
+                }
+            }
+        }
+    }
+
+
 
 }
