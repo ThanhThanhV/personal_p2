@@ -29,6 +29,8 @@ server:
   shutdown: graceful
 
 spring:
+  config:
+    import: classpath:mcp-config.yml
   threads:
     virtual:
       enabled: true
