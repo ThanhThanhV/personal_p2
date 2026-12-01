@@ -1,6 +1,7 @@
 package com.xdp.inv.migrate.service.inventory;
 
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import java.lang.reflect.Proxy;
@@ -48,6 +49,12 @@ final class AvailabilityPostgresFixture {
                 }
                 raw.execute("INSERT INTO " + schema + ".item(id,company_id,code,unit) VALUES(20,137,'ITEM','EA')");
                 NamedParameterJdbcTemplate jdbc = new NamedParameterJdbcTemplate(source) {
+                    @Override
+                    public <T> List<T> query(String sql, Map<String, ?> params, RowMapper<T> mapper) {
+                        // Lookup MD giả lập cũng phải đọc schema UUID, giống queryForObject của fixture.
+                        return super.query(sql.replace("scm_inv_service", schema), params, mapper);
+                    }
+
                     @Override
                     public <T> T queryForObject(String sql, Map<String, ?> params, Class<T> type) {
                         return super.queryForObject(sql.replace("scm_inv_service", schema), params, type);

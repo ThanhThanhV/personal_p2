@@ -4,8 +4,10 @@ import com.xdp.inv.dto.request.ItemWarehouseAvailabilityListRequest;
 import com.xdp.inv.dto.request.ItemWarehouseAvailabilityListRequest.ModeSum;
 import com.xdp.inv.dto.response.ItemWarehouseAvailabilityListResponse;
 import com.xdp.inv.dto.response.ItemWarehouseAvailabilitySummary;
-import com.xdp.inv.repository.custom.ItemWarehouseAvailabilityRepo;
 import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.repository.custom.ItemWarehouseAvailabilityRepo;
+import com.xdp.inv.utils.MapUtils;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.md.sdk.dto.WarehouseDTO;
@@ -17,22 +19,20 @@ import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseAvailabilityResponse;
 import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseAvailabilityRow;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.BeanUtils;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.stereotype.Service;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -69,13 +69,9 @@ public class ItemWarehouseAvailabilityService {
         validate(context, request);
 
         // Chỉ cần một đầu ngày là bật lịch sử. Thiếu cuối kỳ thì chốt ở thời điểm request.
-        boolean historical = request.getFromDate() != null || request.getToDate() != null;
-        Instant toDate = historical
-                ? (request.getToDate() == null ? context.getRequestTime() : request.getToDate()) : null;
-
-        if (request.getFromDate() != null && !request.getFromDate().isBefore(toDate)) {
-            throw new BusinessException(ValidationCode.request_invalid);
-        }
+        Instant toDate = ValidateUtils.availabilityToDate(request.getFromDate(), request.getToDate(),
+                context.getRequestTime());
+        boolean historical = toDate != null;
 
         ItemWarehouseAvailabilityResponse response = repository.search(
                 context.getCompanyId(), request, toDate, historical);
@@ -96,23 +92,24 @@ public class ItemWarehouseAvailabilityService {
             ItemWarehouseAvailabilityListRequest request
     ) {
         if (context == null || context.getCompanyId() == null || context.getCompanyId() <= 0 || request == null
-                || invalidIds(request.getSiteIds()) || invalidIds(request.getItemIds())
-                || invalidIds(request.getWarehouseIds()) || invalidIds(request.getLocationIds())
-                || invalidCodes(request.getSiteCodes()) || invalidCodes(request.getItemCodes())
-                || invalidCodes(request.getWarehouseCodes()) || invalidCodes(request.getLocationCodes())) {
+                || ValidateUtils.invalidIds(request.getSiteIds(), 500)
+                || ValidateUtils.invalidIds(request.getItemIds(), 500)
+                || ValidateUtils.invalidIds(request.getWarehouseIds(), 500)
+                || ValidateUtils.invalidIds(request.getLocationIds(), 500)
+                || ValidateUtils.invalidCodes(request.getSiteCodes(), 500)
+                || ValidateUtils.invalidCodes(request.getItemCodes(), 500)
+                || ValidateUtils.invalidCodes(request.getWarehouseCodes(), 500)
+                || ValidateUtils.invalidCodes(request.getLocationCodes(), 500)) {
             throw new BusinessException(ValidationCode.request_invalid);
         }
 
-        boolean historical = request.getFromDate() != null || request.getToDate() != null;
-        Instant toDate = historical
-                ? (request.getToDate() == null ? context.getRequestTime() : request.getToDate()) : null;
-        if (request.getFromDate() != null && !request.getFromDate().isBefore(toDate)) {
-            throw new BusinessException(ValidationCode.request_invalid);
-        }
+        Instant toDate = ValidateUtils.availabilityToDate(request.getFromDate(), request.getToDate(),
+                context.getRequestTime());
+        boolean historical = toDate != null;
 
         // Chặn bộ lọc thiếu ngay tại service, không biến tập rỗng thành truy vấn toàn bộ tồn.
-        if ((isEmpty(request.getSiteCodes()) && isEmpty(request.getSiteIds()))
-                || (isEmpty(request.getItemCodes()) && isEmpty(request.getItemIds()))) {
+        if ((ObjectUtils.isEmpty(request.getSiteCodes()) && ObjectUtils.isEmpty(request.getSiteIds()))
+                || (ObjectUtils.isEmpty(request.getItemCodes()) && ObjectUtils.isEmpty(request.getItemIds()))) {
             ItemWarehouseAvailabilityListResponse response = new ItemWarehouseAvailabilityListResponse();
             response.setModeSum(request.getModeSum());
             return response;
@@ -121,22 +118,22 @@ public class ItemWarehouseAvailabilityService {
         // Resolve codes theo MD trước khi đọc số dư; không mutate payload của caller.
         ItemWarehouseAvailabilityListRequest resolved = new ItemWarehouseAvailabilityListRequest();
         BeanUtils.copyProperties(request, resolved);
-        resolved.setItemIds(resolveIds(request.getItemIds(), request.getItemCodes(), () ->
+        resolved.setItemIds(MapUtils.resolveIds(request.getItemIds(), request.getItemCodes(), () ->
                 mdInventoryCatalog.itemsByCodes(context, request.getItemCodes()).values().stream()
                         .map(ItemDTO::getId).collect(Collectors.toSet())));
-        resolved.setSiteIds(resolveIds(request.getSiteIds(), request.getSiteCodes(), () ->
+        resolved.setSiteIds(MapUtils.resolveIds(request.getSiteIds(), request.getSiteCodes(), () ->
                 mdInventoryCatalog.sitesByCodes(context, request.getSiteCodes()).values().stream()
                         .map(SiteDTO::getId).collect(Collectors.toSet())));
-        resolved.setWarehouseIds(resolveIds(request.getWarehouseIds(), request.getWarehouseCodes(), () ->
+        resolved.setWarehouseIds(MapUtils.resolveIds(request.getWarehouseIds(), request.getWarehouseCodes(), () ->
                 mdInventoryCatalog.warehousesByCodes(context, request.getWarehouseCodes()).values().stream()
                         .map(WarehouseDTO::getId).collect(Collectors.toSet())));
-        resolved.setLocationIds(resolveIds(request.getLocationIds(), request.getLocationCodes(), () ->
+        resolved.setLocationIds(MapUtils.resolveIds(request.getLocationIds(), request.getLocationCodes(), () ->
                 mdInventoryCatalog.physicalLocationsByCodes(context, request.getLocationCodes()).values().stream()
                         .map(WarehouseLocationDTO::getId).collect(Collectors.toSet())));
-        if (emptyResolved(request.getItemCodes(), resolved.getItemIds())
-                || emptyResolved(request.getSiteCodes(), resolved.getSiteIds())
-                || emptyResolved(request.getWarehouseCodes(), resolved.getWarehouseIds())
-                || emptyResolved(request.getLocationCodes(), resolved.getLocationIds())) {
+        if (ValidateUtils.emptyResolved(request.getItemCodes(), resolved.getItemIds())
+                || ValidateUtils.emptyResolved(request.getSiteCodes(), resolved.getSiteIds())
+                || ValidateUtils.emptyResolved(request.getWarehouseCodes(), resolved.getWarehouseIds())
+                || ValidateUtils.emptyResolved(request.getLocationCodes(), resolved.getLocationIds())) {
             ItemWarehouseAvailabilityListResponse response = new ItemWarehouseAvailabilityListResponse();
             response.setModeSum(request.getModeSum());
             return response;
@@ -148,44 +145,16 @@ public class ItemWarehouseAvailabilityService {
         return response;
     }
 
-    private boolean isEmpty(Set<?> values) {
-        return values == null || values.isEmpty();
-    }
-
-    private boolean invalidCodes(Set<String> codes) {
-        return codes != null && (codes.size() > 500
-                || codes.stream().anyMatch(code -> code == null || code.isBlank()));
-    }
-
     /** Kiểm ở service boundary để caller nội bộ cũng phải tuân thủ tenant và giới hạn đọc. */
     private void validate(RequestContext context, ItemWarehouseAvailabilityRequest request) {
         if (context == null || context.getCompanyId() == null || context.getCompanyId() <= 0 || request == null
                 || request.getPage() < 0 || request.getSize() < 1 || request.getSize() > 200
-                || invalidIds(request.getItemIds()) || invalidIds(request.getWarehouseIds())
-                || invalidIds(request.getSiteIds()) || invalidIds(request.getLocationIds())) {
+                || ValidateUtils.invalidIds(request.getItemIds(), 500)
+                || ValidateUtils.invalidIds(request.getWarehouseIds(), 500)
+                || ValidateUtils.invalidIds(request.getSiteIds(), 500)
+                || ValidateUtils.invalidIds(request.getLocationIds(), 500)) {
             throw new BusinessException(ValidationCode.request_invalid);
         }
-    }
-
-    /** Tập null/rỗng không lọc; tập có phần tử chỉ chấp nhận tối đa 500 ID dương, không có sentinel. */
-    private boolean invalidIds(Set<Long> ids) {
-        return ids != null && (ids.size() > 500 || ids.stream().anyMatch(id -> id == null || id <= 0));
-    }
-
-    /** Null/không gửi code giữ filter ID; code không tồn tại phải trả rỗng, không query toàn bộ. */
-    private Set<Long> resolveIds(Set<Long> ids, Set<String> codes, Supplier<Set<Long>> lookup) {
-        if (isEmpty(codes)) {
-            return ids;
-        }
-        Set<Long> result = new HashSet<>(lookup.get());
-        if (!isEmpty(ids)) {
-            result.retainAll(ids);
-        }
-        return result;
-    }
-
-    private boolean emptyResolved(Set<String> codes, Set<Long> ids) {
-        return !isEmpty(codes) && isEmpty(ids);
     }
 
     /** Số dư/đơn vị lưu trong Kho được ưu tiên; đơn vị MD chỉ bù bucket allocation chưa có master/history. */
@@ -209,7 +178,7 @@ public class ItemWarehouseAvailabilityService {
             ItemDTO item = items.get(row.getItemId());
             SiteDTO site = sites.get(row.getSiteId());
             WarehouseDTO warehouse = warehouses.get(row.getWarehouseId());
-            WarehouseLocationDTO location = locations.get(row.getLocationId());
+            WarehouseLocationDTO location = row.getLocationId() == null ? null : locations.get(row.getLocationId());
             row.setItemCode(item == null ? null : item.getCode());
             row.setItemName(item == null ? null : item.getName());
             row.setSiteCode(site == null ? null : site.getCode());
@@ -252,9 +221,9 @@ public class ItemWarehouseAvailabilityService {
             List<Object> key = new ArrayList<>();
             Collections.addAll(key, sample.getSiteId(), sample.getWarehouseId(), sample.getItemId(), sample.getUnit());
             ItemWarehouseAvailabilitySummary sum = groups.computeIfAbsent(key, ignored -> sample);
-            sum.setOnHand(add(sum.getOnHand(), row.getOnHand()));
-            sum.setAllocated(add(sum.getAllocated(), row.getAllocated()));
-            sum.setAvailable(add(sum.getAvailable(), row.getAvailable()));
+            sum.setOnHand(MapUtils.addNullable(sum.getOnHand(), row.getOnHand()));
+            sum.setAllocated(MapUtils.addNullable(sum.getAllocated(), row.getAllocated()));
+            sum.setAvailable(MapUtils.addNullable(sum.getAvailable(), row.getAvailable()));
         }
         Comparator<Long> ids = Comparator.nullsLast(Comparator.naturalOrder());
         return groups.values().stream().sorted(Comparator.comparing(ItemWarehouseAvailabilitySummary::getSiteId, ids)
@@ -262,9 +231,5 @@ public class ItemWarehouseAvailabilityService {
                 .thenComparing(ItemWarehouseAvailabilitySummary::getItemId, ids)
                 .thenComparing(ItemWarehouseAvailabilitySummary::getUnit, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
-    }
-
-    private BigDecimal add(BigDecimal previous, BigDecimal value) {
-        return value == null ? previous : (previous == null ? value : previous.add(value));
     }
 }
