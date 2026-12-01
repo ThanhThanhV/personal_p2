@@ -9,14 +9,34 @@ import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
+import org.apache.commons.lang3.ObjectUtils;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class MapUtils extends com.xdp.lib.utils.MapUtils {
+
+    /** Không có mã thì giữ bộ lọc ID; có cả hai thì lấy giao, không sửa tập của caller/lookup. */
+    public static Set<Long> resolveIds(Set<Long> ids, Set<String> codes, Supplier<Set<Long>> lookup) {
+        if (ObjectUtils.isEmpty(codes)) {
+            return ids;
+        }
+        Set<Long> result = new HashSet<>(lookup.get());
+        if (ObjectUtils.isNotEmpty(ids)) {
+            result.retainAll(ids);
+        }
+        return result;
+    }
+
+    /** Cộng các giá trị có mặt; hai giá trị null vẫn giữ null, không tự thay thành 0. */
+    public static BigDecimal addNullable(BigDecimal previous, BigDecimal value) {
+        return value == null ? previous : (previous == null ? value : previous.add(value));
+    }
 
     /** Resolve by business code first; use the persistence ID only when code has no match. */
     public static <T> T resolve(
