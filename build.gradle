@@ -70,6 +70,8 @@ subprojects {
         imports { mavenBom "org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}" }
         imports { mavenBom "org.keycloak.bom:keycloak-adapter-bom:${keycloakVersion}" }
         imports { mavenBom "com.xdp:core-bom:${coreVersion}" }
+        imports { mavenBom "org.springframework.ai:spring-ai-bom:${springAiVersion}" }
+        imports { mavenBom "com.xdp.mcp:mcp-bom:${mcpStarterVersion}" }
 
         dependencies {
             // Lib Core

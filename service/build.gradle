@@ -30,6 +30,9 @@ dependencies {
     // Spring Boot
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-web'
+    // MCP transport và tích hợp đăng ký/xác thực với MCP Center.
+    implementation 'com.xdp.mcp:mcp-spring-boot-starter'
+    implementation 'org.springframework.ai:spring-ai-starter-mcp-server-webmvc'
     // implementation 'org.springframework.boot:spring-boot-starter-quartz'
     implementation "org.springframework.boot:spring-boot-kafka"
     implementation 'org.springframework.kafka:spring-kafka'
