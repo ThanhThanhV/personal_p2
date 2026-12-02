@@ -19,4 +19,5 @@ public interface InvReceiptDetailProjection {
     String getRefHeaderCode();
     String getDescription();
     BigDecimal getInvoiceUsedQuantity();
+    Boolean getIsDiscountItem();
 }
