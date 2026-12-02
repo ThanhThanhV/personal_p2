@@ -31,4 +31,5 @@ public class InvReceiptTransactionDTO {
     private String soHeaderCode;
     private String doHeaderCode;
     private String description;
+    private Boolean isDiscountItem;
 }

@@ -113,6 +113,7 @@ public class InvReceiptReferenceService {
                     .poHeaderCode(p.getRefHeaderCode())
                     .grHeaderCode(p.getHeaderCode())
                     .description(p.getDescription())
+                    .isDiscountItem(p.getIsDiscountItem())
                     .build();
 
             transactionsByHeaderId.computeIfAbsent(p.getHeaderId(), k -> new ArrayList<>()).add(lineDTO);
