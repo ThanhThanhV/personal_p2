@@ -2849,7 +2849,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                          AND u.sourceLineId = t.id
                          AND u.targetType IN ('INVOICE_AP', 'INVOICE_AP_IMPORT')
                          AND u.state <> 'CANCELLED'
-                   ), 0) AS invoiceUsedQuantity
+                   ), 0) AS invoiceUsedQuantity,
+                   COALESCE(t.isDiscountItem, false) AS isDiscountItem
             FROM InvTransaction t
             JOIN InvHeader h ON h.id = t.invHeaderId AND h.companyId = t.companyId
             WHERE t.companyId = :companyId
