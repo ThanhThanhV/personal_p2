@@ -452,8 +452,6 @@ public class InvAccountingService {
                 context, transactionDTO, typeOpposite, itemAccountId, descOpp);
         // Chỉ thêm cả cặp sau khi đủ tài khoản; đồng bộ GR không được lưu một vế Nợ/Có.
         applyDebitCredit(typeMain, transactionDTO, accountingMainDTO, accountingOppositeDTO);
-        // Hach toan TK no cho item KM
-        processDiscountItemAccount(context, itemDTO, accountingOppositeDTO, isCredit, transactionDTO);
         invAccountingDTOs.add(accountingMainDTO);
         invAccountingDTOs.add(accountingOppositeDTO);
     }
