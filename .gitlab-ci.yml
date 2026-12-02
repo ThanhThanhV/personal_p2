@@ -31,3 +31,31 @@ variables:
   BETA_TAG: 4.0.0
   BETA_BUILD: jdk
   BETA_APPLICATION: application-prod.yml
+
+# Template hiện hữu restart Deployment; áp cấu hình MCP trước bước đó.
+# Giữ script/rules/security gate của job dev được kế thừa từ template.
+redeploy_dev:
+  environment:
+    name: dev
+  before_script:
+    - bash deploy/mcp/apply.sh
+
+# Template chưa có job deploy cho beta. Chỉ chạy sau các stage build/security/chart.
+# Runner phải có kube context beta; script kiểm nhãn beta trước mọi mutation.
+redeploy_beta:
+  stage: deploy
+  extends: .redeploy_k8s
+  environment:
+    name: beta
+  resource_group: scm-inv-mcp-beta
+  variables:
+    ENV: beta
+    IMAGE_VERSION: $BETA_TAG
+    BUILD: $BETA_BUILD
+    ENABLE_KUBE_DEPLOY: "true"
+    KUBE_NAMESPACE: erp
+    KUBE_DEPLOYMENT: scm-inv-service-v3
+  before_script:
+    - bash deploy/mcp/apply.sh
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "beta"'

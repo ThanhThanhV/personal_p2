@@ -1,4 +1,6 @@
 APP_NAME: scm-inv-service
+# CI dev/beta dùng application-prod.yml, cùng cách bật đăng ký MCP của Project.
+MCPC_REGISTRY_ENABLED: true
 DB_SCHEMA: scm_inv_service
 SPRING_DOC_ENABLE: true
 

@@ -1,0 +1,2 @@
+# Script triển khai chạy bằng Bash trên GitLab runner Linux.
+deploy/mcp/*.sh text eol=lf

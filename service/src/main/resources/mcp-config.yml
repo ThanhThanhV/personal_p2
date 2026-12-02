@@ -1,9 +1,9 @@
-# WHEN: bật sau khi đã cấp URL/token trên MCP Center; mặc định không mở endpoint/đăng ký.
+# WHEN: dùng cùng cờ đăng ký của Project; MCPC_ENABLED có thể ghi đè đồng thời toàn bộ MCP Kho.
 spring:
   ai:
     mcp:
       server:
-        enabled: ${MCPC_ENABLED:false}
+        enabled: ${MCPC_ENABLED:${MCPC_REGISTRY_ENABLED:false}}
         name: ${MCPC_SERVER_NAME:scm-inv-mcp}
         version: ${MCPC_SERVER_VERSION:1.0.0}
         protocol: STREAMABLE
@@ -31,17 +31,18 @@ mcpcenter:
     Tich hop MCP cho dich vu Kho. Tool mo rong theo 3W (when, where, who),
     bat buoc user context va kiem tra quyen nghiep vu tai service.
   registry:
-    enabled: ${MCPC_ENABLED:false}
-    url: ${MCPC_REG_URL:}
+    enabled: ${MCPC_ENABLED:${MCPC_REGISTRY_ENABLED:false}}
+    # Cùng quy ước gateway của Project; ROUTE_CONTEXT thuộc cấu hình môi trường hiện hữu.
+    url: ${MCPC_REG_URL:${ROUTE_CONTEXT:}/mcp/gateway}
     # 1.0.1 hỗ trợ tách gateway thiết lập và orchestrator runtime (heartbeat/JWKS).
-    runtime-url: ${MCPC_RUNTIME_URL:${MCPC_REG_URL:}}
+    runtime-url: ${MCPC_RUNTIME_URL:${mcpcenter.registry.url}}
     token: ${MCPC_REG_TOKEN:}
     heartbeat-interval: 30s
     connect-timeout: 5s
     read-timeout: 10s
   # WHERE: URL của chính service Kho mà gateway có thể truy cập; không phải URL gateway.
   expose:
-    base-url: ${MCPC_BASE_URL:}
+    base-url: ${MCPC_BASE_URL:${ROUTE_CONTEXT:}/scm-inv}
     mcp-path: /mcp
     instance-key: ${HOSTNAME:${spring.application.name:scm-inv-service}-local}
   # WHO: khóa upstream và user assertion do MCP Center xác thực/cấp phát.
@@ -59,4 +60,4 @@ mcpcenter:
     call-timeout-ms: 20000
     max-concurrent-calls: 10
   skills:
-    enabled: ${MCPC_ENABLED:false}
+    enabled: ${MCPC_ENABLED:${MCPC_REGISTRY_ENABLED:false}}

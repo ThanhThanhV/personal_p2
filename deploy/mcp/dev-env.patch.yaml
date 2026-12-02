@@ -1,0 +1,26 @@
+# WHEN: CI redeploy_dev áp trước restart; chỉ dành cho cluster dev, namespace scm.
+# WHERE: tách gateway/orchestrator như Project, callback về Service Kho trong cluster.
+# WHO: token được giữ từ Deployment hoặc lấy qua Secret; không lưu credential trong Git.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scm-inv-service
+  namespace: scm
+spec:
+  template:
+    spec:
+      containers:
+        - name: scm-inv-service
+          env:
+            - name: MCPC_ENABLED
+              value: "true"
+            - name: MCPC_SLUG
+              value: scm-inv
+            - name: MCPC_REG_URL
+              value: http://mcp-gateway.knowledge:8080
+            - name: MCPC_RUNTIME_URL
+              value: http://mcp-orchestrator.knowledge:8080
+            - name: MCPC_BASE_URL
+              value: http://scm-inv-service.scm.svc.cluster.local:8080
+            - name: SPRING_CONFIG_IMPORT
+              value: classpath:mcp-config.yml
