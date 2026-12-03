@@ -159,9 +159,10 @@ public class PeriodicPricingService {
                 //Tính giá trị xuất kho, điều chuyển và tồn cuối kỳ dựa trên giá bình quân đã xác định
                 calculateClosing(context, balanceByKey, transferTransactions, avgCostByKey, run);
                 balanceRepo.saveAll(new ArrayList<>(balanceByKey.values()));
-                // run history
-                pricingRunService.markSuccess(run.getId(), totalTransactions);
             }
+
+            // Only mark the run successful after COMPANY, SITE and WAREHOUSE are all saved.
+            pricingRunService.markSuccess(run.getId(), totalTransactions);
 
         } catch (PricingValidationException ex) {
             // Loi nghiep vu
@@ -622,7 +623,7 @@ public class PeriodicPricingService {
                     .subtract(issueAmount)
                     .subtract(adjustOutAmount)
                     .subtract(transferOutAmount).setScale(SCALE, RM);
-            balance.setAverageCost(avg);
+            balance.setAverageCost(avg.setScale(SCALE, RM));
             balance.setIssueAmount(issueAmount);
             balance.setAdjustOutAmount(adjustOutAmount);
             balance.setTransferInAmount(transferInAmount);
@@ -641,7 +642,7 @@ public class PeriodicPricingService {
 
         for (TransferEdge edge : transfers) {
             BigDecimal sourceAvg = avgCostByKey.getOrDefault(edge.getSourceKey(), ZERO);
-            BigDecimal amount = edge.getQuantity().multiply(sourceAvg);
+            BigDecimal amount = edge.getQuantity().multiply(sourceAvg).setScale(SCALE, RM);
             result.merge(edge.getTargetKey(), amount, BigDecimal::add);
         }
 
@@ -990,24 +991,39 @@ public class PeriodicPricingService {
             return result;
         }
 
-        for (List<LotTransaction> group : grouped.values()) {
+        for (Map.Entry<String, List<LotTransaction>> entry : grouped.entrySet()) {
 
-            LotTransaction source = null;
-            LotTransaction target = null;
+            String refCode = entry.getKey();
+            List<LotTransaction> group = entry.getValue();
+            List<LotTransaction> sources = group.stream()
+                    .filter(tx -> ApplicationConstants.RefTypeLot.SOURCE.key().equals(tx.getRefType()))
+                    .toList();
+            List<LotTransaction> targets = group.stream()
+                    .filter(tx -> ApplicationConstants.RefTypeLot.TARGET.key().equals(tx.getRefType()))
+                    .toList();
 
-            for (LotTransaction tx : group) {
-
-                if (ApplicationConstants.RefTypeLot.SOURCE.key().equals(tx.getRefType())) {
-                    source = tx;
-                } else if (ApplicationConstants.RefTypeLot.TARGET.key().equals(tx.getRefType())) {
-                    target = tx;
-                }
+            if (sources.size() != 1 || targets.size() != 1) {
+                throw new BusinessException("Invalid transfer pair for refCode=" + refCode
+                        + ": expected exactly one source and one target, found source="
+                        + sources.size() + ", target=" + targets.size());
             }
 
-            // bắt buộc đủ cặp
-            if (source == null || target == null
-                    || ("SITE".equals(level) && Objects.equals(source.getSiteId(), target.getSiteId()))) {
-                // level site nhưng điều chuuyển cùng site thì không tính
+            LotTransaction source = sources.get(0);
+            LotTransaction target = targets.get(0);
+
+            if (!Objects.equals(source.getItemId(), target.getItemId())) {
+                throw new BusinessException("Transfer item mismatch for refCode=" + refCode);
+            }
+
+            BigDecimal sourceQty = source.getQuantity() == null ? ZERO : source.getQuantity().abs();
+            BigDecimal targetQty = target.getQuantity() == null ? ZERO : target.getQuantity().abs();
+            if (sourceQty.compareTo(ZERO) <= 0 || sourceQty.compareTo(targetQty) != 0) {
+                throw new BusinessException("Transfer quantity mismatch for refCode=" + refCode
+                        + ": source=" + sourceQty + ", target=" + targetQty);
+            }
+
+            // Same-site transfers do not affect SITE-level costing.
+            if ("SITE".equals(level) && Objects.equals(source.getSiteId(), target.getSiteId())) {
                 continue;
             }
 
@@ -1248,7 +1264,7 @@ public class PeriodicPricingService {
 
             for (int r = pivot + 1; r < n; r++) {
 
-                BigDecimal factor = a[r][pivot].divide(a[pivot][pivot], SCALE, RM);
+                BigDecimal factor = a[r][pivot].divide(a[pivot][pivot], 16, RM);
 
                 for (int c = pivot; c < n; c++) {
                     a[r][c] = a[r][c].subtract(factor.multiply(a[pivot][c]));
@@ -1273,7 +1289,7 @@ public class PeriodicPricingService {
             }
 
             // Tính nghiệm của ẩn tại dòng hiện tại
-            x[r] = sum.divide(a[r][r], SCALE, RM);
+            x[r] = sum.divide(a[r][r], 16, RM);
         }
 
         // Trả về average cost của các node trong nhóm transfer
