@@ -31,6 +31,9 @@ public final class InvMcpConstants {
         public static final String SERVER_PREFIX = "spring.ai.mcp.server";
         public static final String ENABLED = "enabled";
         public static final String REGISTRY_ENABLED = "mcpcenter.registry.enabled";
+        public static final String REGISTRATION_TOKEN = "mcpcenter.registry.token";
+        public static final String SKILLS_ENABLED = "mcpcenter.skills.enabled";
+        public static final String CREDENTIAL_PROPERTY_SOURCE = "mcpCredentialAvailability";
         public static final String UPSTREAM_KEY_REQUIRED = "mcpcenter.security.require-upstream-key";
         public static final String USER_ASSERTION_ENABLED = "mcpcenter.security.user-assertion.enabled";
         public static final String SERVER_ENDPOINT = "spring.ai.mcp.server.streamable-http.mcp-endpoint";
@@ -102,6 +105,8 @@ public final class InvMcpConstants {
      * Mẫu log không nhận payload hoặc nội dung exception có thể chứa thông tin nhạy cảm.
      */
     public static final class Logs {
+        public static final String MISSING_REGISTRATION_TOKEN =
+                "MCP disabled: registration token is not configured; business application startup continues.";
         public static final String BUSINESS_REJECTED = "MCP query rejected by business service, code={}";
         public static final String QUERY_FAILED = "MCP query failed, type={}, stack={}";
 

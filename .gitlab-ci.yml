@@ -31,3 +31,20 @@ variables:
   BETA_TAG: 4.0.0
   BETA_BUILD: jdk
   BETA_APPLICATION: application-prod.yml
+
+# Deploy beta theo template hiện hữu; cấu hình MCP do vận hành quản lý riêng.
+redeploy_beta:
+  stage: deploy
+  extends: .redeploy_k8s
+  environment:
+    name: beta
+  resource_group: scm-inv-beta
+  variables:
+    ENV: beta
+    IMAGE_VERSION: $BETA_TAG
+    BUILD: $BETA_BUILD
+    ENABLE_KUBE_DEPLOY: "true"
+    KUBE_NAMESPACE: erp
+    KUBE_DEPLOYMENT: scm-inv-service-v3
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "beta"'

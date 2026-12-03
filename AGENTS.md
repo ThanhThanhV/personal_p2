@@ -41,3 +41,11 @@ Nếu không truy cập được các đường dẫn trên, phải báo ngườ
   `${SCM_DOCS_ROOT}\services\scm-inv\database\flyway\`
 
 Khi bàn giao, nêu rõ tài liệu ngoài repository nào đã được đọc hoặc cập nhật.
+
+## Hướng dẫn MCP trong source
+
+Theo yêu cầu chủ nhiệm ngày 03/12/2026,
+`service/src/main/java/com/xdp/inv/mcp/README.md` là ngoại lệ được giữ ngay trong
+source: hướng dẫn cấu hình/vận hành tối thiểu cho người không truy cập scm-docs.
+Giữ nội dung khớp implementation, không chứa credential; tài liệu mở rộng vẫn
+lưu tại scm-docs.

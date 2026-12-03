@@ -53,7 +53,7 @@ class InvMcpConfigTest {
     @ValueSource(strings = {"classpath:application.yml", "classpath:application-dev.yml",
             "classpath:application-beta.yml", "classpath:application-qas.yml", "classpath:application-prod.yml",
             "classpath:application-stavian.yml", "file:../deploy/config/application.yml"})
-    void everyEntryPointLoadsMcpWithoutOpeningServerOrRegistration(String location) {
+    void explicitMcpSwitchDisablesServerAndRegistrationForEveryEntryPoint(String location) {
         configuration(location)
                 .withConfiguration(AutoConfigurations.of(McpCenterAutoConfiguration.class,
                         McpServerAutoConfiguration.class, McpServerStreamableHttpWebMvcAutoConfiguration.class))
@@ -104,6 +104,66 @@ class InvMcpConfigTest {
                     McpCenterStarterProperties properties = Binder.get(context.getEnvironment())
                             .bind("mcpcenter", McpCenterStarterProperties.class).get();
                     assertThat(properties.registry().runtimeUrl()).isEqualTo("https://gateway.example.test");
+                });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"classpath:application-dev.yml", "classpath:application-prod.yml",
+            "file:../deploy/config/application.yml"})
+    void runtimeEntryPointsUseProjectRegistrationFlagAndEnvironmentRoutes(String location) {
+        new ApplicationContextRunner()
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .withPropertyValues("spring.config.location=" + location,
+                        "spring.profiles.active=mcp-config-test",
+                        "ROUTE_CONTEXT=https://dev-api.example.test/xdp",
+                        "MCPC_REG_TOKEN=test-registration-token")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    Environment environment = context.getEnvironment();
+                    McpCenterStarterProperties properties = Binder.get(environment)
+                            .bind("mcpcenter", McpCenterStarterProperties.class).get();
+                    assertThat(environment.getProperty("spring.ai.mcp.server.enabled", Boolean.class)).isTrue();
+                    assertThat(environment.getProperty("mcpcenter.skills.enabled", Boolean.class)).isTrue();
+                    assertThat(properties.registry().enabled()).isTrue();
+                    assertThat(properties.registry().url()).isEqualTo("https://dev-api.example.test/xdp/mcp/gateway");
+                    assertThat(environment.getProperty("mcpcenter.registry.runtime-url"))
+                            .isEqualTo(properties.registry().url());
+                    assertThat(properties.registry().runtimeUrl()).isEqualTo(properties.registry().url());
+                    assertThat(properties.expose().baseUrl()).isEqualTo("https://dev-api.example.test/xdp/scm-inv");
+                    assertThat(properties.registry().token()).isEqualTo("test-registration-token");
+                    assertThat(properties.security().requireUpstreamKey()).isTrue();
+                    assertThat(properties.security().userAssertion().enabled()).isTrue();
+                    assertThat(properties.mcp().userContextDefault()).isEqualTo("REQUIRED");
+                });
+    }
+
+    @Test
+    void projectRegistrationFlagEnablesAllMcpComponentsTogether() {
+        new ApplicationContextRunner()
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .withPropertyValues("spring.config.location=classpath:mcp-config.yml",
+                        "spring.profiles.active=mcp-config-test", "MCPC_REGISTRY_ENABLED=true")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    Environment environment = context.getEnvironment();
+                    assertThat(environment.getProperty("spring.ai.mcp.server.enabled", Boolean.class)).isTrue();
+                    assertThat(environment.getProperty("mcpcenter.registry.enabled", Boolean.class)).isTrue();
+                    assertThat(environment.getProperty("mcpcenter.skills.enabled", Boolean.class)).isTrue();
+                });
+    }
+
+    @Test
+    void environmentCanDisableProjectRegistrationDefault() {
+        new ApplicationContextRunner()
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .withPropertyValues("spring.config.location=classpath:application-prod.yml",
+                        "spring.profiles.active=mcp-config-test", "MCPC_REGISTRY_ENABLED=false")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    Environment environment = context.getEnvironment();
+                    assertThat(environment.getProperty("spring.ai.mcp.server.enabled", Boolean.class)).isFalse();
+                    assertThat(environment.getProperty("mcpcenter.registry.enabled", Boolean.class)).isFalse();
+                    assertThat(environment.getProperty("mcpcenter.skills.enabled", Boolean.class)).isFalse();
                 });
     }
 
