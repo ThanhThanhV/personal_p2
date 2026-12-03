@@ -1,4 +1,5 @@
 # WHEN: dùng cùng cờ đăng ký của Project; MCPC_ENABLED có thể ghi đè đồng thời toàn bộ MCP Kho.
+# Thiếu token: EnvironmentPostProcessor tắt server/registry/skills trước khi tạo bean.
 spring:
   ai:
     mcp:
