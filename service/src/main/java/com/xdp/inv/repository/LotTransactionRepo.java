@@ -595,8 +595,11 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                 FROM LotTransaction lt
                 JOIN InvHeader h ON h.id = lt.invHeaderId
                 WHERE h.status = 1
+                  AND (h.canceled IS NULL OR h.canceled = false)
+                  AND (h.refType IS NULL OR h.refType <> 'DOCUMENT-CANCEL')
                   AND lt.companyId = :cid
-                  AND h.transDate BETWEEN :fromDate AND :toDate
+                  AND h.transDate >= :fromDate
+                  AND h.transDate < :toDate
                   AND h.companyId = :cid
                   AND lt.refCode IS NOT NULL
                 """)
