@@ -53,12 +53,17 @@ class InvDocumentReaderTest {
         transaction.setUnit("KG");
         transaction.setUnitCost(new BigDecimal("999999"));
         transaction.setCreateBy("private-user");
+        transaction.setRefType("PO");
+        transaction.setRefHeaderCode("GR-1");
+        transaction.setRefCode("LINE-1");
         when(lines.findLines(137L, 1L, page)).thenReturn(new PageImpl<>(List.of(transaction), page, 30));
         Detail result = reader.read(context, "GR_001", Set.of(2L, 5L), page);
         assertThat(result.lines().content().getFirst().getQuantity()).isEqualByComparingTo("2.123456");
         assertThat(result.lines().content().getFirst().getCreateBy()).isNull();
         assertThat(result.lines().content().getFirst().getToSiteId()).isEqualTo(5L);
         assertThat(result.lines().hasMore()).isTrue();
+        assertThat(result.lines().content().getFirst().getReference().documentCode()).isEqualTo("GR-1");
+        assertThat(result.lines().content().getFirst().getReference().lineCode()).isEqualTo("LINE-1");
     }
 
     @Test

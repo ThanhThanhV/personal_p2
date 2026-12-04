@@ -20,10 +20,13 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.time.OffsetDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Chạy SQL repository trên PostgreSQL riêng; chỉ tạo bảng TEMP và rollback sau mỗi test. */
+/**
+ * Chạy SQL repository trên PostgreSQL riêng; chỉ tạo bảng TEMP và rollback sau mỗi test.
+ */
 @EnabledIfEnvironmentVariable(named = "INV_HEADER_POSTGRES_TEST", matches = "true")
 class InvHeaderTaskSearchPostgresTest {
 
@@ -33,11 +36,12 @@ class InvHeaderTaskSearchPostgresTest {
     @BeforeEach
     void setUp() throws Exception {
         String url = required("INV_HEADER_TEST_DB_URL");
-        assertThat(url).startsWith("jdbc:postgresql://127.0.0.1:").endsWith("/scm_inv_header_it");
+        assertThat(url).matches(
+                "jdbc:postgresql://127\\.0\\.0\\.1:[0-9]+/scm_inv_header_it(?:\\?stringtype=unspecified)?");
         connection = DriverManager.getConnection(url, required("INV_HEADER_TEST_DB_USER"), "");
         try (Statement statement = connection.createStatement();
-                ResultSet rows = statement.executeQuery(
-                        "SELECT current_database(), current_setting('data_directory')")) {
+             ResultSet rows = statement.executeQuery(
+                     "SELECT current_database(), current_setting('data_directory')")) {
             assertThat(rows.next()).isTrue();
             assertThat(rows.getString(1)).isEqualTo("scm_inv_header_it");
             assertThat(Path.of(rows.getString(2)).toRealPath())
@@ -54,7 +58,7 @@ class InvHeaderTaskSearchPostgresTest {
                     exchange_effect_date TIMESTAMPTZ, invoice_no TEXT, document_no TEXT, document_date TIMESTAMPTZ,
                     total_amount NUMERIC, expired_date TIMESTAMPTZ, description TEXT, data JSONB,
                     create_date TIMESTAMPTZ, create_by TEXT, modified_date TIMESTAMPTZ, update_by TEXT,
-                    version BIGINT, status INTEGER, request_source_type TEXT
+                    version BIGINT, status INTEGER, request_source_type TEXT, vendor_id BIGINT, customer_id BIGINT
                 ) ON COMMIT DROP
                 """);
         jdbc.getJdbcTemplate().execute("""
@@ -163,6 +167,36 @@ class InvHeaderTaskSearchPostgresTest {
                 """, new MapSqlParameterSource("id", id).addValue("companyId", companyId)
                 .addValue("code", "DOC-" + id).addValue("creator", creator)
                 .addValue("transaction", transaction).addValue("refType", refType));
+    }
+
+    @Test
+    void pendingDocumentFilterKeepsDatesSiteAndWorkflowScopeTogether() {
+        header(1, 137L, "requester", "GR", null);
+        header(2, 137L, "requester", "GR", null);
+        header(3, 138L, "requester", "GR", null);
+        header(4, 137L, "requester", "GR", null);
+        jdbc.getJdbcTemplate().execute("""
+                UPDATE inv_header SET document_date='2026-11-15T00:00:00Z',status=2;
+                UPDATE inv_header SET status=1 WHERE id=4;
+                INSERT INTO inv_transaction VALUES (137,1,10,20,30),(137,2,11,21,30),(138,3,10,20,30),(137,4,10,20,30)
+                """);
+        task(1, 1, 0, "user", "approver");
+        task(2, 2, 0, "user", "approver");
+        task(3, 3, 0, "user", "approver");
+        task(4, 4, 0, "user", "approver");
+        for (String methodName : List.of("searchAll", "searchWithTask")) {
+            Method method = Arrays.stream(InvHeaderRepo.class.getMethods())
+                    .filter(candidate -> candidate.getName().equals(methodName)
+                            && Page.class.isAssignableFrom(candidate.getReturnType())).findFirst().orElseThrow();
+            String sql = method.getAnnotation(Query.class).value().replace("{h-schema}", "pg_temp.");
+            MapSqlParameterSource filter = parameters("approver").addValue("statusWork", 1)
+                    .addValue("statuses", Set.of(2)).addValue("hasDetailFilter", true)
+                    .addValue("siteIds", Set.of(10L)).addValue("readAllSiteIds", Set.of(10L))
+                    .addValue("checkFromDate", true).addValue("checkToDate", true)
+                    .addValue("fromDocumentDate", OffsetDateTime.parse("2026-11-01T00:00:00+07:00"))
+                    .addValue("toDocumentDate", OffsetDateTime.parse("2026-12-01T00:00:00+07:00"));
+            assertThat(jdbc.query(sql, filter, (rows, index) -> rows.getLong("id"))).containsExactly(1L);
+        }
     }
 
     private void task(long id, long headerId, int status, String involveType, String involveId) {

@@ -7,6 +7,8 @@ import com.xdp.inv.mcp.service.InvDocumentQueryService;
 import com.xdp.inv.mcp.service.InvReportQueryService;
 import com.xdp.inv.mcp.service.InvStockQueryService;
 import com.xdp.inv.mcp.service.InvTraceQueryService;
+import com.xdp.inv.mcp.service.InvReferenceQueryService;
+import com.xdp.inv.mcp.tool.InvReferenceTools;
 import com.xdp.inv.mcp.support.InvQueryScope;
 import com.xdp.inv.mcp.support.InvToolExecutor;
 import com.xdp.inv.mcp.tool.InvCatalogTools;
@@ -35,9 +37,9 @@ import static org.mockito.Mockito.mock;
 
 class InvToolsContractTest {
     @Test
-    void actualSpringAiFactoryBuildsTenReadOnlyToolsWith3wAndRequiredUserMetadata() {
+    void actualSpringAiFactoryBuildsTwelveReadOnlyToolsWith3wAndRequiredUserMetadata() {
         List<SyncToolSpecification> specs = SyncMcpAnnotationProviders.toolSpecifications(tools());
-        assertThat(specs).hasSize(10);
+        assertThat(specs).hasSize(12);
         for (SyncToolSpecification specification : specs) {
             assertThat(specification.tool().description()).contains("WHEN:", "WHERE:", "WHO:");
             assertThat(specification.tool().annotations().readOnlyHint()).isTrue();
@@ -64,7 +66,7 @@ class InvToolsContractTest {
     void noToolsAreCreatedWhenMcpIsDisabledEvenWithoutBusinessDependencies() {
         new ApplicationContextRunner().withPropertyValues("spring.ai.mcp.server.enabled=false")
                 .withUserConfiguration(InvCatalogTools.class, InvStockTools.class,
-                        InvDocumentTools.class, InvReportTools.class, InvTraceTools.class,
+                        InvDocumentTools.class, InvReportTools.class, InvTraceTools.class, InvReferenceTools.class,
                         InvToolExecutor.class, InvQueryScope.class)
                 .run(context -> {
                     assertThat(context).hasNotFailed();
@@ -92,6 +94,7 @@ class InvToolsContractTest {
                 new InvStockTools(executor, mock(InvStockQueryService.class)),
                 new InvDocumentTools(executor, mock(InvDocumentQueryService.class)),
                 new InvReportTools(executor, mock(InvReportQueryService.class)),
-                new InvTraceTools(executor, mock(InvTraceQueryService.class)));
+                new InvTraceTools(executor, mock(InvTraceQueryService.class)),
+                new InvReferenceTools(executor, mock(InvReferenceQueryService.class)));
     }
 }

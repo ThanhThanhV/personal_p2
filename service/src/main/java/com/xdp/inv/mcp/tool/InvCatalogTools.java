@@ -6,6 +6,7 @@ import com.xdp.inv.mcp.dto.InvChatCatalog.Context;
 import com.xdp.inv.mcp.dto.InvChatCatalog.ItemMatches;
 import com.xdp.inv.mcp.dto.InvChatCatalog.Storage;
 import com.xdp.inv.mcp.dto.InvChatCatalog.StorageMatches;
+import com.xdp.inv.mcp.dto.InvChatCatalog.Location;
 import com.xdp.inv.mcp.dto.InvChatPage;
 import com.xdp.inv.mcp.dto.InvToolResult;
 import com.xdp.inv.mcp.service.InvCatalogQueryService;
@@ -34,6 +35,23 @@ public class InvCatalogTools {
     private final InvToolExecutor executor;
     private final InvQueryScope scopes;
     private final InvCatalogQueryService catalog;
+
+    /**
+     * Tra danh mục vị trí trong site/kho đã kiểm quyền trước khi dùng locationCodes.
+     */
+    @McpTool(name = InvToolConstants.Names.FIND_LOCATIONS, description = InvToolConstants.Descriptions.FIND_LOCATIONS,
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false),
+            metaProvider = InvRequiredUserContextMeta.class)
+    public InvToolResult<InvChatPage<Location>> findLocations(
+            @McpToolParam(description = InvToolConstants.Parameters.SITE_CODES) Set<String> siteCodes,
+            @McpToolParam(required = false, description = InvToolConstants.Parameters.WAREHOUSE_CODES)
+            Set<String> warehouseCodes,
+            @McpToolParam(required = false, description = InvToolConstants.Parameters.STORAGE_KEYWORD) String keyword,
+            @McpToolParam(required = false, description = InvToolConstants.Parameters.PAGE) Integer page,
+            @McpToolParam(required = false, description = InvToolConstants.Parameters.SIZE) Integer size) {
+        return executor.execute(
+                context -> catalog.findLocations(context, siteCodes, warehouseCodes, keyword, page, size));
+    }
 
     /**
      * Kiểm danh tính qua executor rồi gọi đúng use case; chi tiết 3W và tham số nằm trong constants.

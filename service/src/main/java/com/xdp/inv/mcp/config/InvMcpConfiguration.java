@@ -7,6 +7,7 @@ import com.xdp.inv.mcp.dto.InvChatPage;
 import com.xdp.inv.mcp.dto.InvChatReports;
 import com.xdp.inv.mcp.dto.InvChatStock;
 import com.xdp.inv.mcp.dto.InvChatTrace;
+import com.xdp.inv.mcp.dto.InvChatReference;
 import com.xdp.inv.mcp.dto.InvToolResult;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
@@ -27,8 +28,11 @@ import java.util.Objects;
         InvChatCatalog.MatchMode.class,
         InvChatCatalog.Context.class, InvChatCatalog.Item.class, InvChatCatalog.ItemMatches.class,
         InvChatCatalog.Storage.class, InvChatCatalog.StorageMatches.class,
+        InvChatCatalog.Location.class,
         InvChatStock.class, InvChatStock.Row.class,
         InvChatDocument.Summary.class, InvChatDocument.Detail.class, InvChatDocument.Line.class,
+        InvChatDocument.WorkScope.class, InvChatDocument.PostingState.class, InvChatDocument.Execution.class,
+        InvChatDocument.Reference.class, InvChatReference.class, InvChatReference.Receipt.class,
         InvChatReports.Movement.class, InvChatReports.Movements.class,
         InvChatReports.Alert.class, InvChatReports.Alerts.class,
         InvChatTrace.Lot.class, InvChatTrace.Lots.class,

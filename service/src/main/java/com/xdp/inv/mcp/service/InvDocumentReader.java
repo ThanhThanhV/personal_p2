@@ -4,9 +4,12 @@ import com.xdp.inv.mcp.constant.InvMcpConstants;
 import com.xdp.inv.mcp.dto.InvChatDocument.Detail;
 import com.xdp.inv.mcp.dto.InvChatDocument.Line;
 import com.xdp.inv.mcp.dto.InvChatDocument.Summary;
+import com.xdp.inv.mcp.dto.InvChatDocument.Reference;
+import com.xdp.inv.mcp.dto.InvChatDocument.Execution;
 import com.xdp.inv.mcp.dto.InvChatPage;
 import com.xdp.inv.mcp.repository.InvDocumentLineRepository;
 import com.xdp.inv.mcp.support.InvToolProblem;
+import com.xdp.inv.mcp.utils.InvDocumentUtils;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvHeaderRepo;
@@ -54,7 +57,9 @@ public class InvDocumentReader {
                 header.getDocumentNo(), header.getDocumentDate(), header.getTransDate(), header.getStatus());
         return new Detail(context.getRequestTime(), summary,
                 InvChatPage.of(result.getContent().stream().map(this::line).toList(),
-                        result.getNumber(), result.getSize(), result.getTotalElements()));
+                        result.getNumber(), result.getSize(), result.getTotalElements()),
+                new Execution(InvDocumentUtils.postingState(header), Boolean.TRUE.equals(header.getCanceled()),
+                        header.getRequestSourceType()), new Reference(header.getRefType(), header.getRefCode(), null));
     }
 
     private Line line(InvTransaction source) {
@@ -70,6 +75,7 @@ public class InvDocumentReader {
         row.setQuantity(source.getQuantity());
         row.setUnit(source.getUnit());
         row.setLineId(source.getId());
+        row.setReference(new Reference(source.getRefType(), source.getRefHeaderCode(), source.getRefCode()));
         return row;
     }
 }

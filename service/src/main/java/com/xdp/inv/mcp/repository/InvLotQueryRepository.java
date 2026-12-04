@@ -24,8 +24,8 @@ public interface InvLotQueryRepository extends Repository<LotMaster, Long> {
             WHERE lot.companyId = :companyId AND lot.status = 1
               AND lot.siteId IN :siteIds AND lot.itemId IN :itemIds
               AND (:allWarehouses = TRUE OR lot.warehouseId IN :warehouseIds)
-              AND (:expiryAfter IS NULL OR lot.expiredDate > :expiryAfter)
-              AND (:expiry IS NULL OR lot.expiredDate <= :expiry)
+              AND (CAST(:expiryAfter AS Instant) IS NULL OR lot.expiredDate > :expiryAfter)
+              AND (CAST(:expiry AS Instant) IS NULL OR lot.expiredDate <= :expiry)
               AND (:remainingOnly = FALSE OR lot.available > 0)
             ORDER BY lot.expiredDate ASC NULLS LAST, lot.id
             """)

@@ -8,11 +8,19 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Set;
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class InvToolInputUtilsTest {
+
+    @Test
+    void inclusiveHistoryAllowsSameInstantWhileExpiryWindowRemainsExclusive() {
+        Instant at = Instant.parse("2026-12-01T00:00:00Z");
+        InvToolInputUtils.historyRange(at, at);
+        assertThatThrownBy(() -> InvToolInputUtils.range(at, at)).isInstanceOf(InvToolProblem.class);
+    }
 
     @Test
     void sharedCalendarAndPeriodHelpersRejectIncompleteOrExcessiveHistory() {

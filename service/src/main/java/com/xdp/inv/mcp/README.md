@@ -139,7 +139,8 @@ gây vòng restart. Kho cần chọn ngưỡng theo thời gian khởi động t
 5. Trên [MCP Registry dev](https://dev-v3.xdp.vn/#/mcp-center/mcp-registry), tải lại
    → scm-inv → **Xem**. Tab **Tổng quan** phải có ACTIVE/HEALTHY, callback đúng,
    instance UP và User context REQUIRED; xét duyệt nếu đang PENDING.
-6. Kiểm 10 tool và skill inventory-query theo bản source triển khai.
+6. Bản mở rộng 04/12: kiểm 12 tool và skill inventory-query v2 theo source triển khai;
+   thêm inv_find_locations và inv_search_gr_receipts vào nhóm/grant được phép.
    Quyền L1/L2 và chat bằng user thật kiểm riêng.
 
 Nếu Save bị footer che trên màn hình hẹp, cuộn/đổi kích thước cửa sổ để thấy nút.
@@ -213,3 +214,61 @@ bean, không coi việc bật cờ runtime là đã phục hồi được bean �
 Khi thêm tool: xác định 3W, giữ quyền/tenant và giới hạn truy vấn, bổ sung DTO,
 constants, test và cập nhật skill tương ứng. Giá trị môi trường lấy từ YAML/env;
 không đưa token hoặc danh tính user vào mô tả tool.
+
+## 7. Câu hỏi được hỗ trợ và điều phối
+
+Bản 04/12 có 12 tool chỉ đọc, skill inventory-query v2. Danh mục vị trí dùng
+`inv_find_locations`; không phải tồn vật lý WMS. Tồn hiện tại/lịch sử, giữ SO/DO/GI,
+lịch sử giao dịch, Min/Max, lô/HSD và serial tiếp tục dùng các tool chuyên biệt.
+
+`inv_search_documents` nhận tham số **phẳng**, không bọc `filter`. siteCodes
+bắt buộc; tham số tùy chọn có thể bỏ. Không keyword thì cần from/to, tối đa 366
+ngày; chưa rõ kỳ thì hỏi người dùng, không tự đổi về hôm nay.
+
+| Câu hỏi | Bộ lọc |
+|---|---|
+| Phiếu chờ duyệt trong phạm vi tôi xem? | statuses=[2], workScope=VISIBLE |
+| Phiếu tôi tạo chờ duyệt? | statuses=[2], workScope=MY_REQUESTS |
+| Phiếu chờ đến lượt tôi xử lý? | workScope=MY_PENDING, status độc lập |
+| Phiếu tôi đã xử lý? | workScope=MY_PROCESSED, không đồng nghĩa phiếu đã duyệt |
+
+onlyCreatedByMe=true vẫn lọc người tạo, tương thích MY_REQUESTS; kết hợp với
+MY_PENDING/MY_PROCESSED là INVALID_FILTER. Đếm totalElements của đúng search,
+không lấy số task pending thay cho số phiếu chờ duyệt. Xem tiếp giữ nguyên bộ lọc.
+
+Chi tiết phiếu bổ sung reference đầu/dòng và execution.postingState.
+POSTED có marker ghi sổ; AWAITING_EXECUTION là release chờ thực hiện;
+CANCELLED_BEFORE_POSTING là marker hủy trước ghi sổ; NOT_CONFIRMED là chưa đủ
+chứng cứ, không kết luận chưa ghi sổ. execution.cancelled được xét riêng.
+
+`inv_search_gr_receipts` nhận mã GR chính xác bên PO, trả phiếu GR-PO tại Kho
+theo refHeaderCode đã lưu. Quyền toàn bộ Site nguồn/đích được lọc trước COUNT và
+paging. Trang rỗng không chứng minh GR không tồn tại/chưa nhập. Tổng là số phiếu
+trong scope; không phải số lần còn được kéo hay lượng còn khả dụng.
+
+Các câu hỏi nguồn PR→PO→GR, số dư GR tạo phiếu Kho mới và giá mua vẫn thuộc PO;
+agent cần server/skill/grant PO riêng. Không query chéo DB, gọi sync/retry hoặc
+bỏ quyền để trả lời. Tham chiếu lưu tại Kho không cấp quyền đọc chi tiết/giá PO.
+Chưa hỗ trợ qua MCP: tồn vật lý WMS, available lịch sử, tổng nhập/xuất toàn kỳ,
+audit actor và quyền bấm duyệt. Không cộng trang hoặc suy dữ liệu thay thế.
+
+Ma trận nghiệm thu đầy đủ ở scm-docs:
+`services/scm-inv/reference/mcp-question-matrix.md`.
+
+## 8. Kiểm query và xử lý PostgreSQL 42P18
+
+- **When:** tra lô không truyền HSD, backend báo SQLState 42P18 / không xác định
+  kiểu tham số. Không xử lý bằng cấp lại token hoặc tắt bảo mật.
+- **Where:** InvLotQueryRepository, nhánh IS NULL của expiryAfter/expiry;
+  dùng CAST(... AS Instant) để Hibernate sinh placeholder có kiểu PostgreSQL.
+- **Who:** backend sửa query và chạy regression; vận hành deploy đúng image,
+  user có quyền thử lại qua MCP Center.
+
+`InvQueryMappingTest` kiểm HQL/SQL data/count không cần DB. Test thật
+`com.xdp.inv.repository.InvMcpQueryPostgresTest` chỉ bật bằng env
+INV_MCP_POSTGRES_TEST=true, URL dạng
+`jdbc:postgresql://127.0.0.1:<port>/inv_mcp_query_test?stringtype=unspecified`
+và INV_MCP_TEST_DATA_DIRECTORY trỏ cluster PostgreSQL test dùng một lần.
+Test đối chiếu tên DB/data_directory trước DDL, tạo schema UUID riêng rồi dọn
+đúng schema đó; không dùng DB nghiệp vụ. YAML Gradle opt-in vẫn bắt buộc.
+Hướng dẫn lệnh đầy đủ: scm-docs `reference/mcp-quickstart.md`.
