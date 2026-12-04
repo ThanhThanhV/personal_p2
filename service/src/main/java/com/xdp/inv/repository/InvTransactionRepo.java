@@ -2710,16 +2710,19 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 LEFT JOIN LotMaster lot ON lot.id = trans.lotId AND lot.companyId = trans.companyId
                 WHERE header.companyId = :companyId
                   AND header.status = 1
+                  AND (header.canceled IS NULL OR header.canceled = false)
+                  AND (header.refType IS NULL OR header.refType NOT IN ('DOCUMENT-CANCEL', 'DOCUMENT-REPOST'))
+                  AND (trans.status IS NULL OR trans.status <> 0)
                   AND header.transDate >= :fromDate
                   AND header.transDate < :toDate
                   AND header.transaction IN :types
                   AND NOT EXISTS (
                       SELECT 1
-                      FROM InvHeader cancelHeader
-                      WHERE cancelHeader.companyId = header.companyId
-                        AND cancelHeader.refType = 'DOCUMENT-CANCEL'
-                        AND cancelHeader.refCode = header.code
-                       )
+                      FROM InvHeader cancelOrRepost
+                      WHERE cancelOrRepost.companyId = header.companyId
+                        AND cancelOrRepost.refType IN ('DOCUMENT-CANCEL', 'DOCUMENT-REPOST')
+                        AND cancelOrRepost.refCode = header.code
+                  )
                 ORDER BY header.transDate ASC
                 """)
     List<PeriodicCostTransaction> findAllByTypesAndDateRange(
