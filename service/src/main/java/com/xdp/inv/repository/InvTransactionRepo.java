@@ -161,6 +161,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                       OR NULLIF(BTRIM(t.ref_header_code),'') IS NOT NULL) has_ref
               FROM requested r JOIN {h-schema}inv_transaction t
                 ON t.company_id=:companyId AND t.inv_header_id=r.id AND t.status<>0
+                      AND COALESCE(t.is_discount_item, false) = false
               UNION ALL
               SELECT r.*,l.item_id,l.site_id,l.warehouse_id,NULLIF(l.location_id,0),l.quantity,l.unit,
                      NULL::numeric,NULL::text,
@@ -1618,7 +1619,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                                 'quantity', lm.quantity,
                                 'available', COALESCE(lm.available, 0),
                                 'unitCost', lm.unit_cost
-                            )::text AS lotInfo
+                            )::text AS lotInfo,
+                            trans.is_discount_item AS isDiscountItem
                         FROM {h-schema}inv_transaction trans
                         /*
                          * Lấy đúng dòng tồn kho.
@@ -2847,7 +2849,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                          AND u.sourceLineId = t.id
                          AND u.targetType IN ('INVOICE_AP', 'INVOICE_AP_IMPORT')
                          AND u.state <> 'CANCELLED'
-                   ), 0) AS invoiceUsedQuantity
+                   ), 0) AS invoiceUsedQuantity,
+                   COALESCE(t.isDiscountItem, false) AS isDiscountItem
             FROM InvTransaction t
             JOIN InvHeader h ON h.id = t.invHeaderId AND h.companyId = t.companyId
             WHERE t.companyId = :companyId
