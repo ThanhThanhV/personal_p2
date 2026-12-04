@@ -130,9 +130,11 @@ public class PeriodicPricingService {
             for (String level : levels) {
                 List<TransferEdge> transferTransactions = loadTransferTransactions(transfers, level);
 
-                totalTransactions = receiptTransactions.size() + issueTransactions.size() + adjustOutTransactions.size();
-                // Validate
-                validateTransactions(receiptTransactions, issueTransactions, adjustOutTransactions, level);
+                totalTransactions = receiptTransactions.size() + issueTransactions.size()
+                        + adjustOutTransactions.size() + adjustInTransactions.size();
+                // Validate every transaction type that contributes to periodic costing.
+                validateTransactions(receiptTransactions, issueTransactions, adjustOutTransactions,
+                        adjustInTransactions, level);
                 // Load số dư cuối kỳ trước → làm opening balance cho kỳ này
                 Map<String, PricingPeriodBalance> previousBalanceByKey = loadPreviousBalance(context,
                         period.minusMonths(1), level);
@@ -159,9 +161,10 @@ public class PeriodicPricingService {
                 //Tính giá trị xuất kho, điều chuyển và tồn cuối kỳ dựa trên giá bình quân đã xác định
                 calculateClosing(context, balanceByKey, transferTransactions, avgCostByKey, run);
                 balanceRepo.saveAll(new ArrayList<>(balanceByKey.values()));
-                // run history
-                pricingRunService.markSuccess(run.getId(), totalTransactions);
             }
+
+            // Only mark the run successful after COMPANY, SITE and WAREHOUSE are all saved.
+            pricingRunService.markSuccess(run.getId(), totalTransactions);
 
         } catch (PricingValidationException ex) {
             // Loi nghiep vu
@@ -452,8 +455,9 @@ public class PeriodicPricingService {
                 for(LotTransaction lotTransaction : lots) {
                     AverageUpdateHistory lotTransactionHistory = new AverageUpdateHistory();
                     lotTransactionHistory.setId(SnowflakeId.getInstance().nextId());
-                    transactionHistory.setType("LotTransaction");
-                    transactionHistory.setOldTotalAmount(lotTransaction.getUnitCost());
+                    lotTransactionHistory.setType("LotTransaction");
+                    lotTransactionHistory.setReferenceId(lotTransaction.getId());
+                    lotTransactionHistory.setOldTotalAmount(lotTransaction.getUnitCost());
 
                     lotTransaction.setUnitCost(averageCost);
                     lotTransactionsToSave.add(lotTransaction);
@@ -622,7 +626,7 @@ public class PeriodicPricingService {
                     .subtract(issueAmount)
                     .subtract(adjustOutAmount)
                     .subtract(transferOutAmount).setScale(SCALE, RM);
-            balance.setAverageCost(avg);
+            balance.setAverageCost(avg.setScale(SCALE, RM));
             balance.setIssueAmount(issueAmount);
             balance.setAdjustOutAmount(adjustOutAmount);
             balance.setTransferInAmount(transferInAmount);
@@ -641,7 +645,7 @@ public class PeriodicPricingService {
 
         for (TransferEdge edge : transfers) {
             BigDecimal sourceAvg = avgCostByKey.getOrDefault(edge.getSourceKey(), ZERO);
-            BigDecimal amount = edge.getQuantity().multiply(sourceAvg);
+            BigDecimal amount = edge.getQuantity().multiply(sourceAvg).setScale(SCALE, RM);
             result.merge(edge.getTargetKey(), amount, BigDecimal::add);
         }
 
@@ -680,7 +684,7 @@ public class PeriodicPricingService {
 
         PricingPeriodBalance balance = new PricingPeriodBalance();
 
-        balance.setPricingMethod(ApplicationConstants.PricingMethod.MOVING_AVERAGE.name());
+        balance.setPricingMethod(ApplicationConstants.PricingMethod.AVERAGE_PERIOD.name());
         balance.setPeriod(period.toString());
 
         balance.setItemId(tx.getItemId());
@@ -882,6 +886,11 @@ public class PeriodicPricingService {
 
             b.setTransferOutQty(ZERO);
             b.setTransferOutAmount(ZERO);
+
+            b.setAdjustInQty(ZERO);
+            b.setAdjustInAmount(ZERO);
+            b.setAdjustOutQty(ZERO);
+            b.setAdjustOutAmount(ZERO);
         }
     }
 
@@ -896,12 +905,13 @@ public class PeriodicPricingService {
             List<PeriodicCostTransaction> receiptTransactions,
             List<PeriodicCostTransaction> issueTransactions,
             List<PeriodicCostTransaction> adjustOutTransactions,
+            List<PeriodicCostTransaction> adjustInTransactions,
             String level
     ) {
 
         List<PricingValidationError> errors = new ArrayList<>();
 
-        Stream.of(receiptTransactions, issueTransactions, adjustOutTransactions)
+        Stream.of(receiptTransactions, issueTransactions, adjustOutTransactions, adjustInTransactions)
                 .flatMap(Collection::stream)
                 .forEach(tx -> validateTransaction(tx, errors, level));
 
@@ -926,13 +936,14 @@ public class PeriodicPricingService {
             violations.add("Đơn vị tính không được để trống");
         }
 
-        if (!"ADJ-OUT".equals(tx.getTransType())) {
-            if (tx.getQuantity() == null) {
-                violations.add("Số lượng không được để trống");
-            } else if (tx.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
-                violations.add("Số lượng phải lớn hơn 0");
-            }
+        if (tx.getQuantity() == null) {
+            violations.add("Số lượng không được để trống");
+        } else if (tx.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
+            violations.add("Số lượng phải lớn hơn 0");
+        }
 
+        // ADJ-OUT amount is calculated from the periodic average cost, not read from source data.
+        if (!"ADJ-OUT".equals(tx.getTransType())) {
             if (tx.getAmount() == null) {
                 violations.add("Giá trị không được để trống");
             } else if (tx.getAmount().compareTo(BigDecimal.ZERO) < 0) {
@@ -990,24 +1001,39 @@ public class PeriodicPricingService {
             return result;
         }
 
-        for (List<LotTransaction> group : grouped.values()) {
+        for (Map.Entry<String, List<LotTransaction>> entry : grouped.entrySet()) {
 
-            LotTransaction source = null;
-            LotTransaction target = null;
+            String refCode = entry.getKey();
+            List<LotTransaction> group = entry.getValue();
+            List<LotTransaction> sources = group.stream()
+                    .filter(tx -> ApplicationConstants.RefTypeLot.SOURCE.key().equals(tx.getRefType()))
+                    .toList();
+            List<LotTransaction> targets = group.stream()
+                    .filter(tx -> ApplicationConstants.RefTypeLot.TARGET.key().equals(tx.getRefType()))
+                    .toList();
 
-            for (LotTransaction tx : group) {
-
-                if (ApplicationConstants.RefTypeLot.SOURCE.key().equals(tx.getRefType())) {
-                    source = tx;
-                } else if (ApplicationConstants.RefTypeLot.TARGET.key().equals(tx.getRefType())) {
-                    target = tx;
-                }
+            if (sources.size() != 1 || targets.size() != 1) {
+                throw new BusinessException("Invalid transfer pair for refCode=" + refCode
+                        + ": expected exactly one source and one target, found source="
+                        + sources.size() + ", target=" + targets.size());
             }
 
-            // bắt buộc đủ cặp
-            if (source == null || target == null
-                    || ("SITE".equals(level) && Objects.equals(source.getSiteId(), target.getSiteId()))) {
-                // level site nhưng điều chuuyển cùng site thì không tính
+            LotTransaction source = sources.get(0);
+            LotTransaction target = targets.get(0);
+
+            if (!Objects.equals(source.getItemId(), target.getItemId())) {
+                throw new BusinessException("Transfer item mismatch for refCode=" + refCode);
+            }
+
+            BigDecimal sourceQty = source.getQuantity() == null ? ZERO : source.getQuantity().abs();
+            BigDecimal targetQty = target.getQuantity() == null ? ZERO : target.getQuantity().abs();
+            if (sourceQty.compareTo(ZERO) <= 0 || sourceQty.compareTo(targetQty) != 0) {
+                throw new BusinessException("Transfer quantity mismatch for refCode=" + refCode
+                        + ": source=" + sourceQty + ", target=" + targetQty);
+            }
+
+            // Same-site transfers do not affect SITE-level costing.
+            if ("SITE".equals(level) && Objects.equals(source.getSiteId(), target.getSiteId())) {
                 continue;
             }
 
@@ -1070,25 +1096,58 @@ public class PeriodicPricingService {
         // Validate transfer có hợp lệ khong để tính toán
         validateTransferEdges(transfers);
 
-        // Gom nhóm các balance theo itemId
-        Map<Long, List<String>> keysByItem = balances.entrySet()
-                .stream()
-                .collect(Collectors
-                        .groupingBy(e -> e.getValue().getItemId(),
-                                Collectors.mapping(Map.Entry::getKey, Collectors.toList())));
+        // Nodes without transfer edges are independent and use the simple weighted average.
+        Map<String, BigDecimal> result = calculateSimpleAverage(balances);
 
-        // key = balanceKey (site/kho/lô)
-        // value = average cost của node đó
-        Map<String, BigDecimal> result = new HashMap<>();
+        Map<Long, List<String>> keysByItem = balances.entrySet().stream()
+                .collect(Collectors.groupingBy(
+                        e -> e.getValue().getItemId(),
+                        Collectors.mapping(Map.Entry::getKey, Collectors.toList())));
 
-        for (Map.Entry<Long, List<String>> entry : keysByItem.entrySet()) {
-            // //Đảm bảo mỗi nhóm site/kho có liên quan qua transfer đều có ít nhất một nguồn giá (Opening or Receipt)
-            validateOneItem(entry.getValue(), balances, transfers);
-            // Giải bài toán tính giá bình quân cho từng item
-            // entry.getValue(): danh sách key của item đó
-            // balances: toàn bộ balance để lookup dữ liệu
-            // transfers: quan hệ điều chuyển giữa các node
-            solveOneItem(entry.getValue(), balances, transfers, result);
+        for (Map.Entry<Long, List<String>> itemEntry : keysByItem.entrySet()) {
+            Set<String> itemKeys = new HashSet<>(itemEntry.getValue());
+            List<TransferEdge> itemEdges = transfers.stream()
+                    .filter(edge -> itemKeys.contains(edge.getSourceKey())
+                            && itemKeys.contains(edge.getTargetKey()))
+                    .toList();
+            if (itemEdges.isEmpty()) {
+                continue;
+            }
+
+            Map<String, Set<String>> graph = new HashMap<>();
+            for (TransferEdge edge : itemEdges) {
+                graph.computeIfAbsent(edge.getSourceKey(), ignored -> new HashSet<>()).add(edge.getTargetKey());
+                graph.computeIfAbsent(edge.getTargetKey(), ignored -> new HashSet<>()).add(edge.getSourceKey());
+            }
+
+            Set<String> visited = new HashSet<>();
+            for (String start : graph.keySet()) {
+                if (!visited.add(start)) {
+                    continue;
+                }
+
+                List<String> componentKeys = new ArrayList<>();
+                Deque<String> queue = new ArrayDeque<>();
+                queue.add(start);
+                while (!queue.isEmpty()) {
+                    String current = queue.removeFirst();
+                    componentKeys.add(current);
+                    for (String next : graph.getOrDefault(current, Collections.emptySet())) {
+                        if (visited.add(next)) {
+                            queue.addLast(next);
+                        }
+                    }
+                }
+
+                Set<String> componentSet = new HashSet<>(componentKeys);
+                List<TransferEdge> componentEdges = itemEdges.stream()
+                        .filter(edge -> componentSet.contains(edge.getSourceKey())
+                                && componentSet.contains(edge.getTargetKey()))
+                        .toList();
+
+                validateOneItem(componentKeys, balances, componentEdges);
+                solveOneItem(componentKeys, balances, componentEdges, result);
+            }
         }
 
         return result;
@@ -1149,7 +1208,7 @@ public class PeriodicPricingService {
 
             BigDecimal avg = availableQty.compareTo(ZERO) == 0
                     ? ZERO
-                    : availableAmount.divide(availableQty, SCALE, RM);
+                    : availableAmount.divide(availableQty, 16, RM);
 
             result.put(entry.getKey(), avg);
         }
@@ -1248,7 +1307,7 @@ public class PeriodicPricingService {
 
             for (int r = pivot + 1; r < n; r++) {
 
-                BigDecimal factor = a[r][pivot].divide(a[pivot][pivot], SCALE, RM);
+                BigDecimal factor = a[r][pivot].divide(a[pivot][pivot], 16, RM);
 
                 for (int c = pivot; c < n; c++) {
                     a[r][c] = a[r][c].subtract(factor.multiply(a[pivot][c]));
@@ -1273,7 +1332,7 @@ public class PeriodicPricingService {
             }
 
             // Tính nghiệm của ẩn tại dòng hiện tại
-            x[r] = sum.divide(a[r][r], SCALE, RM);
+            x[r] = sum.divide(a[r][r], 16, RM);
         }
 
         // Trả về average cost của các node trong nhóm transfer
@@ -1365,7 +1424,8 @@ public class PeriodicPricingService {
 
                     // Opening/Receipt is the cost source
                     BigDecimal sourceQty = nz(balance.getOpeningQty())
-                            .add(nz(balance.getReceiptQty()));
+                            .add(nz(balance.getReceiptQty()))
+                            .add(nz(balance.getAdjustInQty()));
 
                     if (sourceQty.compareTo(ZERO) > 0) {
                         hasSource = true;
@@ -1412,7 +1472,7 @@ public class PeriodicPricingService {
             PricingPeriodBalance balance = new PricingPeriodBalance();
 
             balance.setPricingMethod(
-                    ApplicationConstants.PricingMethod.MOVING_AVERAGE.name()
+                    ApplicationConstants.PricingMethod.AVERAGE_PERIOD.name()
             );
             balance.setPeriod(period.toString());
 
