@@ -596,12 +596,20 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                 JOIN InvHeader h ON h.id = lt.invHeaderId
                 WHERE h.status = 1
                   AND (h.canceled IS NULL OR h.canceled = false)
-                  AND (h.refType IS NULL OR h.refType <> 'DOCUMENT-CANCEL')
+                  AND (h.refType IS NULL OR h.refType NOT IN ('DOCUMENT-CANCEL', 'DOCUMENT-REPOST'))
+                  AND lt.status <> 0
                   AND lt.companyId = :cid
                   AND h.transDate >= :fromDate
                   AND h.transDate < :toDate
                   AND h.companyId = :cid
                   AND lt.refCode IS NOT NULL
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM InvHeader cancelOrRepost
+                      WHERE cancelOrRepost.companyId = h.companyId
+                        AND cancelOrRepost.refType IN ('DOCUMENT-CANCEL', 'DOCUMENT-REPOST')
+                        AND cancelOrRepost.refCode = h.code
+                  )
                 """)
     List<LotTransaction> findAllByPeriod(@Param("cid") Long cid,
                                          @Param("fromDate") Instant fromDate,
