@@ -324,7 +324,7 @@ public class StockLimitService {
         Set<String> codes = new HashSet<>();
         for (BaseTransactionDTO line : lines) {
             if (line == null || line.getItemCode() == null || line.getItemCode().isBlank()) {
-                throw invalid();
+                throw new BusinessException(MessageContext.getMessage("stock_limit.document_item_missing"));
             }
             codes.add(line.getItemCode());
         }
@@ -341,17 +341,21 @@ public class StockLimitService {
             }
             ItemDTO item = items.get(line.getItemCode());
             if (item == null) {
-                throw invalid();
+                throw invalid("stock_limit.item_unavailable", line.getItemCode());
             }
             Integer threshold = limit == Limit.MIN ? item.getMinOnHand() : item.getMaxOnHand();
             if (threshold == null || threshold < 0) {
                 continue;
             }
             String warehouseCode = line.getWarehouseCode();
-            if (line.getSiteCode() == null || line.getSiteCode().isBlank()
-                    || warehouseCode == null || warehouseCode.isBlank()
-                    || line.getQuantity() == null || line.getQuantity().signum() <= 0) {
-                throw invalid();
+            if (line.getSiteCode() == null || line.getSiteCode().isBlank()) {
+                throw invalid("stock_limit.site_missing", line.getItemCode());
+            }
+            if (warehouseCode == null || warehouseCode.isBlank()) {
+                throw invalid("stock_limit.warehouse_missing", line.getItemCode());
+            }
+            if (line.getQuantity() == null || line.getQuantity().signum() <= 0) {
+                throw invalid("stock_limit.quantity_invalid", line.getItemCode());
             }
             Bucket bucket = bucket(line);
             first.putIfAbsent(bucket, line);
@@ -475,6 +479,10 @@ public class StockLimitService {
 
     private static BusinessException invalid() {
         return new BusinessException(MessageContext.getMessage("stock_limit.invalid_source"));
+    }
+
+    private static BusinessException invalid(String key, String itemCode) {
+        return new BusinessException(MessageContext.getMessage(key, new Object[]{itemCode}));
     }
 
     private record Bucket(String itemCode) { }
