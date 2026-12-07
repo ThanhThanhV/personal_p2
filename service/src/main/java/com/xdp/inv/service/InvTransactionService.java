@@ -590,8 +590,9 @@ public class InvTransactionService {
     @Transactional(readOnly = true)
     public Page<ItemTransactionResponseDTO> getInvHeaderBySearch(RequestContext context, Long invHeader,
             BasicSearch search, Pageable pageable) {
-        Map<Long, ItemDTO> items = headerItems(context, invHeader);
-        Set<Long> matchingIds = matchingHeaderItems(items, search);
+        Set<Long> storedItemIds = invTransactionRepo.findItemIdsByHeader(context.getCompanyId(), invHeader);
+        Map<Long, ItemDTO> items = mdCatalog.itemsWithExchangesByIds(context, storedItemIds);
+        Set<Long> matchingIds = matchingHeaderItems(storedItemIds, items, search);
         if (matchingIds.isEmpty()) return Page.empty(pageable);
         Page<ItemTransactionResponse> page = invTransactionRepo.findByCompanyIdAndInvHeader(
                 context.getCompanyId(), invHeader, matchingIds, pageable);
@@ -602,8 +603,9 @@ public class InvTransactionService {
 
     @Transactional(readOnly = true)
     public List<ItemTransactionResponseDTO> getInvHeaderByList(RequestContext context, Long invHeaderId, BasicSearch search) {
-        Map<Long, ItemDTO> items = headerItems(context, invHeaderId);
-        Set<Long> matchingIds = matchingHeaderItems(items, search);
+        Set<Long> storedItemIds = invTransactionRepo.findItemIdsByHeader(context.getCompanyId(), invHeaderId);
+        Map<Long, ItemDTO> items = mdCatalog.itemsWithExchangesByIds(context, storedItemIds);
+        Set<Long> matchingIds = matchingHeaderItems(storedItemIds, items, search);
         if (matchingIds.isEmpty()) return List.of();
         List<ItemTransactionResponseDTO> rows;
         try (Stream<ItemTransactionResponse> stream = invTransactionRepo.findByCompanyIdAndInvHeader(
@@ -623,14 +625,15 @@ public class InvTransactionService {
         enrichItemTransactionRows(context, rows, mdCatalog.itemsWithExchangesByIds(context, itemIds));
     }
 
-    private Map<Long, ItemDTO> headerItems(RequestContext context, Long headerId) {
-        return mdCatalog.itemsWithExchangesByIds(context,
-                invTransactionRepo.findItemIdsByHeader(context.getCompanyId(), headerId));
-    }
-
-    private Set<Long> matchingHeaderItems(Map<Long, ItemDTO> items, BasicSearch search) {
+    private Set<Long> matchingHeaderItems(Set<Long> storedItemIds, Map<Long, ItemDTO> items, BasicSearch search) {
         Set<Long> result = new HashSet<>();
-        for (ItemDTO item : items.values()) {
+        for (Long itemId : storedItemIds) {
+            ItemDTO item = items.get(itemId);
+            // API đọc phải giữ dòng thiếu danh mục để người dùng thấy ID/snapshot và tra soát dữ liệu.
+            if (item == null) {
+                result.add(itemId);
+                continue;
+            }
             String text = Objects.toString(item.getCode(), "") + Objects.toString(item.getName(), "");
             if ((Integer.valueOf(-1).equals(search.getStatus()) || Objects.equals(item.getStatus(), search.getStatus()))
                     && ("#".equals(search.getKeyword()) || mdCatalog.sqlContains(text, Objects.toString(search.getKeyword(), "")))) {
