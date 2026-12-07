@@ -162,4 +162,40 @@ class ItemHistoryReportCustomRepositoryTest {
         verify(warehouses).findMapByIds(100L, "tester", Set.of(20L));
         verifyNoMoreInteractions(items, sites, warehouses);
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void expandsGroupTransactionTypesAndBindsSqlParametersCleanly() {
+        NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+        when(jdbc.query(anyString(), any(MapSqlParameterSource.class), any(RowMapper.class))).thenReturn(List.of());
+        ItemHistoryReportCustomRepository repository = new ItemHistoryReportCustomRepository(jdbc);
+        ReflectionTestUtils.setField(repository, "dbSchema", "scm_inv_service");
+
+        record Case(List<String> input, List<String> expected) {}
+        List<Case> cases = List.of(
+                new Case(List.of("Điều chuyển kho"), List.of("Điều chuyển từ", "Điều chuyển đến")),
+                new Case(List.of("Điều chuyển từ"), List.of("Điều chuyển từ")),
+                new Case(List.of("Điều chỉnh kho", "Tách/Gộp lô"), List.of(
+                        "Điều chỉnh tăng", "Điều chỉnh giảm",
+                        "Tách lô giảm", "Lô tách mới", "Gộp lô giảm", "Gộp lô tăng")),
+                new Case(List.of(), List.of("#"))
+        );
+
+        for (Case c : cases) {
+            var req = new ItemHistoryReportRequest();
+            req.setTransactionTypes(c.input());
+            repository.search(100L, req, 0, 50, ItemHistoryReportSort.TRANSACTION_DATE, "DESC", "{}");
+        }
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<MapSqlParameterSource> paramsCaptor = ArgumentCaptor.forClass(MapSqlParameterSource.class);
+        verify(jdbc, times(cases.size())).query(sqlCaptor.capture(), paramsCaptor.capture(), any(RowMapper.class));
+
+        String activeSql = sqlCaptor.getValue();
+        for (int i = 0; i < cases.size(); i++) {
+            MapSqlParameterSource params = paramsCaptor.getAllValues().get(i);
+            assertThat(params.getValue("transactionTypes")).isEqualTo(cases.get(i).expected());
+            NamedParameterUtils.buildValueArray(NamedParameterUtils.parseSqlStatement(activeSql), params, null);
+        }
+    }
 }
