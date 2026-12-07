@@ -618,12 +618,14 @@ public class SyncInvoiceService {
             BigDecimal adjustedValue = inputQuantity.multiply(currentUnitCost);
             BigDecimal differentialValue = adjustedValue.add(adjustInvDiffAmount);
 
-            // Don gia dieu chinh
-            BigDecimal adjustUnitCost =
-                    currentUnitCost
-                            .multiply(currentAvailable)
-                            .add(differentialValue)
-                            .divide(currentAvailable, MathContext.DECIMAL128);
+            // Don gia dieu chinh (ADJ-OUT da doi adjustInvDiffAmount sang so duong o copyTransaction)
+            boolean isDecrease = ApplicationConstants.TransactionType.ADJ_OUT.getValue()
+                    .equals(invHeader.getTransaction());
+            BigDecimal currentLotTotal = currentUnitCost.multiply(currentAvailable);
+            BigDecimal adjustedLotTotal = isDecrease
+                    ? currentLotTotal.subtract(differentialValue)
+                    : currentLotTotal.add(differentialValue);
+            BigDecimal adjustUnitCost = adjustedLotTotal.divide(currentAvailable, MathContext.DECIMAL128);
 
             // Gan du lieu
             invTransaction.setUnitCost(adjustUnitCost);
@@ -853,7 +855,7 @@ public class SyncInvoiceService {
         if (!isKeepCode) {
             header.setCode(generateCode(context, header));
         }
-        header.setDocumentNo(generateDocumentCode(context, header.getTransDate()));
+        header.setDocumentNo(generateDocumentCode(context, header.getTransDate(), header.getTransaction()));
     }
 
     private void copyTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO tran, String refHeaderCode, boolean keepRef) {
@@ -1048,8 +1050,17 @@ public class SyncInvoiceService {
         );
     }
 
-    private String generateDocumentCode(RequestContext context, Instant transDate) {
-        return supportService.generateCodeDate(context, ApplicationConstants.EntityType.inv_header, "document_no", null, transDate);
+    private String generateDocumentCode(RequestContext context, Instant transDate, String transaction) {
+        return supportService.generateCodeDate(
+                context,
+                ApplicationConstants.EntityType.inv_header,
+                "document_no",
+                Map.of(
+                        ApplicationConstants.GenCodeType.INV.getValue(),
+                        Optional.ofNullable(transaction).orElse(ApplicationConstants.GenCodeType.INV.getValue())
+                ),
+                transDate
+        );
     }
 
 }
