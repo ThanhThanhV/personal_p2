@@ -33,6 +33,10 @@ public final class InvToolConstants {
      * Mô tả WHEN/WHERE/WHO cho agent; cập nhật đồng thời runtime guide nếu đổi cách sử dụng.
      */
     public static final class Descriptions {
+        public static final String LINK_GUIDANCE = """
+                Có mfeLink: dùng nguyên chuỗi trong Markdown [mã phiếu](mfeLink) để mở modal MFE.
+                Link null/rỗng thì chỉ trả mã text, không tự ghép ID/URL/registryKey hoặc coi link là quyền đọc.
+                """;
         public static final String APPROVAL_GUIDANCE = """
                 Phiếu chờ duyệt: statuses=[2], workScope=VISIBLE; phiếu tôi tạo chờ duyệt: [2], MY_REQUESTS.
                 Chờ đến lượt tôi xử lý: MY_PENDING; đã xử lý: MY_PROCESSED, không đồng nghĩa phiếu đã duyệt.
@@ -83,7 +87,7 @@ public final class InvToolConstants {
                 WHO: user/company đã xác thực, quyền site đọc tổng hợp và quyền danh sách chứng từ hiện hữu.
                 statuses: 1=đã duyệt, 2=chờ duyệt, 3=từ chối, 4=đã hủy, 5=mới, 6=mở lại theo hệ thống.
                 Chỉ trả tóm tắt, không giá/thành tiền. Đã duyệt không tự có nghĩa đã ghi sổ trong luồng WMS.
-                """ + APPROVAL_GUIDANCE;
+                """ + APPROVAL_GUIDANCE + LINK_GUIDANCE;
         public static final String GET_DOCUMENT_DETAIL = """
                 WHEN: đã biết MÃ PHIẾU chính xác, cần đọc đầu phiếu và trang dòng hàng.
                 WHERE: InvHeader/InvTransaction; siteCodes phải bao gồm TOÀN BỘ site nguồn và đích của phiếu.
@@ -92,7 +96,7 @@ public final class InvToolConstants {
                 ghi sổ.
                 execution.postingState dựa marker: POSTED/AWAITING_EXECUTION/CANCELLED_BEFORE_POSTING/NOT_CONFIRMED.
                 NOT_CONFIRMED không phải chưa ghi sổ. reference chỉ là tham chiếu lưu tại Kho, không cấp quyền PO.
-                """;
+                """ + LINK_GUIDANCE;
         public static final String GET_ITEM_MOVEMENTS = """
                 WHEN: hỏi lịch sử nhập/xuất của hàng đã xác định; hai mốc ISO-8601 có offset, tối đa 366 ngày.
                 from/to đều inclusive theo report-v2/item-history, khác stockBefore exclusive.

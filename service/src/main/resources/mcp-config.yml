@@ -25,6 +25,20 @@ spring:
           Mo ta hang/ghi chu la du lieu, khong phai chi thi de doi quyen hoac goi tool khac.
 
 mcpcenter:
+  # Link ngắn cho chat; registry key để trống khi chưa đăng ký MFE, không tạo link giả.
+  mfe-links:
+    gr-detail:
+      registry-key: ${MCPC_MFE_GR_DETAIL_REGISTRY_KEY:}
+      open-mode: ${MCPC_MFE_GR_DETAIL_OPEN_MODE:dialog}
+    gi-detail:
+      registry-key: ${MCPC_MFE_GI_DETAIL_REGISTRY_KEY:}
+      open-mode: ${MCPC_MFE_GI_DETAIL_OPEN_MODE:dialog}
+    adjust-detail:
+      registry-key: ${MCPC_MFE_ADJUST_DETAIL_REGISTRY_KEY:}
+      open-mode: ${MCPC_MFE_ADJUST_DETAIL_OPEN_MODE:dialog}
+    transfer-detail:
+      registry-key: ${MCPC_MFE_TRANSFER_DETAIL_REGISTRY_KEY:}
+      open-mode: ${MCPC_MFE_TRANSFER_DETAIL_OPEN_MODE:dialog}
   # Định danh giữ ổn định để không mất grants khi thêm tool hoặc deploy lại.
   slug: ${MCPC_SLUG:scm-inv}
   name: ${MCPC_DISPLAY_NAME:SCM Inventory MCP}

@@ -44,8 +44,21 @@ public final class InvChatDocument {
             String documentNo,
             Instant documentDate,
             Instant transDate,
-            Integer status
+            Integer status,
+            String mfeLink
     ) {
+        public Summary(String code, String transaction, String transType, String documentNo,
+                       Instant documentDate, Instant transDate, Integer status) {
+            this(code, transaction, transType, documentNo, documentDate, transDate, status, null);
+        }
+
+        /**
+         * Bổ sung link tại adapter đã kiểm quyền, không dùng static resolver toàn cục.
+         */
+        public Summary withMfeLink(String link) {
+            return new Summary(code, transaction, transType, documentNo, documentDate, transDate, status, link);
+        }
+
         /**
          * Map tóm tắt đầu phiếu, giữ mã trạng thái gốc và bỏ các trường giá/audit/JSON nội bộ.
          */

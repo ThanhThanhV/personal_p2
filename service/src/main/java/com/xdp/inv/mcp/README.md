@@ -139,7 +139,7 @@ gây vòng restart. Kho cần chọn ngưỡng theo thời gian khởi động t
 5. Trên [MCP Registry dev](https://dev-v3.xdp.vn/#/mcp-center/mcp-registry), tải lại
    → scm-inv → **Xem**. Tab **Tổng quan** phải có ACTIVE/HEALTHY, callback đúng,
    instance UP và User context REQUIRED; xét duyệt nếu đang PENDING.
-6. Bản mở rộng 04/12: kiểm 12 tool và skill inventory-query v2 theo source triển khai;
+6. Bản mở rộng 04/12: kiểm 12 tool và skill inventory-query v3 theo source triển khai;
    thêm inv_find_locations và inv_search_gr_receipts vào nhóm/grant được phép.
    Quyền L1/L2 và chat bằng user thật kiểm riêng.
 
@@ -217,7 +217,7 @@ không đưa token hoặc danh tính user vào mô tả tool.
 
 ## 7. Câu hỏi được hỗ trợ và điều phối
 
-Bản 04/12 có 12 tool chỉ đọc, skill inventory-query v2. Danh mục vị trí dùng
+Bản 04/12 có 12 tool chỉ đọc, skill inventory-query v3. Danh mục vị trí dùng
 `inv_find_locations`; không phải tồn vật lý WMS. Tồn hiện tại/lịch sử, giữ SO/DO/GI,
 lịch sử giao dịch, Min/Max, lô/HSD và serial tiếp tục dùng các tool chuyên biệt.
 
@@ -272,3 +272,40 @@ và INV_MCP_TEST_DATA_DIRECTORY trỏ cluster PostgreSQL test dùng một lần.
 Test đối chiếu tên DB/data_directory trước DDL, tạo schema UUID riêng rồi dọn
 đúng schema đó; không dùng DB nghiệp vụ. YAML Gradle opt-in vẫn bắt buộc.
 Hướng dẫn lệnh đầy đủ: scm-docs `reference/mcp-quickstart.md`.
+
+## Mở phiếu từ chat bằng MFE
+
+- **When:** tìm/xem chứng từ đã qua quyền; summary có `mfeLink` nếu cấu hình
+  Registry key. Skill trả `[mã phiếu](mfeLink)`, không tự tạo đường dẫn.
+- **Where:** MCP Center host tra MFE Registry, tải remoteEntry của UI và mở
+  modal chi tiết. Backend đọc `mcpcenter.mfe-links` từ mcp-config.yml/env.
+- **Who:** quản trị đăng ký MFE và cấu hình workload; người dùng tiếp tục theo
+  quyền dữ liệu và phiên đăng nhập hiện hữu. Link không cấp quyền.
+
+| Loại | Module expose | Env chứa Registry key |
+|---|---|---|
+| GR | `./InvGoodsReceiptLinkModal` | `MCPC_MFE_GR_DETAIL_REGISTRY_KEY` |
+| GI | `./InvGoodsIssueLinkModal` | `MCPC_MFE_GI_DETAIL_REGISTRY_KEY` |
+| ADJ-IN / ADJ-OUT | `./InvAdjustLinkModal` | `MCPC_MFE_ADJUST_DETAIL_REGISTRY_KEY` |
+| TRANSFER | `./InvTransferLinkModal` | `MCPC_MFE_TRANSFER_DETAIL_REGISTRY_KEY` |
+
+1. Deploy UI; tại MFE Registry đăng ký từng module với scope `ui_scm_inv` và
+   URL `remoteEntry.js` thực tế của UI trong môi trường đó. Chọn cách mở dialog.
+2. Rancher → workload `scm-inv-service` → Edit Config → container chính →
+   Environment Variables: thêm các env trên, value là Registry key thực tế.
+   Không nhập URL hoặc registration token vào đây. Nếu Helm/GitOps quản lý,
+   khai tương đương trong values/manifest của release để giữ qua lần deploy sau.
+3. Save/rollout backend; giữ import mcp-config.yml và cấu hình MCP/token/grant
+   đang vận hành. Không có key thì link null, tìm/đọc vẫn hoạt động.
+4. Chat tìm đúng mã rồi bấm link; kiểm đúng phiếu/app, đóng modal không đổi URL
+   chat, user ngoài quyền vẫn bị chặn. Host giữ ID chuỗi, không đổi sang Number.
+
+`MCPC_MFE_<TYPE>_DETAIL_OPEN_MODE` mặc định dialog. App trong URI lấy từ
+spring.application.name. Không hardcode remote URL, cid/uid hoặc credential.
+Wrapper yêu cầu mode=view; một số màn vẫn dùng form native hiện hữu.
+Nút thao tác của màn native tiếp tục theo quyền nghiệp vụ,
+không có nghĩa UI bị khóa hoàn toàn chỉ đọc. MCP tool vẫn chỉ đọc dữ liệu.
+
+Chưa có Registry thì code không tự đăng ký hoặc tự sửa cấu hình Rancher.
+Hướng dẫn đầy đủ cho app khác, 8 module và nghiệm thu:
+`scm-docs/integration/contracts/mcp-mfe-document-links.md`.

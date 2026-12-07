@@ -8,6 +8,7 @@ import com.xdp.inv.mcp.dto.InvChatReference;
 import com.xdp.inv.mcp.dto.InvChatReference.Receipt;
 import com.xdp.inv.mcp.repository.InvReferenceQueryRepository;
 import com.xdp.inv.mcp.support.InvQueryScope;
+import com.xdp.inv.mcp.support.InvMfeLinkBuilder;
 import com.xdp.inv.mcp.support.InvQueryScope.Scope;
 import com.xdp.inv.mcp.utils.InvDocumentUtils;
 import com.xdp.inv.mcp.utils.InvToolInputUtils;
@@ -32,6 +33,7 @@ import java.util.Set;
 public class InvReferenceQueryService {
     private final InvQueryScope scopes;
     private final InvReferenceQueryRepository references;
+    private final InvMfeLinkBuilder links;
 
     @Transactional(readOnly = true)
     public InvChatReference receipts(RequestContext context, Set<String> siteCodes, Set<String> warehouseCodes,
@@ -46,7 +48,8 @@ public class InvReferenceQueryService {
                 InvChatPage.of(result.getContent().stream().map(header -> new Receipt(
                                 new Summary(header.getCode(), header.getTransaction(), header.getTransType(),
                                         header.getDocumentNo(), header.getDocumentDate(), header.getTransDate(),
-                                        header.getStatus()),
+                                        header.getStatus(),
+                                        links.build(header.getTransaction(), header.getId(), header.getCode())),
                                 new Execution(InvDocumentUtils.postingState(header), Boolean.TRUE.equals(header.getCanceled()),
                                         header.getRequestSourceType()))).toList(),
                         result.getNumber(), result.getSize(), result.getTotalElements()));

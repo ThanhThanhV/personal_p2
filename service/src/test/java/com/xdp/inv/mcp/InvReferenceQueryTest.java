@@ -6,6 +6,7 @@ import com.xdp.inv.mcp.repository.InvReferenceQueryRepository;
 import com.xdp.inv.mcp.service.InvReferenceQueryService;
 import com.xdp.inv.mcp.support.InvQueryScope;
 import com.xdp.inv.mcp.support.InvToolProblem;
+import com.xdp.inv.mcp.support.InvMfeLinkBuilder;
 import com.xdp.inv.mcp.utils.InvDocumentUtils;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.dto.RequestContext;
@@ -32,7 +33,7 @@ class InvReferenceQueryTest {
         InvQueryScope scopes = mock(InvQueryScope.class);
         InvReferenceQueryRepository repository = mock(InvReferenceQueryRepository.class);
         InvReferenceQueryService service =
-                new InvReferenceQueryService(scopes, repository);
+                new InvReferenceQueryService(scopes, repository, mock(InvMfeLinkBuilder.class));
         RequestContext context = RequestContext.of(137L, "user");
         when(scopes.resolve(context, Set.of("SITE"), null)).thenReturn(new InvQueryScope.Scope(
                 Set.of(1L), Set.of(), Set.of("SITE"), Set.of()));
@@ -54,7 +55,7 @@ class InvReferenceQueryTest {
                 .doesNotContain("999999", "private", "hidden", "totalAmount");
         when(scopes.resolve(any(), any(), any())).thenThrow(InvToolProblem.denied());
         InvReferenceQueryRepository deniedRepository = mock(InvReferenceQueryRepository.class);
-        assertThatThrownBy(() -> new InvReferenceQueryService(scopes, deniedRepository)
+        assertThatThrownBy(() -> new InvReferenceQueryService(scopes, deniedRepository, mock(InvMfeLinkBuilder.class))
                 .receipts(context, Set.of("SITE"), null, "GR-1", 0, 1)).isInstanceOf(InvToolProblem.class);
         verifyNoInteractions(deniedRepository);
     }
