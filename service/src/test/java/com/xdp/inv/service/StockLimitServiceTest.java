@@ -321,6 +321,16 @@ class StockLimitServiceTest {
     }
 
     @Test
+    void missingMasterOnDeletedLineDoesNotPreventRemovingItFromDraft() {
+        BaseTransactionDTO missing = line(2L, "31");
+        missing.setItemCode(null);
+        when(repo.documentLines(context, 5L, false)).thenReturn(List.of(missing));
+        assertThat(service.document(context, header(), List.of(), Set.of(2L)).getViolations()).isEmpty();
+        assertThatThrownBy(() -> service.validateDocument(context, header()))
+                .isInstanceOf(BusinessException.class).hasMessage("stock_limit.document_item_missing");
+    }
+
+    @Test
     void locationTransferWithinSameWarehouseDoesNotReduceWarehouseTotal() {
         InvTransactionDTO transfer = transfer(2L, "95", "W");
         assertThat(service.check(context, List.of(transfer), Limit.MIN).getViolations()).isEmpty();
@@ -375,6 +385,27 @@ class StockLimitServiceTest {
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.check(context, List.of(line(2L, "1")), Limit.MAX))
                 .isInstanceOf(BusinessException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"site,stock_limit.site_missing", "warehouse,stock_limit.warehouse_missing",
+            "quantity,stock_limit.quantity_invalid", "item,stock_limit.item_unavailable"})
+    void invalidSourceExplainsTheFieldAndItemInVietnamese(String field, String messageKey) {
+        ResourceBundle bundle = ResourceBundle.getBundle("language.message", Locale.forLanguageTag("vi"));
+        messages.when(() -> MessageContext.getMessage(anyString(), any(Object[].class)))
+                .thenAnswer(call -> MessageFormat.format(bundle.getString(call.getArgument(0)),
+                        call.getArgument(1, Object[].class)));
+        BaseTransactionDTO demand = line(2L, "1");
+        switch (field) {
+            case "site" -> demand.setSiteCode(null);
+            case "warehouse" -> demand.setWarehouseCode(null);
+            case "quantity" -> demand.setQuantity(BigDecimal.ZERO);
+            case "item" -> when(catalog.items(eq(context), any())).thenReturn(Map.of());
+            default -> throw new IllegalArgumentException(field);
+        }
+        String expected = MessageFormat.format(bundle.getString(messageKey), "A");
+        assertThatThrownBy(() -> service.check(context, List.of(demand), Limit.MAX))
+                .isInstanceOf(BusinessException.class).hasMessage(expected);
     }
 
     private InvTransactionDTO transfer(Long id, String quantity, String destination) {
