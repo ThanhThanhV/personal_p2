@@ -757,6 +757,69 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     )
                 )
             ORDER BY ih.create_date DESC
+            """, countQuery = """
+            SELECT COUNT(*)
+            FROM {h-schema}inv_header ih
+            WHERE ih.company_id = :cid
+                AND (ih.ref_type IS NULL OR ih.ref_type <> 'DOCUMENT-REPOST')
+                AND (
+                    LOWER(CONCAT(
+                        COALESCE(ih.code, ''),
+                        COALESCE(ih.document_no, ''),
+                        COALESCE(ih.invoice_no, '')
+                    )) LIKE CONCAT('%', LOWER(:keyword), '%')
+                    OR :keyword = '#'
+                )
+                AND ('#' IN (:transactions) OR ih.transaction IN (:transactions))
+                AND ('#' IN (:tranTypes) OR ih.trans_type IN (:tranTypes))
+                AND ('#' IN (:creators) OR ih.create_by IN (:creators))
+                AND (:checkFromDate = FALSE OR ih.document_date >= :fromDocumentDate)
+                AND (:checkToDate = FALSE OR ih.document_date <= :toDocumentDate)
+                AND (-1 IN (:statuses) OR ih.status IN (:statuses))
+                AND (:hasDetailFilter = FALSE OR EXISTS (
+                    SELECT 1
+                    FROM {h-schema}inv_transaction it
+                    WHERE it.company_id = :cid
+                        AND it.inv_header_id = ih.id
+                        AND (-1 IN (:siteIds) OR it.site_id IN (:siteIds))
+                        AND (-1 IN (:warehouseIds) OR it.warehouse_id IN (:warehouseIds))
+                        AND (-1 IN (:itemCodeIds) OR it.item_id IN (:itemCodeIds))
+                        AND (-1 IN (:resolvedItemIds) OR it.item_id IN (:resolvedItemIds))
+                ))
+                AND (
+                  (:statusWork = 0 AND ih.create_by = :uid)
+                   OR (:statusWork IN (1, 2)
+                    AND (
+                    EXISTS (
+                        SELECT 1
+                        FROM {h-schema}workflow_task wt
+                        INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                        WHERE wt.root_id = ih.id
+                            AND wi.involve_type = 'user'
+                            AND wi.role = 'responsible'
+                            AND wi.involve_id = :uid
+                            AND (
+                                (:statusWork = 1 AND wt.status IN (0, 1))
+                                OR (:statusWork = 2 AND wt.status IN (2, 3))
+                            )
+                        )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM {h-schema}workflow_task wt
+                        INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                        INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                        WHERE wt.root_id = ih.id
+                            AND wi.involve_type = 'group'
+                            AND wi.role = 'responsible'
+                            AND array_position(wg.involve_ids, :uid) IS NOT NULL
+                            AND (
+                                (:statusWork = 1 AND wt.status IN (0, 1))
+                                OR (:statusWork = 2 AND wt.status IN (2, 3))
+                            )
+                        )
+                    )
+                    )
+                )
             """, nativeQuery = true)
     Page<InvHeaderProjection> searchWithTask(
             @Param("cid") Long cid,
@@ -1057,6 +1120,74 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                        )
                 )
             ORDER BY ih.create_date DESC
+            """, countQuery = """
+            SELECT COUNT(*)
+            FROM {h-schema}inv_header ih
+            WHERE ih.company_id = :cid
+                AND (ih.ref_type IS NULL OR ih.ref_type <> 'DOCUMENT-REPOST')
+                AND (
+                    LOWER(CONCAT(
+                        COALESCE(ih.code, ''),
+                        COALESCE(ih.document_no, ''),
+                        COALESCE(ih.invoice_no, '')
+                    )) LIKE CONCAT('%', LOWER(:keyword), '%')
+                    OR :keyword = '#'
+                )
+                AND ('#' IN (:transactions) OR ih.transaction IN (:transactions))
+                AND ('#' IN (:tranTypes) OR ih.trans_type IN (:tranTypes))
+                AND ('#' IN (:creators) OR ih.create_by IN (:creators))
+                AND (:checkFromDate = FALSE OR ih.document_date >= :fromDocumentDate)
+                AND (:checkToDate = FALSE OR ih.document_date <= :toDocumentDate)
+                AND (-1 IN (:statuses) OR ih.status IN (:statuses))
+                AND (:hasDetailFilter = FALSE OR EXISTS (
+                    SELECT 1
+                    FROM {h-schema}inv_transaction it
+                    WHERE it.company_id = :cid
+                        AND it.inv_header_id = ih.id
+                        AND (-1 IN (:siteIds) OR it.site_id IN (:siteIds))
+                        AND (-1 IN (:warehouseIds) OR it.warehouse_id IN (:warehouseIds))
+                        AND (-1 IN (:itemCodeIds) OR it.item_id IN (:itemCodeIds))
+                        AND (-1 IN (:resolvedItemIds) OR it.item_id IN (:resolvedItemIds))
+                ))
+                AND (
+                       ((
+                            (ih.transaction = 'GR' AND EXISTS (
+                                SELECT 1
+                                FROM {h-schema}inv_transaction it
+                                WHERE it.company_id = :cid
+                                  AND it.inv_header_id = ih.id
+                                  AND it.site_id IN (:readAllSiteIds)
+                            ))
+                            OR (ih.transaction IN ('GI', 'ADJ-IN', 'ADJ-OUT', 'TRANSFER') AND EXISTS (
+                                SELECT 1
+                                FROM {h-schema}lot_transaction lt
+                                WHERE lt.company_id = :cid
+                                  AND lt.inv_header_id = ih.id
+                                  AND lt.site_id IN (:readAllSiteIds)
+                            ))
+                       )
+                       )
+                       OR (ih.create_by = :uid)
+                       OR (EXISTS (
+                            SELECT 1
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            WHERE wt.root_id = ih.id
+                                AND wi.involve_type = 'user'
+                                AND wi.role = 'responsible'
+                                AND wi.involve_id = :uid)
+                       )
+                       OR EXISTS (
+                            SELECT 1
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                            WHERE wt.root_id = ih.id
+                              AND wi.involve_type = 'group'
+                              AND wi.role = 'responsible'
+                              AND array_position(wg.involve_ids, :uid) IS NOT NULL
+                       )
+                )
             """, nativeQuery = true)
     Page<InvHeaderProjection> searchAll(
             @Param("cid") Long cid,
