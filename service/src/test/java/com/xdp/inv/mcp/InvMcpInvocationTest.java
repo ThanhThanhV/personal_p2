@@ -2,6 +2,9 @@ package com.xdp.inv.mcp;
 
 import com.xdp.inv.mcp.dto.InvChatPage;
 import com.xdp.inv.mcp.dto.InvChatStock;
+import com.xdp.inv.mcp.dto.InvChatDocument.WorkScope;
+import com.xdp.inv.mcp.service.InvDocumentQueryService;
+import com.xdp.inv.mcp.tool.InvDocumentTools;
 import com.xdp.inv.mcp.service.InvStockQueryService;
 import com.xdp.inv.mcp.support.InvToolExecutor;
 import com.xdp.inv.mcp.tool.InvStockTools;
@@ -34,6 +37,34 @@ import static org.mockito.Mockito.when;
  */
 class InvMcpInvocationTest {
     private final InvStockQueryService stock = mock(InvStockQueryService.class);
+
+    @Test
+    void documentCallbackAllowsOmittedOptionalArgumentsAndKeepsApprovalScope() throws Exception {
+        InvDocumentQueryService documents = mock(InvDocumentQueryService.class);
+        TenantManager tenants = mock(TenantManager.class);
+        when(tenants.getCurrentTenant()).thenReturn(new ThreadLocal<>());
+        ResourceBundleMessageSource messages = new ResourceBundleMessageSource();
+        messages.setBasename("language/message");
+        InvDocumentTools tools = new InvDocumentTools(new InvToolExecutor(tenants, messages, "test-app"), documents);
+        SyncToolSpecification spec = SyncMcpAnnotationProviders.toolSpecifications(List.of(tools)).stream()
+                .filter(row -> row.tool().name().equals("inv_search_documents")).findFirst().orElseThrow();
+        assertThat(spec.tool().inputSchema().get("required")).isEqualTo(List.of("siteCodes"));
+        when(documents.search(any(), any(), any(), any(), any(), any(), any(), any(), any(Boolean.class),
+                any(), any(), any())).thenAnswer(call -> {
+            assertThat(call.<RequestContext>getArgument(0).getCompanyId()).isEqualTo(137L);
+            assertThat(call.<Set<Integer>>getArgument(5)).containsExactly(2);
+            assertThat(call.<WorkScope>getArgument(9)).isEqualTo(WorkScope.VISIBLE);
+            assertThat(call.getArgument(2, Object.class)).isNull();
+            return InvChatPage.of(List.of(), 0, 20, 0);
+        });
+        McpUserContext user = new McpUserContext("verified", List.of(), Map.of("cid", 137),
+                Instant.now(), Instant.now().plusSeconds(60));
+        CallToolResult result = McpUserContext.callWhere(user, () -> spec.callHandler().apply(
+                mock(McpSyncServerExchange.class), new CallToolRequest("inv_search_documents", Map.of(
+                        "siteCodes", List.of("HN"), "statuses", List.of(2), "workScope", "VISIBLE",
+                        "from", "2026-11-01T00:00:00+07:00", "to", "2026-12-01T00:00:00+07:00"))));
+        assertThat(new ObjectMapper().writeValueAsString(result)).contains("SUCCESS");
+    }
 
     @AfterEach
     void clear() {

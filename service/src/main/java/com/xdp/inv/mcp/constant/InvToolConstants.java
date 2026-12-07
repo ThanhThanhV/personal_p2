@@ -15,6 +15,8 @@ public final class InvToolConstants {
         public static final String GET_QUERY_CONTEXT = "inv_get_query_context";
         public static final String FIND_ITEMS = "inv_find_items";
         public static final String FIND_STORAGE = "inv_find_storage";
+        public static final String FIND_LOCATIONS = "inv_find_locations";
+        public static final String SEARCH_GR_RECEIPTS = "inv_search_gr_receipts";
         public static final String SEARCH_DOCUMENTS = "inv_search_documents";
         public static final String GET_DOCUMENT_DETAIL = "inv_get_document_detail";
         public static final String GET_ITEM_MOVEMENTS = "inv_get_item_movements";
@@ -31,6 +33,30 @@ public final class InvToolConstants {
      * Mô tả WHEN/WHERE/WHO cho agent; cập nhật đồng thời runtime guide nếu đổi cách sử dụng.
      */
     public static final class Descriptions {
+        public static final String LINK_GUIDANCE = """
+                Có mfeLink: dùng nguyên chuỗi trong Markdown [mã phiếu](mfeLink) để mở modal MFE.
+                Link null/rỗng thì chỉ trả mã text, không tự ghép ID/URL/registryKey hoặc coi link là quyền đọc.
+                """;
+        public static final String APPROVAL_GUIDANCE = """
+                Phiếu chờ duyệt: statuses=[2], workScope=VISIBLE; phiếu tôi tạo chờ duyệt: [2], MY_REQUESTS.
+                Chờ đến lượt tôi xử lý: MY_PENDING; đã xử lý: MY_PROCESSED, không đồng nghĩa phiếu đã duyệt.
+                Đếm bằng totalElements của cùng bộ lọc, không suy từ trang hoặc task pending khác phạm vi.
+                Hỏi tiếp giữ site/kho/kỳ/status/workScope, thay bộ lọc về page=0. Không suy quyền bấm duyệt.
+                """;
+        public static final String FIND_LOCATIONS = """
+                WHEN: cần tìm mã/tên khu vực, dãy/kệ/ô vị trí trước khi lọc tồn theo locationCodes.
+                WHERE: danh mục vị trí MD trong site/kho đã chọn, có paging; không phải số tồn vật lý WMS.
+                WHO: user/company xác thực và quyền đọc tổng hợp site. Nhiều kết quả phải hỏi chọn mã.
+                Không đổi site/kho để tìm hộ; danh mục vị trí không chứng minh hàng đang nằm tại đó.
+                """;
+        public static final String SEARCH_GR_RECEIPTS = """
+                WHEN: đã biết mã GR chính xác bên PO, hỏi GR đó đã phát sinh những phiếu Kho nào.
+                WHERE: tham chiếu refHeaderCode trên dòng GR-PO tại Kho, không đoán theo tiền tố mã;
+                totalElements là số phiếu Kho trong scope, không phải số lần còn được kéo hoặc lượng còn lại.
+                WHO: user/company xác thực, mọi site nguồn/đích của phiếu phải thuộc siteCodes đã kiểm quyền;
+                lọc quyền trước COUNT/paging. Trang rỗng không chứng minh GR không tồn tại hoặc chưa nhập.
+                Không đọc header/giá GR tại PO; số dư và nguồn kéo dùng tool PO đã cấp quyền riêng.
+                """;
         public static final String GET_QUERY_CONTEXT = """
                 WHEN: bắt đầu hỏi về Kho, chưa rõ site hoặc cần mốc giờ/múi giờ để hiểu hôm qua, tháng trước.
                 WHERE: danh sách site được phép đọc tổng hợp của Kho, có phân trang.
@@ -61,14 +87,16 @@ public final class InvToolConstants {
                 WHO: user/company đã xác thực, quyền site đọc tổng hợp và quyền danh sách chứng từ hiện hữu.
                 statuses: 1=đã duyệt, 2=chờ duyệt, 3=từ chối, 4=đã hủy, 5=mới, 6=mở lại theo hệ thống.
                 Chỉ trả tóm tắt, không giá/thành tiền. Đã duyệt không tự có nghĩa đã ghi sổ trong luồng WMS.
-                """;
+                """ + APPROVAL_GUIDANCE + LINK_GUIDANCE;
         public static final String GET_DOCUMENT_DETAIL = """
                 WHEN: đã biết MÃ PHIẾU chính xác, cần đọc đầu phiếu và trang dòng hàng.
                 WHERE: InvHeader/InvTransaction; siteCodes phải bao gồm TOÀN BỘ site nguồn và đích của phiếu.
                 WHO: cần quyền đọc tổng hợp mọi site trên phiếu; không chỉ kiểm dòng đầu hoặc trang đang đọc.
                 Không trả entity, data nội bộ hoặc giá vốn. Lượng chứng từ không phải số tồn và không chứng minh đã
                 ghi sổ.
-                """;
+                execution.postingState dựa marker: POSTED/AWAITING_EXECUTION/CANCELLED_BEFORE_POSTING/NOT_CONFIRMED.
+                NOT_CONFIRMED không phải chưa ghi sổ. reference chỉ là tham chiếu lưu tại Kho, không cấp quyền PO.
+                """ + LINK_GUIDANCE;
         public static final String GET_ITEM_MOVEMENTS = """
                 WHEN: hỏi lịch sử nhập/xuất của hàng đã xác định; hai mốc ISO-8601 có offset, tối đa 366 ngày.
                 from/to đều inclusive theo report-v2/item-history, khác stockBefore exclusive.
@@ -120,6 +148,9 @@ public final class InvToolConstants {
      * Mô tả thống nhất cho tham số; giới hạn thực tế được kiểm tra bằng InvToolInputUtils.
      */
     public static final class Parameters {
+        public static final String WORK_SCOPE =
+                "VISIBLE mặc định; MY_REQUESTS do tôi tạo; MY_PENDING chờ tôi xử lý; MY_PROCESSED đã xử lý.";
+        public static final String GR_CODE = "Mã GR chính xác bên PO đã được người dùng xác nhận.";
         public static final String SITE_CODES =
                 "Mã site đã xác định, tối đa 20 mã; phải thuộc phạm vi được phép đọc tổng "
                         + "hợp.";

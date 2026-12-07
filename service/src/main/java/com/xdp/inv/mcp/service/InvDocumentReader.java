@@ -4,9 +4,13 @@ import com.xdp.inv.mcp.constant.InvMcpConstants;
 import com.xdp.inv.mcp.dto.InvChatDocument.Detail;
 import com.xdp.inv.mcp.dto.InvChatDocument.Line;
 import com.xdp.inv.mcp.dto.InvChatDocument.Summary;
+import com.xdp.inv.mcp.dto.InvChatDocument.Reference;
+import com.xdp.inv.mcp.dto.InvChatDocument.Execution;
 import com.xdp.inv.mcp.dto.InvChatPage;
 import com.xdp.inv.mcp.repository.InvDocumentLineRepository;
 import com.xdp.inv.mcp.support.InvToolProblem;
+import com.xdp.inv.mcp.support.InvMfeLinkBuilder;
+import com.xdp.inv.mcp.utils.InvDocumentUtils;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvHeaderRepo;
@@ -31,6 +35,7 @@ import java.util.Set;
 public class InvDocumentReader {
     private final InvHeaderRepo headers;
     private final InvDocumentLineRepository lines;
+    private final InvMfeLinkBuilder links;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     /** Kiểm site của mọi dòng trong cùng snapshot trước khi trả trang chi tiết; một dòng ngoài quyền chặn cả phiếu. */
@@ -51,10 +56,13 @@ public class InvDocumentReader {
             throw InvToolProblem.denied();
         }
         Summary summary = new Summary(header.getCode(), header.getTransaction(), header.getTransType(),
-                header.getDocumentNo(), header.getDocumentDate(), header.getTransDate(), header.getStatus());
+                header.getDocumentNo(), header.getDocumentDate(), header.getTransDate(), header.getStatus(),
+                links.build(header.getTransaction(), header.getId(), header.getCode()));
         return new Detail(context.getRequestTime(), summary,
                 InvChatPage.of(result.getContent().stream().map(this::line).toList(),
-                        result.getNumber(), result.getSize(), result.getTotalElements()));
+                        result.getNumber(), result.getSize(), result.getTotalElements()),
+                new Execution(InvDocumentUtils.postingState(header), Boolean.TRUE.equals(header.getCanceled()),
+                        header.getRequestSourceType()), new Reference(header.getRefType(), header.getRefCode(), null));
     }
 
     private Line line(InvTransaction source) {
@@ -70,6 +78,7 @@ public class InvDocumentReader {
         row.setQuantity(source.getQuantity());
         row.setUnit(source.getUnit());
         row.setLineId(source.getId());
+        row.setReference(new Reference(source.getRefType(), source.getRefHeaderCode(), source.getRefCode()));
         return row;
     }
 }

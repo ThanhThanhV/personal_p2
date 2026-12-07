@@ -41,6 +41,12 @@ public final class InvChatCatalog {
     }
 
     /**
+     * Danh mục vị trí, khác với lượng tồn chính thức hoặc lượng vật lý WMS tại vị trí.
+     */
+    public record Location(String code, String name, String siteCode, String warehouseCode, String type) {
+    }
+
+    /**
      * Danh tính đã xác thực và trang site có quyền tổng hợp; queriedAt/timezone giúp agent hiểu các mốc tương đối.
      */
     public record Context(

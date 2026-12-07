@@ -7,6 +7,7 @@ import com.xdp.inv.mcp.dto.InvChatCatalog.ItemMatches;
 import com.xdp.inv.mcp.dto.InvChatCatalog.MatchMode;
 import com.xdp.inv.mcp.dto.InvChatCatalog.Storage;
 import com.xdp.inv.mcp.dto.InvChatCatalog.StorageMatches;
+import com.xdp.inv.mcp.dto.InvChatCatalog.Location;
 import com.xdp.inv.mcp.dto.InvChatPage;
 import com.xdp.inv.mcp.support.InvQueryScope;
 import com.xdp.inv.mcp.support.InvQueryScope.Scope;
@@ -17,12 +18,14 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.Constants;
 import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.md.sdk.dto.record.ItemRecords.PageRecord;
 import com.xdp.md.sdk.dto.record.StorageRecords;
 import com.xdp.md.sdk.dto.request.ItemRequests.SearchRequest;
 import com.xdp.md.sdk.dto.request.StorageRequests;
 import com.xdp.md.sdk.shared.ItemSharedService;
 import com.xdp.md.sdk.shared.WarehouseSharedService;
+import com.xdp.md.sdk.shared.WarehouseLocationSharedService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.PageRequest;
@@ -45,6 +48,30 @@ public class InvCatalogQueryService {
     private final InvQueryScope scopes;
     private final ItemSharedService items;
     private final WarehouseSharedService warehouses;
+    private final WarehouseLocationSharedService locations;
+
+    /**
+     * Truy vấn MD có phân trang sau kiểm scope; không tải mọi vị trí về JVM hoặc lọc bỏ dòng sai quyền.
+     */
+    public InvChatPage<Location> findLocations(RequestContext context, Set<String> siteCodes,
+                                               Set<String> warehouseCodes, String keyword, Integer page, Integer size) {
+        Scope scope = scopes.resolve(context, siteCodes, warehouseCodes);
+        PageRequest paging = InvToolInputUtils.page(page, size);
+        String query = InvToolInputUtils.text(keyword, false);
+        StorageRequests.SearchRequest input = new StorageRequests.SearchRequest(query, Constants.ENTITY_ACTIVE,
+                null, null, scope.siteIds(), null, scope.warehouseIds().isEmpty() ? null : scope.warehouseIds(),
+                null, null, null, null, true, paging.getPageNumber(), paging.getPageSize());
+        StorageRecords.PageRecord<WarehouseLocationDTO> result =
+                locations.search(context.getCompanyId(), context.getRequester(), input);
+        if (result.content().stream().anyMatch(row -> !scopes.active(context, row.getCompanyId(), row.getStatus())
+                || !scope.siteIds().contains(row.getSiteId())
+                || !scope.warehouseIds().isEmpty() && !scope.warehouseIds().contains(row.getWarehouseId()))) {
+            throw InvToolProblem.denied();
+        }
+        return InvChatPage.of(result.content().stream().map(row -> new Location(row.getCode(), row.getName(),
+                        row.getSiteCode(), row.getWarehouseCode(), row.getType())).toList(), paging.getPageNumber(),
+                paging.getPageSize(), result.totalElements());
+    }
 
     /**
      * Tìm mã chính xác không phân biệt hoa/thường; kết quả keyword/gần đúng luôn yêu cầu khách xác nhận.

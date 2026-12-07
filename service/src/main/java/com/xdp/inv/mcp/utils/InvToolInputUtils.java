@@ -119,6 +119,15 @@ public final class InvToolInputUtils {
     }
 
     /**
+     * Kỳ inclusive cho chứng từ/lịch sử chấp nhận hai mốc bằng nhau; khác cửa sổ HSD (from,to].
+     */
+    public static void inclusiveRange(Instant from, Instant to) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw InvToolProblem.invalid();
+        }
+    }
+
+    /**
      * Đọc ngày lịch yyyy-MM-dd cho báo cáo cuối ngày; việc đổi sang Instant thuộc service báo cáo gốc.
      */
     public static LocalDate date(String value) {
@@ -133,7 +142,7 @@ public final class InvToolInputUtils {
      * Yêu cầu đủ hai mốc và giới hạn độ dài kỳ để truy vấn lịch sử có phạm vi xác định.
      */
     public static void historyRange(Instant from, Instant to) {
-        range(from, to);
+        inclusiveRange(from, to);
         if (from == null || to == null
                 || Duration.between(from, to).compareTo(InvMcpConstants.Limits.MAX_HISTORY_PERIOD) > 0) {
             throw InvToolProblem.invalid();

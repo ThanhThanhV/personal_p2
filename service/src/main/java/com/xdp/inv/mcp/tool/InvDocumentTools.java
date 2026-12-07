@@ -4,6 +4,7 @@ import com.xdp.inv.mcp.constant.InvMcpConstants;
 import com.xdp.inv.mcp.constant.InvToolConstants;
 import com.xdp.inv.mcp.dto.InvChatDocument.Detail;
 import com.xdp.inv.mcp.dto.InvChatDocument.Summary;
+import com.xdp.inv.mcp.dto.InvChatDocument.WorkScope;
 import com.xdp.inv.mcp.dto.InvChatPage;
 import com.xdp.inv.mcp.dto.InvToolResult;
 import com.xdp.inv.mcp.service.InvDocumentQueryService;
@@ -50,11 +51,12 @@ public class InvDocumentTools {
             @McpToolParam(required = false, description = InvToolConstants.Parameters.DOCUMENT_TO) String to,
             @McpToolParam(required = false, description = InvToolConstants.Parameters.ONLY_CREATED_BY_ME)
             Boolean onlyCreatedByMe,
+            @McpToolParam(required = false, description = InvToolConstants.Parameters.WORK_SCOPE) WorkScope workScope,
             @McpToolParam(required = false, description = InvToolConstants.Parameters.PAGE) Integer page,
             @McpToolParam(required = false, description = InvToolConstants.Parameters.SIZE) Integer size) {
         return executor.execute(
                 context -> documents.search(context, siteCodes, warehouseCodes, keyword, transaction, statuses,
-                        from, to, Boolean.TRUE.equals(onlyCreatedByMe), page, size));
+                        from, to, Boolean.TRUE.equals(onlyCreatedByMe), workScope, page, size));
     }
 
     /**

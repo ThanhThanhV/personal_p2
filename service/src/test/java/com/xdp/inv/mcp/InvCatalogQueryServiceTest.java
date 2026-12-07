@@ -9,12 +9,15 @@ import com.xdp.inv.mcp.support.InvQueryScope;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.inv.mcp.support.InvToolProblem;
 import com.xdp.md.sdk.dto.record.ItemRecords.PageRecord;
 import com.xdp.md.sdk.dto.record.StorageRecords;
 import com.xdp.md.sdk.dto.request.StorageRequests;
 import com.xdp.md.sdk.dto.request.ItemRequests.SearchRequest;
 import com.xdp.md.sdk.shared.ItemSharedService;
 import com.xdp.md.sdk.shared.WarehouseSharedService;
+import com.xdp.md.sdk.shared.WarehouseLocationSharedService;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -22,6 +25,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -34,8 +38,38 @@ class InvCatalogQueryServiceTest {
     private final ItemSharedService items = mock(ItemSharedService.class);
     private final WarehouseSharedService warehouses = mock(WarehouseSharedService.class);
     private final InvCatalogQueryService service = new InvCatalogQueryService(catalog, scopes,
-            items, warehouses);
+            items, warehouses, mock(WarehouseLocationSharedService.class));
     private final RequestContext context = RequestContext.of(137L, "user");
+
+    @Test
+    void locationDiscoveryKeepsSiteWarehouseAndPagingAndRejectsForeignRows() {
+        InvQueryScope scope = mock(InvQueryScope.class);
+        WarehouseLocationSharedService locations = mock(WarehouseLocationSharedService.class);
+        when(scope.resolve(context, Set.of("HN"), Set.of("WH"))).thenReturn(new InvQueryScope.Scope(
+                Set.of(1L), Set.of(2L), Set.of("HN"), Set.of("WH")));
+        when(scope.active(context, 137L, 1)).thenReturn(true);
+        WarehouseLocationDTO location = new WarehouseLocationDTO();
+        location.setCompanyId(137L);
+        location.setStatus(1);
+        location.setSiteId(1L);
+        location.setWarehouseId(2L);
+        location.setCode("BIN-1");
+        when(locations.search(eq(137L), eq("user"), any(StorageRequests.SearchRequest.class))).thenAnswer(call -> {
+            StorageRequests.SearchRequest request = call.getArgument(2);
+            assertThat(request.siteIds()).containsExactly(1L);
+            assertThat(request.warehouseIds()).containsExactly(2L);
+            assertThat(request.page()).isEqualTo(1);
+            assertThat(request.size()).isEqualTo(5);
+            return new StorageRecords.PageRecord<>(List.of(location), 12, 1, 5);
+        });
+        InvCatalogQueryService query = new InvCatalogQueryService(catalog, scope, items, warehouses, locations);
+        assertThat(query.findLocations(context, Set.of("HN"), Set.of("WH"), null, 1, 5).totalElements())
+                .isEqualTo(12);
+        location.setSiteId(999L);
+        assertThatThrownBy(() -> query.findLocations(context, Set.of("HN"), Set.of("WH"), null, 1, 5))
+                .isInstanceOf(InvToolProblem.class);
+        verifyNoInteractions(items, warehouses);
+    }
 
     @Test
     void storageTypoFallbackKeepsSiteScopeAndMarksResultsAsSuggestions() {
@@ -58,7 +92,8 @@ class InvCatalogQueryServiceTest {
                             ? new StorageRecords.PageRecord<>(List.of(warehouse), 80, 0, 50)
                             : new StorageRecords.PageRecord<>(List.of(), 0, 0, 5);
                 });
-        InvCatalogQueryService query = new InvCatalogQueryService(catalog, scope, items, warehouses);
+        InvCatalogQueryService query = new InvCatalogQueryService(catalog, scope, items, warehouses,
+                mock(WarehouseLocationSharedService.class));
         StorageMatches result = query.findWarehouses(context, Set.of("HN"), "ha noii", 0, 5);
         assertThat(result.matchMode()).isEqualTo(MatchMode.SUGGESTION);
         assertThat(result.selectionRequired()).isTrue();

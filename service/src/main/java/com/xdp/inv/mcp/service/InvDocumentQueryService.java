@@ -5,11 +5,14 @@ import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.mcp.constant.InvMcpConstants;
 import com.xdp.inv.mcp.dto.InvChatDocument.Detail;
 import com.xdp.inv.mcp.dto.InvChatDocument.Summary;
+import com.xdp.inv.mcp.dto.InvChatDocument.WorkScope;
 import com.xdp.inv.mcp.dto.InvChatPage;
 import com.xdp.inv.mcp.support.InvQueryScope;
 import com.xdp.inv.mcp.support.InvQueryScope.Scope;
 import com.xdp.inv.mcp.support.InvToolProblem;
+import com.xdp.inv.mcp.support.InvMfeLinkBuilder;
 import com.xdp.inv.mcp.utils.InvToolInputUtils;
+import com.xdp.inv.mcp.utils.InvDocumentUtils;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -37,6 +40,7 @@ public class InvDocumentQueryService {
     private final InvHeaderService documents;
     private final InvDocumentReader reader;
     private final MdInventoryCatalog catalog;
+    private final InvMfeLinkBuilder links;
 
     /**
      * Tìm tóm tắt theo ngày chứng từ inclusive. Không có keyword thì bắt buộc kỳ lịch sử có giới hạn.
@@ -51,6 +55,7 @@ public class InvDocumentQueryService {
             String from,
             String to,
             boolean onlyCreatedByMe,
+            WorkScope workScope,
             Integer page,
             Integer size
     ) {
@@ -58,10 +63,11 @@ public class InvDocumentQueryService {
         String query = InvToolInputUtils.text(keyword, false);
         Instant fromDate = InvToolInputUtils.instant(from);
         Instant toDate = InvToolInputUtils.instant(to);
-        InvToolInputUtils.range(fromDate, toDate);
-        if (query == null) {
+        InvToolInputUtils.inclusiveRange(fromDate, toDate);
+        if (query == null || fromDate != null && toDate != null) {
             InvToolInputUtils.historyRange(fromDate, toDate);
         }
+        int statusWork = InvDocumentUtils.statusWork(workScope, onlyCreatedByMe);
         Scope scope = scopes.resolve(context, siteCodes, warehouseCodes);
         InvHeaderSearch filter = new InvHeaderSearch();
         filter.setKeyword(query);
@@ -69,6 +75,7 @@ public class InvDocumentQueryService {
         filter.setWarehouseIds(scope.warehouseIds());
         filter.setFromDocumentDate(fromDate);
         filter.setToDocumentDate(toDate);
+        filter.setStatusWork(statusWork);
         String type = InvToolInputUtils.text(transaction, false);
         if (type != null) {
             filter.setTransactions(Set.of(type.toUpperCase(Locale.ROOT)));
@@ -84,7 +91,8 @@ public class InvDocumentQueryService {
             filter.setCreators(Set.of(context.getRequester()));
         }
         Page<InvHeaderDTO> result = documents.search(context, filter, paging);
-        return InvChatPage.of(result.getContent().stream().map(Summary::from).toList(), result.getNumber(),
+        return InvChatPage.of(result.getContent().stream().map(row -> Summary.from(row).withMfeLink(
+                        links.build(row.getTransaction(), row.getId(), row.getCode()))).toList(), result.getNumber(),
                 result.getSize(), result.getTotalElements());
     }
 
