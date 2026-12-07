@@ -18,6 +18,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 // Lịch sử: gom GR/GI/TRANSFER/SPLIT/MERGE và ADJ; tăng dương, giảm âm, hủy đảo dấu.
 // ADJ giữ tham chiếu từng dòng; tiền transaction phân bổ theo lượng lô, không cần join audit.
@@ -30,6 +31,11 @@ import java.util.Locale;
 public class ItemHistoryReportCustomRepository {
     public static final String SQL_RESOURCE = "report/item_history/sql/item_history_report.sql";
     private static final String REPORT_SQL = loadSql();
+    private static final Map<String, List<String>> TRANSACTION_TYPE_GROUPS = Map.of(
+            "điều chuyển kho", List.of("Điều chuyển từ", "Điều chuyển đến"),
+            "điều chỉnh kho", List.of("Điều chỉnh tăng", "Điều chỉnh giảm"),
+            "tách/gộp lô", List.of("Tách lô giảm", "Lô tách mới", "Gộp lô giảm", "Gộp lô tăng")
+    );
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
 
@@ -132,7 +138,7 @@ public class ItemHistoryReportCustomRepository {
                 .addValue("itemIds", ReportFilterUtils.ids(filter.getItemIds()))
                 .addValue("siteIds", ReportFilterUtils.ids(filter.getSiteIds()))
                 .addValue("warehouseIds", ReportFilterUtils.ids(filter.getWarehouseIds()))
-                .addValue("transactionTypes", ReportFilterUtils.text(filter.getTransactionTypes()))
+                .addValue("transactionTypes", expandTransactionTypes(filter.getTransactionTypes()))
                 .addValue("transactionCodes", ReportFilterUtils.text(filter.getTransactionCodes()))
                 .addValue("batchNumbers", ReportFilterUtils.text(filter.getBatchNumbers()))
                 .addValue("canceled", filter.getCanceled())
@@ -220,6 +226,17 @@ public class ItemHistoryReportCustomRepository {
     */
 
 
+
+    private List<String> expandTransactionTypes(List<String> rawTypes) {
+        List<String> normalized = ReportFilterUtils.text(rawTypes);
+        if (normalized.equals(ReportFilterUtils.ALL_TEXT)) {
+            return normalized;
+        }
+        return normalized.stream()
+                .flatMap(v -> TRANSACTION_TYPE_GROUPS.getOrDefault(v.toLowerCase(Locale.ROOT), List.of(v)).stream())
+                .distinct()
+                .toList();
+    }
 
     private Long nullableLong(ResultSet rs, String column) throws SQLException {
         long value = rs.getLong(column);
