@@ -548,6 +548,7 @@ page_transactions AS MATERIALIZED (
     JOIN candidate_headers ih ON ih.id = page.header_id
     JOIN {schema}.inv_transaction it
         ON it.company_id = :companyId AND it.inv_header_id = ih.id AND it.status = 1
+        AND (-1 IN (:itemIds) OR it.item_id IN (:itemIds))
 ),
 -- Lô status 1/5; TRANSFER chỉ SOURCE. Giá xuất và giá gốc unit_cost_at_time được giữ riêng.
 -- Giá xuất ưu tiên lt.unit_cost → giá transaction → giá lô → 0.
