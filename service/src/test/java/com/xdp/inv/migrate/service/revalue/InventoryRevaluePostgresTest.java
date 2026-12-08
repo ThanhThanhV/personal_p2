@@ -98,7 +98,8 @@ class InventoryRevaluePostgresTest {
     void setup() throws Exception {
         String url = System.getenv("WAC_TEST_DB_URL");
         assertThat(url).startsWith("jdbc:postgresql://127.0.0.1:").endsWith("/scm_wac_it");
-        DriverManagerDataSource source = new DriverManagerDataSource(url + "?stringtype=unspecified",
+        DriverManagerDataSource source = new DriverManagerDataSource(
+                url + "?stringtype=unspecified&connectTimeout=5&socketTimeout=30",
                 System.getenv("WAC_TEST_DB_USER"), "");
         try (Connection connection = source.getConnection(); Statement sql = connection.createStatement();
              ResultSet check = sql.executeQuery("SELECT current_database(),current_setting('data_directory')")) {
@@ -280,6 +281,38 @@ class InventoryRevaluePostgresTest {
     }
 
     @Test
+    void cancelledIssueRepairsLegacyHistoryAndPublishesMonthlyCheckpointAtomically() {
+        RevalueRows fixture = RevalueFixture.neutralIssuePair();
+        fixture.get("lot_history", 2008).put("inv_transaction_id", 1009)
+                .put("site_id", 1).put("warehouse_id", 10).put("unit", "EA");
+        NamedParameterJdbcTemplate named = new NamedParameterJdbcTemplate(jdbc);
+        for (String table : TABLES) {
+            jdbc.execute("TRUNCATE " + schema + "." + table);
+            named.update("INSERT INTO " + schema + "." + table
+                            + " SELECT * FROM jsonb_populate_recordset(NULL::" + schema
+                            + "." + table + ",CAST(:rows AS jsonb))",
+                    Map.of("rows", RevalueRows.JSON.valueToTree(fixture.all(table)).toString()));
+        }
+        transactions.executeWithoutResult(status -> service.replayBackdated(context, 901L, Set.of(20L), true));
+        assertThat(jdbc.queryForObject("SELECT inv_transaction_id FROM " + schema
+                + ".lot_history WHERE id=2008", Long.class)).isEqualTo(108L);
+        assertThat(decimal("SELECT available FROM " + schema + ".lot_master WHERE id=501"))
+                .isEqualByComparingTo("50");
+        assertThat(decimal("SELECT closing_amount FROM " + schema
+                + ".warehouse_monthly_summary WHERE warehouse_id=10 AND month_date='2026-08-01'"))
+                .isEqualByComparingTo("9705.882353");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM " + schema
+                + ".inventory_revaluation_change WHERE table_name='lot_history' AND row_id=2008"
+                + " AND (before_data->>'inv_transaction_id')::bigint=1009"
+                + " AND (changed_fields->>'inv_transaction_id')::bigint=108", Long.class)).isEqualTo(1L);
+        transactions.executeWithoutResult(status -> {
+            RevalueRows snapshot = repository.snapshot(137L, Set.of(20L));
+            new InventoryRevalueCalculator(snapshot, Set.of(20L)).calculateBackdated(true);
+            assertThat(snapshot.changes()).isEmpty();
+        });
+    }
+
+    @Test
     void backgroundFailureRollsBackDataKeepsApprovalAndCanRetryWithinTenant() {
         jdbc.update("INSERT INTO " + schema + ".log_sync_data(id,company_id,code,type,state,status,replay_payload) "
                 + "VALUES(9001,137,'GR-1','INV-BACKDATE','INIT',1,'{\"itemIds\":[20],\"refreshMonthly\":true}')");
@@ -435,8 +468,9 @@ class InventoryRevaluePostgresTest {
         assertThat(decimal("SELECT available FROM " + schema + ".item_site")).isEqualByComparingTo("90");
     }
 
-    @Test
-    void concurrentApprovalInvalidatesTheReplaySnapshotBeforeAnyWrites() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"VERSION", "NON_VERSIONED_COLUMN", "PHANTOM"})
+    void concurrentApprovalInvalidatesTheReplaySnapshotBeforeAnyWrites(String mutation) throws Exception {
         jdbc.update("INSERT INTO " + schema + ".log_sync_data(id,company_id,code,type,state,status,replay_payload) "
                 + "VALUES(9004,137,'GR-1','INV-BACKDATE','INIT',1,'{\"itemIds\":[20]}')");
         RedisLockService locks = mock(RedisLockService.class);
@@ -446,8 +480,15 @@ class InventoryRevaluePostgresTest {
                 locks, mock(RevaluePeriodGuard.class), new RevalueSourcePolicy());
         try (ExecutorService concurrent = Executors.newSingleThreadExecutor()) {
             doAnswer(call -> {
-                concurrent.submit(() -> jdbc.update("UPDATE " + schema
-                        + ".inv_header SET version=version+1 WHERE id=2")).get(10, TimeUnit.SECONDS);
+                String sql = switch (mutation) {
+                    case "VERSION" -> "UPDATE " + schema + ".inv_header SET version=version+1 WHERE id=2";
+                    case "NON_VERSIONED_COLUMN" -> "UPDATE " + schema
+                            + ".inv_header SET description='concurrent writer' WHERE id=2";
+                    case "PHANTOM" -> "INSERT INTO " + schema
+                            + ".inv_transaction(id,company_id,item_id,inv_header_id,status) VALUES(999,137,20,1,0)";
+                    default -> throw new IllegalArgumentException(mutation);
+                };
+                concurrent.submit(() -> jdbc.update(sql)).get(10, TimeUnit.SECONDS);
                 return null;
             }).when(locks).tryItemLocksUntilTransactionCompletion(anyList());
             worker(replayer).drain(137L);
@@ -455,7 +496,7 @@ class InventoryRevaluePostgresTest {
         assertThat(count("inventory_revaluation_run")).isZero();
         assertThat(
                 jdbc.queryForObject("SELECT version FROM " + schema + ".inv_header WHERE id=2", Long.class)).isEqualTo(
-                1);
+                "VERSION".equals(mutation) ? 1 : 0);
         assertThat(jdbc.queryForObject("SELECT state FROM " + schema + ".log_sync_data", String.class)).isEqualTo(
                 "INIT");
         assertThat(jdbc.queryForObject("SELECT replay_payload->'lastError'->'details'->'issues'->0->>'rule' FROM "
@@ -518,7 +559,8 @@ class InventoryRevaluePostgresTest {
         assertThat(decimal("SELECT closing_qty FROM " + schema + ".warehouse_monthly_summary WHERE id=9902"))
                 .isEqualByComparingTo("75");
         assertThat(decimal("SELECT closing_amount FROM " + schema + ".warehouse_monthly_summary WHERE id=9902"))
-                .isEqualByComparingTo("9750");
+                // Giá báo cáo tháng theo kho, khác giá vốn WAC liên kho trên phiếu.
+                .isEqualByComparingTo("9705.882353");
         assertThat(jdbc.queryForObject("SELECT closed FROM " + schema + ".warehouse_monthly_summary WHERE id=9902",
                 Boolean.class)).isEqualTo(closed);
         if (closed) {
@@ -696,6 +738,38 @@ class InventoryRevaluePostgresTest {
     }
 
     @Test
+    void summaryAfterBackdateAcceptsRepeatedAllocationReferencesButStillRejectsQuantityMismatch() {
+        RevalueRows fixture = RevalueFixture.company();
+        fixture.get("lot_transaction", 1002).put("quantity", 15);
+        RevalueFixture.allocation(fixture, 1008, 102, 2, 501, 10, 5, 100, "", "");
+        fixture.get("item_site_history", 3002).put("transaction_ids", "[102,102]");
+        fixture.get("lot_transaction", 1001).put("status", 0);
+        fixture.get("inv_transaction", 101).put("lot_id", 501);
+        fixture.get("lot_history", 2001).put("site_id", 1).put("warehouse_id", 10);
+        NamedParameterJdbcTemplate named = new NamedParameterJdbcTemplate(jdbc);
+        for (String table : TABLES) {
+            jdbc.execute("TRUNCATE " + schema + "." + table);
+            named.update("INSERT INTO " + schema + "." + table
+                            + " SELECT * FROM jsonb_populate_recordset(NULL::" + schema
+                            + "." + table + ",CAST(:rows AS jsonb))",
+                    Map.of("rows", RevalueRows.JSON.valueToTree(fixture.all(table)).toString()));
+        }
+        transactions.executeWithoutResult(status -> service.replayBackdated(context, 902L, Set.of(20L), true));
+        String afterBackdate = checksum();
+        Set<Long> protectedItems = transactions.execute(status -> service.refreshProtectedSummaries(context));
+        assertThat(protectedItems).containsExactly(20L);
+        assertThat(checksum()).isEqualTo(afterBackdate);
+        assertThat(jdbc.queryForObject("SELECT transaction_ids FROM " + schema
+                + ".item_site_history WHERE id=3002", String.class)).isEqualTo("[102,102]");
+
+        jdbc.update("UPDATE " + schema + ".item_site_history SET quantity=21 WHERE id=3002");
+        String invalidSource = checksum();
+        assertThatThrownBy(() -> transactions.execute(status -> service.refreshProtectedSummaries(context)))
+                .hasMessageContaining("quantity");
+        assertThat(checksum()).isEqualTo(invalidSource);
+    }
+
+    @Test
     void summaryRefreshNeverRepricesPreviouslyAppliedIssues() {
         InventoryRevalueRequest request = RevalueFixture.request("GR-1", 101, "120");
         InventoryRevalueResult preview = transactions.execute(status -> service.revalue(context, request));
@@ -705,6 +779,65 @@ class InventoryRevaluePostgresTest {
         Set<Long> protectedItems = transactions.execute(status -> service.refreshProtectedSummaries(context));
         assertThat(protectedItems).containsExactly(20L);
         assertThat(checksum()).isEqualTo(after);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void summaryBatchesKeepOneTransactionAndRollbackEarlierBatchesWhenLaterDataIsInvalid(boolean corruptLast) {
+        NamedParameterJdbcTemplate named = new NamedParameterJdbcTemplate(jdbc);
+        for (String table : TABLES) {
+            jdbc.execute("TRUNCATE " + schema + "." + table);
+        }
+        for (int index = 0; index < 17; index++) {
+            RevalueRows fixture = RevalueFixture.company();
+            new InventoryRevalueCalculator(fixture, Set.of(20L)).calculateBackdated(true);
+            long offset = index * 10000L;
+            for (String table : TABLES) {
+                if ("warehouse_monthly_summary".equals(table)
+                        || index > 0 && List.of("site", "warehouse").contains(table)) {
+                    continue;
+                }
+                List<ObjectNode> copies = fixture.all(table).stream().map(row -> {
+                    ObjectNode copy = row.deepCopy();
+                    if (!List.of("site", "warehouse").contains(table)) {
+                        for (String field : List.of("id", "item_id", "inv_header_id", "inv_transaction_id",
+                                "lot_id", "item_site_id", "item_warehouse_id", "lot_transaction_id", "ref_id")) {
+                            if (copy.hasNonNull(field)) {
+                                copy.put(field, copy.path(field).asLong() + offset);
+                            }
+                        }
+                        if ("inv_header".equals(table)) {
+                            copy.put("code", copy.path("code").asText() + "-" + offset);
+                        }
+                        if (copy.hasNonNull("transaction_ids")) {
+                            String originalIds = row.path("transaction_ids").asText();
+                            long transactionId = Long.parseLong(originalIds.substring(1, originalIds.length() - 1));
+                            copy.put("transaction_ids", "[" + (transactionId + offset) + "]");
+                        }
+                    }
+                    return copy;
+                }).toList();
+                named.update("INSERT INTO " + schema + "." + table
+                                + " SELECT * FROM jsonb_populate_recordset(NULL::" + schema
+                                + "." + table + ",CAST(:rows AS jsonb))",
+                        Map.of("rows", RevalueRows.JSON.valueToTree(copies).toString()));
+            }
+        }
+        if (corruptLast) {
+            jdbc.update("UPDATE " + schema + ".lot_history SET available=999 WHERE item_id=160020 AND id=162001");
+        }
+        String before = checksum(false);
+        if (corruptLast) {
+            assertThatThrownBy(() -> transactions.execute(status -> service.refreshProtectedSummaries(context)))
+                    .isInstanceOf(RuntimeException.class);
+            assertThat(count("warehouse_monthly_summary")).isZero();
+        } else {
+            Set<Long> protectedItems = transactions.execute(status -> service.refreshProtectedSummaries(context));
+            assertThat(protectedItems).hasSize(17);
+            assertThat(jdbc.queryForObject("SELECT count(DISTINCT item_id) FROM " + schema
+                    + ".warehouse_monthly_summary", Long.class)).isEqualTo(17L);
+        }
+        assertThat(checksum(false)).isEqualTo(before);
     }
 
     @ParameterizedTest

@@ -39,6 +39,7 @@ class InventoryRevalueServiceTest {
         when(repository.auditReady()).thenReturn(true);
         when(repository.roots(anyLong(), anyList())).thenReturn(RevalueFixture.company().all("inv_transaction"));
         when(repository.snapshot(anyLong(), any())).thenAnswer(invocation -> RevalueFixture.company());
+        when(repository.sourceProof(anyLong(), any())).thenAnswer(invocation -> RevalueFixture.company());
         when(sources.describe(any(), any(), any())).thenReturn(RevalueRows.JSON.createObjectNode());
     }
 

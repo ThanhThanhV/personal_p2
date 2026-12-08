@@ -40,7 +40,7 @@ final class RevalueHistoryProjection {
     private final List<Event> events;
     private final Predicate<ObjectNode> posted;
     private final boolean recoveryTimeline;
-    private final boolean backdated;
+    private final boolean recoveryReferences;
 
     private boolean active(ObjectNode row) {
         return number(row, "status") != 0;
@@ -102,7 +102,7 @@ final class RevalueHistoryProjection {
             String key = id(header) + ":" + number(history, "item_site_id") + ":" + text(history, "command").toUpperCase(Locale.ROOT);
             List<Event> candidates = bySite.getOrDefault(key, List.of());
             Set<Long> ids = transactionIds(history);
-            if (backdated && ids.stream().anyMatch(transaction -> !bySiteTransaction.containsKey(key + ":" + transaction))) {
+            if (recoveryReferences && ids.stream().anyMatch(transaction -> !bySiteTransaction.containsKey(key + ":" + transaction))) {
                 throw error("SITE_HISTORY_MAPPING", "item_site_history", history,
                         "transaction_ids chứa dòng không thuộc phiếu, bucket hoặc chiều movement của history.");
             }
@@ -225,8 +225,9 @@ final class RevalueHistoryProjection {
                     throw error("TRANSACTION_IDS_INVALID", "item_site_history", history,
                             "transaction_ids chứa ID không hợp lệ; cần đối soát history trước khi sửa giá.");
                 }
-                // Runtime có thể ghi cùng ID một lần cho mỗi lô đã xuất. Chỉ tính các movement của ID đó một lần.
-                if (!ids.add(entry.asLong()) && !backdated) {
+                // Runtime ghi cùng ID cho mỗi lô đã xuất. Recovery và job tháng
+                // gom ID trước, vẫn đối soát đúng bucket/chiều, tổng lượng và coverage từng movement.
+                if (!ids.add(entry.asLong()) && !recoveryReferences) {
                     throw error("TRANSACTION_IDS_INVALID", "item_site_history", history,
                             "transaction_ids chứa ID trùng; cần đối soát history trước khi sửa giá.");
                 }

@@ -24,6 +24,42 @@ final class InventoryRecoveryEvidence {
     private InventoryRecoveryEvidence() {
     }
 
+    /** Sửa đúng lỗi overload cũ: history lưu ID allocation thay vì ID dòng phiếu hủy.
+     * Chỉ sửa khi chính ID lỗi resolve duy nhất về allocation khớp mọi dimension/lượng;
+     * không tìm gần đúng bằng hàng hóa, không đổi lượng hoặc định danh history.
+     */
+    static void repairCancellationHistoryReferences(RevalueRows rows) {
+        for (ObjectNode history : rows.all("lot_history")) {
+            long wrongReference = number(history, "inv_transaction_id");
+            if (number(history, "status") == 0 || rows.find("inv_transaction", wrongReference) != null) {
+                continue;
+            }
+            ObjectNode allocation = rows.find("lot_transaction", wrongReference);
+            ObjectNode header = rows.find("inv_header", number(history, "inv_header_id"));
+            ObjectNode line = allocation == null ? null
+                    : rows.find("inv_transaction", number(allocation, "inv_transaction_id"));
+            if (line == null || number(allocation, "status") == 0 || number(line, "status") == 0
+                    || number(header, "status") != 1 || !RevalueMovementPolicy.cancel(header)
+                    || !RevalueMovementPolicy.increase(header)
+                    || !"INCREASE".equals(text(history, "command"))
+                    || !warehouseKey(history).equals(warehouseKey(allocation))
+                    || number(history, "company_id") != number(allocation, "company_id")
+                    || number(history, "lot_id") != number(allocation, "lot_id")
+                    || number(history, "inv_header_id") != number(allocation, "inv_header_id")
+                    || number(line, "inv_header_id") != number(header, "id")
+                    || number(line, "ref_id") <= 0
+                    || !text(history, "unit").equals(text(allocation, "unit"))
+                    || decimal(history, "quantity") == null || decimal(allocation, "quantity") == null
+                    || decimal(history, "quantity").compareTo(decimal(allocation, "quantity")) != 0) {
+                continue;
+            }
+            ObjectNode old = object(history.get("old_data"));
+            old.put("legacyCancellationAllocationId", wrongReference);
+            rows.json("lot_history", history, "old_data", old);
+            rows.patch("lot_history", history, "inv_transaction_id", RevalueRows.JSON.valueToTree(id(line)));
+        }
+    }
+
     /** GR duyệt tay có thể chỉ lưu lot_id và lịch sử nhập. Dựng movement trong RAM khi hai nguồn khớp duy nhất. */
     static ObjectNode postedReceiptAllocation(ObjectNode line, ObjectNode lot, List<ObjectNode> histories,
                                               BigDecimal baseQuantity) {

@@ -123,6 +123,10 @@ class InventoryRevalueRepository {
         return snapshot(companyId, itemIds, false, true, false);
     }
 
+    RevalueRows sourceProof(long companyId, Collection<Long> itemIds) {
+        return snapshot(companyId, itemIds, false, true, true);
+    }
+
     RevalueRows workspaceSnapshot(long companyId, Collection<Long> itemIds, boolean includeSummaries) {
         return snapshot(companyId, itemIds, true, includeSummaries, false);
     }
@@ -153,14 +157,15 @@ class InventoryRevalueRepository {
                 UNION ALL SELECT 'inv_transaction',%s FROM transactions t
                 UNION ALL SELECT 'config',%s FROM {{s}}.config c
                   WHERE c.company_id=:companyId AND c.type='item_site' AND c.status=1
-                """.formatted(proofOnly ? publicationProof("inv_header", "h") : projection("inv_header", "h", recoveryOnly),
-                proofOnly ? publicationProof("inv_transaction", "t") : projection("inv_transaction", "t", recoveryOnly),
-                proofOnly ? publicationProof("config", "c") : projection("config", "c", recoveryOnly)));
+                """.formatted(proofOnly ? proofProjection("inv_header", "h", workspace) : projection("inv_header", "h", recoveryOnly, !workspace),
+                proofOnly ? proofProjection("inv_transaction", "t", workspace) : projection("inv_transaction", "t", recoveryOnly, !workspace),
+                proofOnly ? proofProjection("config", "c", workspace) : projection("config", "c", recoveryOnly, !workspace)));
         if (!recoveryOnly) {
             union.append("""
                      UNION ALL SELECT 'inv_accounting',%s FROM {{s}}.inv_accounting a
                       WHERE a.company_id=:companyId AND a.inv_transaction_id IN (SELECT id FROM transactions)
-                    """.formatted(proofOnly ? publicationProof("inv_accounting", "a") : "to_jsonb(a)"));
+                    """.formatted(proofOnly ? proofProjection("inv_accounting", "a", workspace)
+                        : projection("inv_accounting", "a", false, !workspace)));
         }
         // Chỉ dựng SQL từ danh sách bảng cố định do server sở hữu; không truy vấn trong vòng dữ liệu nghiệp vụ.
         for (String table : ITEM_TABLES) {
@@ -174,10 +179,10 @@ class InventoryRevalueRepository {
                     || table.startsWith("lot_master") || table.startsWith("lot_history")) ? "migrate_" + table : table;
             String predicate = "item".equals(table) ? "id" : "item_id";
             union.append(" UNION ALL SELECT '").append(table).append("',")
-                    .append(proofOnly ? publicationProof(table, "t")
+                    .append(proofOnly ? proofProjection(table, "t", workspace)
                             : workspace && WORKSPACE_TABLES.contains(table) ? workspaceProjection(table, "t")
                             : workspace && "item".equals(table) ? referenceItemProjection("t")
-                            : projection(table, "t", recoveryOnly)).append(" FROM {{s}}.")
+                            : projection(table, "t", recoveryOnly, !workspace)).append(" FROM {{s}}.")
                     .append(source).append(" t WHERE t.company_id=:companyId AND t.").append(predicate)
                     .append("=ANY(CAST(:itemIds AS bigint[]))");
         }
@@ -209,9 +214,15 @@ class InventoryRevalueRepository {
         return result;
     }
 
-    private String projection(String table, String alias, boolean recoveryOnly) {
+    private String projection(String table, String alias, boolean recoveryOnly, boolean sourceDigest) {
         if (!recoveryOnly) {
-            return "to_jsonb(" + alias + ")";
+            if (!sourceDigest) {
+                return "to_jsonb(" + alias + ")";
+            }
+            // Digest đi cùng full row trong một statement, nên luôn phản ánh đúng
+            // snapshot đã dùng tính toán. Lượt fence chỉ tải id/digest để giữ khóa ngắn.
+            return "to_jsonb(" + alias + ")||jsonb_build_object('_source_digest',md5(to_jsonb("
+                    + alias + ")::text))";
         }
         List<String> fields = RECOVERY_COLUMNS.get(table);
         if (fields == null) {
@@ -249,6 +260,13 @@ class InventoryRevalueRepository {
                     + "(COALESCE(NULLIF(" + alias + ".old_data,''),'{}')::jsonb-'inventoryWacPublicationPlan')::text)";
         }
         return "jsonb_build_object('id'," + alias + ".id,'_row_digest',md5((" + full + ")::text))";
+    }
+
+    private String proofProjection(String table, String alias, boolean workspace) {
+        if (workspace) {
+            return publicationProof(table, alias);
+        }
+        return "jsonb_build_object('id'," + alias + ".id,'_source_digest',md5(to_jsonb(" + alias + ")::text))";
     }
 
     private String referenceItemProjection(String alias) {
@@ -406,7 +424,8 @@ class InventoryRevalueRepository {
             List<String> columns = new ArrayList<>(entry.getValue());
             if (repairTimeline) {
                 columns.addAll(switch (table) {
-                    case "item_site_history", "lot_history" -> List.of("available");
+                    case "item_site_history" -> List.of("available");
+                    case "lot_history" -> List.of("available", "inv_transaction_id");
                     case "item_warehouse_history" -> List.of("available", "on_hand");
                     default -> List.of();
                 });

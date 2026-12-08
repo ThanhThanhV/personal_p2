@@ -18,6 +18,76 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class InventoryRevalueCalculatorTest {
 
+    @Test
+    void sameInstantFullyCancelledIssueIsNeutralEvenAfterItsLotWasConsumed() {
+        RevalueRows rows = RevalueFixture.neutralIssuePair();
+        new InventoryRevalueCalculator(rows, Set.of(20L)).calculateBackdated(true);
+        assertThat(decimal(rows.get("lot_master", 501), "available")).isEqualByComparingTo("50");
+        assertThat(decimal(rows.get("item_site", 200), "available")).isEqualByComparingTo("90");
+        assertThat(decimal(rows.get("inv_transaction", 107), "total_amount")).isEqualByComparingTo("10000");
+        assertThat(decimal(rows.get("inv_transaction", 108), "total_amount")).isEqualByComparingTo("10000");
+        assertThat(decimal(rows.get("lot_history", 2008), "available")).isEqualByComparingTo("150");
+        assertThat(decimal(rows.get("lot_history", 2009), "available")).isEqualByComparingTo("50");
+        assertThat(decimal(rows.get("inv_accounting", 1080), "amount")).isEqualByComparingTo("-10000");
+        assertThat(rows.all("warehouse_monthly_summary").stream()
+                .filter(row -> row.path("warehouse_id").asLong() == 10
+                        && "2026-08-01".equals(row.path("month_date").asText())))
+                .singleElement().satisfies(row -> {
+                    assertThat(decimal(row, "closing_qty")).isEqualByComparingTo("75");
+                    // July: (6000 + 5000) / (60 + 25); August xuất 10, còn 75.
+                    // Cặp hủy không được đưa thêm 100 đơn vị vào mẫu số bình quân.
+                    assertThat(decimal(row, "closing_amount")).isEqualByComparingTo("9705.882353");
+                });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"later", "partial", "lot", "notCancelled", "duplicate"})
+    void neutralCancellationNeverHidesUnprovenOrIncompletePairs(String fault) {
+        RevalueRows rows = RevalueFixture.neutralIssuePair();
+        switch (fault) {
+            case "later" -> rows.get("inv_header", 8).put("trans_date", "2026-08-21T00:00:00+07:00");
+            case "partial" -> rows.get("lot_transaction", 1009).put("quantity", 99);
+            case "lot" -> rows.get("lot_transaction", 1009).put("lot_id", 503);
+            case "notCancelled" -> rows.get("inv_header", 7).put("canceled", false);
+            case "duplicate" -> {
+                RevalueFixture.header(rows, 9, "DUPLICATE-REV", "GI", "2026-08-20", 10000);
+                rows.get("inv_header", 9).put("ref_type", "DOCUMENT-CANCEL").put("ref_code", "GI-CANCELLED");
+                RevalueFixture.line(rows, 109, 9, 100, 100, 10000, 10);
+                rows.get("inv_transaction", 109).put("ref_id", 107);
+            }
+            default -> throw new IllegalArgumentException(fault);
+        }
+        assertThatThrownBy(() -> new InventoryRevalueCalculator(rows, Set.of(20L)).calculateBackdated(true))
+                .isInstanceOf(InventoryWorkspaceValidationException.class);
+    }
+
+
+    @Test
+    void backdateRepairsOnlyProvenLegacyCancellationAllocationReference() {
+        RevalueRows rows = RevalueFixture.neutralIssuePair();
+        rows.get("lot_history", 2008).put("inv_transaction_id", 1009).put("site_id", 1).put("warehouse_id", 10)
+                .put("unit", "EA");
+        new InventoryRevalueCalculator(rows, Set.of(20L)).calculateBackdated(true);
+        assertThat(rows.get("lot_history", 2008).path("inv_transaction_id").asLong()).isEqualTo(108);
+        assertThat(RevalueRows.object(rows.get("lot_history", 2008).get("old_data"))
+                .path("legacyCancellationAllocationId").asLong()).isEqualTo(1009);
+        assertThat(rows.changes()).anySatisfy(change -> {
+            assertThat(change.table()).isEqualTo("lot_history");
+            assertThat(change.id()).isEqualTo(2008);
+            assertThat(change.fields().path("inv_transaction_id").asLong()).isEqualTo(108);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"company_id", "inv_header_id", "lot_id", "warehouse_id", "quantity"})
+    void legacyCancellationMappingNeverGuessesWhenEvidenceDiffers(String field) {
+        RevalueRows rows = RevalueFixture.neutralIssuePair();
+        rows.get("lot_history", 2008).put("inv_transaction_id", 1009).put("site_id", 1)
+                .put("warehouse_id", 10).put("unit", "EA").put(field, 999);
+        InventoryRecoveryEvidence.repairCancellationHistoryReferences(rows);
+        assertThat(rows.get("lot_history", 2008).path("inv_transaction_id").asLong()).isEqualTo(1009);
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void cancellingAnOldReceiptRepricesLaterIssuesAndCarriesCorrectedMonthlyBalances(boolean hasAllocation) {
@@ -202,6 +272,60 @@ class InventoryRevalueCalculatorTest {
         rows.get("inv_transaction", 101).put("lot_id", 501);
         rows.get("lot_history", 2001).put("site_id", 1).put("warehouse_id", 10);
         return rows;
+    }
+
+    @Test
+    void recoveredSummaryUsesUniquePostedReceiptEvidenceWithoutCreatingAllocationOrRepairingQuantity() {
+        RevalueRows rows = manualReceiptWithoutAllocation();
+        new InventoryRevalueCalculator(rows, Set.of(20L))
+                .calculateRecoveredDocuments(RevalueFixture.request("GR-1", 101, null));
+        assertThat(decimal(rows.get("lot_master", 501), "available")).isEqualByComparingTo("50");
+        assertThat(rows.changes()).noneMatch(change -> change.fields().has("quantity")
+                || change.fields().has("available") || change.fields().has("on_hand")
+                || "lot_transaction".equals(change.table()) && change.id() < 0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"quantity", "warehouse_id", "lot_id", "inv_header_id"})
+    void recoveredSummaryRejectsUnprovenReceiptEvidence(String field) {
+        RevalueRows rows = manualReceiptWithoutAllocation();
+        rows.get("lot_history", 2001).put(field, 999);
+        assertThatThrownBy(() -> new InventoryRevalueCalculator(rows, Set.of(20L))
+                .calculateRecoveredDocuments(RevalueFixture.request("GR-1", 101, null)))
+                .hasMessageContaining("Thiếu lot_transaction");
+    }
+
+    @Test
+    void recoveredSummaryCountsRepeatedAllocationReferencesOnceWithoutRepairingQuantity() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("lot_transaction", 1002).put("quantity", 15);
+        RevalueFixture.allocation(rows, 1008, 102, 2, 501, 10, 5, 100, "", "");
+        rows.get("item_site_history", 3002).put("transaction_ids", "[102,102]");
+
+        new InventoryRevalueCalculator(rows, Set.of(20L))
+                .calculateRecoveredDocuments(RevalueFixture.request("GR-1", 101, null));
+
+        assertThat(decimal(rows.get("item_site_history", 3002), "available")).isEqualByComparingTo("80");
+        assertThat(RevalueRows.text(rows.get("item_site_history", 3002), "transaction_ids")).isEqualTo("[102,102]");
+        assertThat(rows.changes()).noneMatch(change -> change.fields().has("quantity")
+                || change.fields().has("available") || change.fields().has("on_hand")
+                || change.fields().has("transaction_ids"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"reference", "quantity"})
+    void recoveredSummaryStillRejectsInvalidMappingOrQuantityWithRepeatedReferences(String fault) {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("item_site_history", 3002).put("transaction_ids", "[102,102]");
+        if ("reference".equals(fault)) {
+            rows.get("item_site_history", 3002).put("transaction_ids", "[102,102,106]");
+        } else {
+            rows.get("item_site_history", 3002).put("quantity", 21);
+        }
+        assertThatThrownBy(() -> new InventoryRevalueCalculator(rows, Set.of(20L))
+                .calculateRecoveredDocuments(RevalueFixture.request("GR-1", 101, null)))
+                .isInstanceOf(InventoryWorkspaceValidationException.class)
+                .hasMessageContaining("reference".equals(fault) ? "không thuộc phiếu" : "quantity");
     }
 
     @Test

@@ -91,6 +91,7 @@ final class InventoryRevalueCalculator {
     private final Map<Long, BigDecimal> lotActualAmounts = new HashMap<>();
     private final Map<Long, BigDecimal> correctedManualPrices = new HashMap<>();
     private final List<Event> events = new ArrayList<>();
+    private final Set<Long> neutralIssueTransactions = new HashSet<>();
     private final boolean companyPricing;
     private boolean preservePeriodSnapshots;
     private boolean buildWacPublication;
@@ -133,19 +134,26 @@ final class InventoryRevalueCalculator {
 
     /** Job trên bảng chuẩn giữ snapshot PERIOD và đối soát history strict; không phục hồi lượng. */
     Calculation calculateRecoveredDocuments(InventoryRevalueRequest request) {
+        prepareReceiptHistoryEvidence();
         return calculate(request, true, true, false);
     }
 
     Calculation calculateBackdated(boolean refreshSummaries) {
         repairBackdatedTimeline = true;
         refreshBackdatedSummaries = refreshSummaries;
-        receiptHistoryEvidence = rows.all("lot_history").stream().filter(this::active)
-                .collect(Collectors.groupingBy(history -> number(history, "inv_transaction_id")));
+        InventoryRecoveryEvidence.repairCancellationHistoryReferences(rows);
+        prepareReceiptHistoryEvidence();
         InventoryRevalueRequest request = new InventoryRevalueRequest();
         request.setDocuments(List.of());
         return calculate(request, true, true, false);
     }
 
+    private void prepareReceiptHistoryEvidence() {
+        // Dùng chung bằng chứng lô đã posted cho backdate và job tháng. Chỉ dựng
+        // movement trong RAM khi khớp duy nhất; job tháng vẫn kiểm strict mọi số dư.
+        receiptHistoryEvidence = rows.all("lot_history").stream().filter(this::active)
+                .collect(Collectors.groupingBy(history -> number(history, "inv_transaction_id")));
+    }
 
     /** Chỉ WAC được phục hồi lượng/history/checkpoint và chốt toàn bộ kế hoạch trước merge. */
     Calculation calculateWacPlan(InventoryRevalueRequest request) {
@@ -158,6 +166,8 @@ final class InventoryRevalueCalculator {
         buildWacPublication = publishProjection && rebuildWorkspaceTimeline;
         List<Map<String, Object>> roots = roots(request);
         List<ObjectNode> ordered = orderedHeaders();
+        Map<Long, ObjectNode> neutralReversals = recovery ? sameInstantIssueReversals(ordered) : Map.of();
+        Set<Long> completedPairs = new HashSet<>();
         Set<String> currencies = ordered.stream().map(h -> text(h, "currency")).filter(c -> !c.isBlank())
                 .collect(Collectors.toSet());
         if (currencies.size() > 1) {
@@ -166,6 +176,15 @@ final class InventoryRevalueCalculator {
         }
         // Chỉ đọc các chỉ mục đã dựng trong constructor; không tải thêm hoặc ghi DB theo phiếu/dòng.
         for (ObjectNode header : ordered) {
+            if (completedPairs.contains(id(header))) {
+                continue;
+            }
+            ObjectNode reversal = neutralReversals.get(id(header));
+            if (reversal != null) {
+                replayNeutralIssue(header, reversal);
+                completedPairs.add(id(reversal));
+                continue;
+            }
             List<ObjectNode> lines = transactions.getOrDefault(id(header), List.of()).stream()
                     .filter(line -> itemIds.contains(number(line, "item_id")))
                     .sorted(Comparator.comparingLong(RevalueRows::id)).toList();
@@ -178,13 +197,14 @@ final class InventoryRevalueCalculator {
         }
         // Dựng patch lịch sử/master trước; chỉ merge/revalue chính thức mới lập thêm patch kế toán và checkpoint.
         new RevalueHistoryProjection(rows, headers, events, this::posted,
-                rebuildWorkspaceTimeline || repairBackdatedTimeline, repairBackdatedTimeline).refresh();
+                rebuildWorkspaceTimeline || repairBackdatedTimeline, recovery).refresh();
         masters();
         if (publishProjection) {
             accountingAndHeaders();
             if (refreshBackdatedSummaries) {
-                new RevalueMonthlyProjection(rows, headers, events, valuations)
-                        .refresh(rebuildWorkspaceTimeline || repairBackdatedTimeline, rebuildWorkspaceTimeline);
+                new RevalueMonthlyProjection(rows, headers, events, valuations, neutralIssueTransactions)
+                        .refresh(rebuildWorkspaceTimeline || repairBackdatedTimeline,
+                                rebuildWorkspaceTimeline || repairBackdatedTimeline);
             }
         }
         Set<Instant> affectedDates = ordered.stream().map(h -> time(h, "trans_date")).collect(Collectors.toSet());
@@ -385,6 +405,140 @@ final class InventoryRevalueCalculator {
             rows.money("inv_transaction", line, "cost_variance_amount", cancel(header) ? variance.negate() : variance);
         }
         markValued(line);
+    }
+
+    /**
+     * Hủy toàn bộ GI tại đúng thời điểm hiệu lực là một cặp trung hòa. Chỉ nhận cặp
+     * đã hủy, đủ dòng/lô và duy nhất một lần đảo; không áp dụng hủy khác thời điểm.
+     * Giữ giá nguồn của cặp triệt tiêu, không để việc hoàn trước làm thay WAC của phiếu khác.
+     */
+    private Map<Long, ObjectNode> sameInstantIssueReversals(List<ObjectNode> ordered) {
+        Map<Long, List<ObjectNode>> references = new HashMap<>();
+        for (ObjectNode header : ordered) {
+            if (cancel(header)) {
+                for (ObjectNode line : transactions.getOrDefault(id(header), List.of())) {
+                    references.computeIfAbsent(number(line, "ref_id"), ignored -> new ArrayList<>()).add(line);
+                }
+            }
+        }
+        Map<Long, ObjectNode> pairs = new HashMap<>();
+        for (ObjectNode source : ordered) {
+            if (!source.path("canceled").asBoolean(false) || cancel(source) || increase(source)
+                    || transfer(source) || adjust(source) || isReturn(source)
+                    || !text(source, "transaction").toUpperCase(Locale.ROOT).startsWith("GI")) {
+                continue;
+            }
+            List<ObjectNode> lines = transactions.getOrDefault(id(source), List.of()).stream()
+                    .filter(line -> itemIds.contains(number(line, "item_id"))).toList();
+            ObjectNode reversal = null;
+            for (ObjectNode line : lines) {
+                List<ObjectNode> linked = references.getOrDefault(id(line), List.of());
+                for (ObjectNode reverseLine : linked) {
+                    ObjectNode candidate = headers.get(number(reverseLine, "inv_header_id"));
+                    if (time(source, "trans_date").equals(time(candidate, "trans_date"))) {
+                        if (reversal != null && id(reversal) != id(candidate)) {
+                            throw fail(source, line, "NEUTRAL_REVERSAL_DUPLICATE", "Có nhiều phiếu đảo cùng thời điểm.");
+                        }
+                        reversal = candidate;
+                    }
+                }
+            }
+            if (reversal == null) {
+                continue;
+            }
+            if (!text(reversal, "ref_code").equals(text(source, "code"))
+                    || !text(reversal, "currency").equals(text(source, "currency"))
+                    || !increase(reversal) || transfer(reversal) || adjust(reversal)) {
+                throw error("NEUTRAL_REVERSAL_SOURCE", "inv_header", reversal, "Phiếu đảo không khớp nguồn GI/tiền tệ.");
+            }
+            List<ObjectNode> reverseLines = transactions.getOrDefault(id(reversal), List.of()).stream()
+                    .filter(line -> itemIds.contains(number(line, "item_id"))).toList();
+            if (lines.size() != reverseLines.size()) {
+                throw error("NEUTRAL_REVERSAL_LINES", "inv_header", reversal, "Cặp hủy cùng thời điểm thiếu hoặc thừa dòng.");
+            }
+            for (ObjectNode line : lines) {
+                List<ObjectNode> linked = references.getOrDefault(id(line), List.of());
+                if (linked.size() != 1 || number(linked.getFirst(), "inv_header_id") != id(reversal)) {
+                    throw fail(source, line, "NEUTRAL_REVERSAL_DUPLICATE", "Nguồn phải có duy nhất một dòng đảo đủ lượng.");
+                }
+                ObjectNode reverseLine = linked.getFirst();
+                for (String field : List.of("item_id", "site_id", "warehouse_id", "location_id")) {
+                    if (number(line, field) != number(reverseLine, field)) {
+                        throw fail(source, line, "NEUTRAL_REVERSAL_BUCKET", "Dòng đảo khác hàng/site/kho/vị trí nguồn.");
+                    }
+                }
+                equal(source, line, baseQuantity(line), baseQuantity(reverseLine), "Lượng đảo khác lượng nguồn.");
+                equal(source, line, required(line, "quantity", "inv_transaction"),
+                        required(reverseLine, "quantity", "inv_transaction"), "Lượng dòng đảo khác nguồn.");
+                if (!text(line, "unit").equals(text(reverseLine, "unit"))
+                        || !method(line).equals(method(reverseLine)) || !METHODS.contains(method(line))
+                        && !preservedPeriod(line)) {
+                    throw fail(source, line, "NEUTRAL_REVERSAL_BASIS", "Khác đơn vị hoặc phương pháp giá của cặp hủy.");
+                }
+                equal(source, line, required(line, "total_amount", "inv_transaction"),
+                        required(reverseLine, "total_amount", "inv_transaction"), "Tiền nguồn và đảo không triệt tiêu.");
+            }
+            pairs.put(id(source), reversal);
+        }
+        return pairs;
+    }
+
+    private void replayNeutralIssue(ObjectNode source, ObjectNode reversal) {
+        Map<Long, ObjectNode> reverseLines = transactions.getOrDefault(id(reversal), List.of()).stream()
+                .filter(line -> itemIds.contains(number(line, "item_id")))
+                .collect(Collectors.toMap(line -> number(line, "ref_id"), Function.identity()));
+        for (ObjectNode line : transactions.getOrDefault(id(source), List.of())) {
+            if (!itemIds.contains(number(line, "item_id"))) {
+                continue;
+            }
+            ObjectNode reverseLine = reverseLines.get(id(line));
+            List<ObjectNode> originals = allocations(source, line);
+            List<ObjectNode> returned = allocations(reversal, reverseLine);
+            Map<Long, List<ObjectNode>> originalLots = originals.stream()
+                    .collect(Collectors.groupingBy(allocation -> number(allocation, "lot_id")));
+            Map<Long, List<ObjectNode>> returnedLots = returned.stream()
+                    .collect(Collectors.groupingBy(allocation -> number(allocation, "lot_id")));
+            if (!originalLots.keySet().equals(returnedLots.keySet())
+                    || originals.size() != originalLots.size() || returned.size() != returnedLots.size()) {
+                throw fail(source, line, "NEUTRAL_REVERSAL_LOTS", "Cặp hủy phải ánh xạ duy nhất từng lô nguồn và lô đảo.");
+            }
+            BigDecimal quantity = baseQuantity(line);
+            BigDecimal total = required(line, "total_amount", "inv_transaction");
+            if (quantity.signum() <= 0 || total.signum() < 0
+                    || "NO_COST".equals(method(line)) && total.signum() != 0) {
+                throw fail(source, line, "NEUTRAL_REVERSAL_VALUE", "Lượng hoặc giá trị cặp hủy không hợp lệ.");
+            }
+            BigDecimal allocated = ZERO;
+            BigDecimal remaining = total;
+            for (int index = 0; index < originals.size(); index++) {
+                ObjectNode original = originals.get(index);
+                ObjectNode returnedLot = returnedLots.get(number(original, "lot_id")).getFirst();
+                BigDecimal q = lotQuantity(original, line);
+                equal(source, line, q, lotQuantity(returnedLot, reverseLine), "Lượng đảo lô khác nguồn.");
+                if (q.signum() <= 0) {
+                    throw fail(source, line, "NEUTRAL_REVERSAL_VALUE", "Phân bổ cặp hủy phải có lượng dương.");
+                }
+                BigDecimal amount = index == originals.size() - 1 ? remaining : total.multiply(q).divide(quantity, MC);
+                remaining = remaining.subtract(amount);
+                if (amount.signum() < 0 || remaining.signum() < 0) {
+                    throw fail(source, line, "NEUTRAL_REVERSAL_VALUE", "Phân bổ tiền cặp hủy vượt tiền dòng.");
+                }
+                Lot old = lotStates.getOrDefault(number(original, "lot_id"), new Lot(ZERO, ZERO, ZERO));
+                BigDecimal layerCost = old.quantity().signum() > 0 ? old.cost() : amount.divide(q, MC);
+                // Hoàn rồi trừ ngay trong cùng kế hoạch; giữ cả hai history, không cho
+                // movement khác xen vào và không bỏ kiểm âm cho bất kỳ phiếu thường nào.
+                move(reversal, reverseLine, returnedLot, q, true, layerCost, amount, false);
+                move(source, line, original, q, false, layerCost, amount, false);
+                lotActualAmounts.put(id(original), amount);
+                lotActualAmounts.put(id(returnedLot), amount);
+                allocated = allocated.add(q);
+            }
+            equal(source, line, allocated, quantity, "Tổng lượng lô cặp hủy khác lượng dòng.");
+            valuations.put(id(line), new Valuation(quantity, total, total));
+            valuations.put(id(reverseLine), new Valuation(quantity, total, total));
+            neutralIssueTransactions.add(id(line));
+            neutralIssueTransactions.add(id(reverseLine));
+        }
     }
 
     private void replayValueOnlyAdjustment(ObjectNode header, ObjectNode line) {
@@ -740,7 +894,7 @@ final class InventoryRevalueCalculator {
                 .filter(a -> number(a, "inv_header_id") == id(header))
                 .sorted(Comparator.comparingLong(RevalueRows::id)).toList();
         if (allocations.isEmpty()) {
-            if (repairBackdatedTimeline && source.isEmpty() && cancel(header)) {
+            if (!receiptHistoryEvidence.isEmpty() && source.isEmpty() && cancel(header)) {
                 ObjectNode reversal = InventoryRecoveryEvidence.postedCancellationAllocation(line,
                         rows.find("lot_master", number(line, "lot_id")),
                         receiptHistoryEvidence.getOrDefault(id(line), List.of()), baseQuantity(line), increase(header));
@@ -749,7 +903,7 @@ final class InventoryRevalueCalculator {
                     return List.of(reversal);
                 }
             }
-            if (repairBackdatedTimeline && source.isEmpty() && !cancel(header)
+            if (!receiptHistoryEvidence.isEmpty() && source.isEmpty() && !cancel(header)
                     && text(header, "transaction").startsWith("GR")) {
                 ObjectNode receipt = InventoryRecoveryEvidence.postedReceiptAllocation(line,
                         rows.find("lot_master", number(line, "lot_id")),
@@ -838,7 +992,9 @@ final class InventoryRevalueCalculator {
             data.put("inventoryRevaluationEngine", ENGINE);
         }
         data.put("inventoryRevaluationPricingMethod", method(line));
-        if (buildWacPublication) {
+        if (buildWacPublication || repairBackdatedTimeline) {
+            // Báo cáo tháng dùng bình quân của chính kho, không lấy WAC liên kho
+            // của phiếu để làm tồn cuối kho âm tiền hoặc hết lượng còn treo tiền.
             data.put("inventoryWacMonthlyWarehouseAverage", true);
         }
         rows.json("inv_transaction", line, "data", data);
