@@ -132,7 +132,7 @@ public class GoodsIssueReportRepository {
                 JOIN {schema}.inv_transaction it
                     ON it.company_id = :companyId AND it.inv_header_id = ih.id AND it.status = 1
                 UNION
-                SELECT DISTINCT NULL, lt.site_id, lt.warehouse_id, lt.location_id
+                SELECT DISTINCT CAST(NULL AS bigint), lt.site_id, lt.warehouse_id, lt.location_id
                 FROM candidate_headers ih
                 JOIN {schema}.inv_transaction it
                     ON it.company_id = :companyId AND it.inv_header_id = ih.id AND it.status = 1

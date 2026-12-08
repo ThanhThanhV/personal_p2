@@ -126,7 +126,7 @@ public class GoodsReceiptReportRepository {
         String sql = source + "\n" + """
                 SELECT DISTINCT item_id, site_id, warehouse_id, location_id FROM filter_lines
                 UNION
-                SELECT DISTINCT NULL, NULL, transfer_warehouse_id, NULL
+                SELECT DISTINCT CAST(NULL AS bigint), CAST(NULL AS bigint), transfer_warehouse_id, CAST(NULL AS bigint)
                 FROM filter_lines WHERE transfer_warehouse_id IS NOT NULL
                 """;
         return jdbcTemplate.query(sql.replace("{schema}", dbSchema),
