@@ -642,6 +642,7 @@ receipt_lines AS MATERIALIZED (
     JOIN candidate_headers ih ON ih.id = page.header_id AND ih.transaction IN ('GR', 'ADJ-IN')
     JOIN {schema}.inv_transaction it
         ON it.inv_header_id = ih.id AND it.company_id = :companyId AND it.status <> 0
+        AND (-1 IN (:itemIds) OR it.item_id IN (:itemIds))
 
     UNION ALL
 
@@ -671,6 +672,7 @@ receipt_lines AS MATERIALIZED (
     JOIN {schema}.lot_transaction target
         ON target.inv_header_id = ih.id AND target.company_id = :companyId
         AND target.status IN (1, 5) AND target.ref_type = 'target'
+        AND (-1 IN (:itemIds) OR target.item_id IN (:itemIds))
     LEFT JOIN LATERAL (
         SELECT
             candidate.site_id,
