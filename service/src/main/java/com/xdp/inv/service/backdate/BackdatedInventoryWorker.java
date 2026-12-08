@@ -35,6 +35,8 @@ import javax.sql.DataSource;
 @Service
 @RequiredArgsConstructor
 public class BackdatedInventoryWorker {
+    private static final int RETRY_ADMISSION_TIMEOUT_SECONDS = 5;
+
     private final NamedParameterJdbcTemplate jdbc;
     private final PlatformTransactionManager manager;
     private final RedisLockService locks;
@@ -160,7 +162,13 @@ public class BackdatedInventoryWorker {
     }
 
     public void retry(RequestContext context, Long id) {
-        transaction().executeWithoutResult(status -> {
+        TransactionTemplate admission = transaction();
+        admission.setTimeout(RETRY_ADMISSION_TIMEOUT_SECONDS);
+        admission.executeWithoutResult(status -> {
+            // HTTP chỉ ghi nhận retry, không chờ khóa của worker hoặc tính lại lịch sử.
+            // Giới hạn này riêng với admission; transaction replay nền vẫn giữ budget hiện hữu.
+            jdbc.getJdbcTemplate().execute("SET LOCAL lock_timeout='1s'");
+            jdbc.getJdbcTemplate().execute("SET LOCAL statement_timeout='3s'");
             int changed = jdbc.update(sql("""
                     UPDATE scm_inv_service.log_sync_data SET state='INIT',status=1,
                       modified_date=clock_timestamp(),update_by=:uid,version=COALESCE(version,0)+1

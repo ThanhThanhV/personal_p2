@@ -44,6 +44,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -54,7 +55,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -339,6 +342,31 @@ class InventoryRevaluePostgresTest {
                 "SUCCESS");
         assertThat(jdbc.queryForObject("SELECT replay_payload->'lastError'->>'message' FROM " + schema
                 + ".log_sync_data", String.class)).contains("ITEM", "GI-1");
+    }
+
+    @Test
+    void retryAdmissionFailsQuicklyWhenAnotherTransactionHoldsTheJob() throws Exception {
+        jdbc.update("INSERT INTO " + schema + ".log_sync_data(id,company_id,code,type,state,status,replay_payload) "
+                + "VALUES(9007,137,'GR-1','INV-BACKDATE','ERROR',0,'{\"itemIds\":[20]}')");
+        BackdatedInventoryWorker worker = worker(service);
+        try (Connection blocker = jdbc.getDataSource().getConnection();
+             Statement statement = blocker.createStatement();
+             ExecutorService requests = Executors.newSingleThreadExecutor()) {
+            blocker.setAutoCommit(false);
+            statement.execute("SELECT id FROM " + schema + ".log_sync_data WHERE id=9007 FOR UPDATE");
+            try {
+                Future<?> retry = requests.submit(() -> worker.retry(context, 9007L));
+                assertThatThrownBy(() -> retry.get(5, TimeUnit.SECONDS))
+                        .isInstanceOf(ExecutionException.class)
+                        .rootCause().isInstanceOfSatisfying(SQLException.class,
+                                failure -> assertThat(failure.getSQLState()).isEqualTo("55P03"));
+            } finally {
+                blocker.rollback();
+            }
+        }
+        assertThat(jdbc.queryForObject("SELECT state FROM " + schema
+                + ".log_sync_data WHERE id=9007", String.class)).isEqualTo("ERROR");
+        assertThat(count("inventory_revaluation_run")).isZero();
     }
 
     @Test
