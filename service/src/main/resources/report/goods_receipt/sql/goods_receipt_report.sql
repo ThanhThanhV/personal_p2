@@ -426,7 +426,7 @@ result.item_code, result.movement_id
 -- Nhà máy (site) chứa các kho; LSX là lệnh sản xuất; TK là tài khoản hạch toán Nợ/Có.
 -- GR=nhập thông thường, ADJ-IN=điều chỉnh tăng; TRANSFER chỉ lấy phía nhận (TARGET) làm dòng nhập.
 -- SOURCE là phía xuất của chuyển kho, dùng tìm kho nguồn; không cộng SOURCE thêm vào lượng nhập.
--- Header status=1 mới được xét; GR/ADJ-IN cần transaction status=1, chuyển kho nhận lô status 1 hoặc 5.
+-- Header status=1 mới được xét; GR/ADJ-IN cần transaction status<>0, chuyển kho nhận lô status 1 hoặc 5.
 -- Bộ lọc ngày dùng document_date (ngày chứng từ), không dùng trans_date (ngày giao dịch).
 -- Một dòng hàng khớp bộ lọc là phiếu được chọn, sau đó lấy lại mọi chi tiết hợp lệ của phiếu.
 -- Ví dụ phiếu P có A và B, phiếu Q chỉ có B: lọc A chọn P, trả cả A+B của P; không chọn Q.
@@ -504,7 +504,7 @@ filter_lines AS NOT MATERIALIZED (
         it.description
     FROM candidate_headers ih
     JOIN {schema}.inv_transaction it
-        ON it.inv_header_id = ih.id AND it.company_id = :companyId AND it.status = 1
+        ON it.inv_header_id = ih.id AND it.company_id = :companyId AND it.status <> 0
     WHERE ih.transaction IN ('GR', 'ADJ-IN')
 
     UNION ALL
@@ -641,7 +641,7 @@ receipt_lines AS MATERIALIZED (
     FROM page_header_ids page
     JOIN candidate_headers ih ON ih.id = page.header_id AND ih.transaction IN ('GR', 'ADJ-IN')
     JOIN {schema}.inv_transaction it
-        ON it.inv_header_id = ih.id AND it.company_id = :companyId AND it.status = 1
+        ON it.inv_header_id = ih.id AND it.company_id = :companyId AND it.status <> 0
 
     UNION ALL
 
@@ -809,7 +809,7 @@ result_rows AS (
     JOIN receipt_lines line ON line.header_id = header.header_id
     LEFT JOIN {schema}.inv_transaction source_transaction
         ON source_transaction.id = line.inv_transaction_id AND source_transaction.inv_header_id = header.header_id
-        AND source_transaction.company_id = :companyId AND source_transaction.status = 1
+        AND source_transaction.company_id = :companyId AND source_transaction.status <> 0
     JOIN candidate_headers source_header ON source_header.id = header.header_id
     LEFT JOIN {schema}.lot_master lot ON lot.id = line.lot_id AND lot.company_id = :companyId
     LEFT JOIN account_summary account ON account.inv_transaction_id = line.inv_transaction_id
