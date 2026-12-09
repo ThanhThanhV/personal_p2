@@ -6,6 +6,7 @@
 -- Không dùng SET LOCAL: các file check ROLLBACK nhưng tham số session vẫn được giữ.
 -- Nếu migrate báo lỗi: chạy ROLLBACK; trước. Server/port tự lấy từ PostgreSQL,
 -- không cần nhập localhost/port SSH tunnel. Tự lấy địa chỉ không xác minh được anh đã chọn đúng môi trường.
+-- Nếu chạy 02 bỏ COMMIT cuối, hãy kết thúc lượt đó bằng COMMIT/ROLLBACK trước khi chạy lại.
 -- Phạm vi đã kiểm chứng: beta/nspace; snapshot 1.448 dòng Kho, 425 GR đủ, 1.080 GR chưa nhận.
 -- Chỉ đổi CID không biến bộ này thành migrate prod tổng quát; khác snapshot phải đối soát lại.
 SET scm_migrate.company_id=''; -- Bắt buộc điền CID công ty cần chạy, chỉ tại dòng này.

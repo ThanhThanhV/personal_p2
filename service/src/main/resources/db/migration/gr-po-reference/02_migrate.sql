@@ -11,6 +11,8 @@
 -- CLOSED là trạng thái đóng GR theo Kho trong lượt migrate này; không xác nhận FM đã đóng.
 -- Cuối file trả danh sách GR nhận đủ để đối soát/xử lý FM riêng sau, không tự gọi FM.
 -- Có lỗi thì chạy ROLLBACK; trước khi chạy lại. Không bỏ guard hoặc sửa số kỳ vọng để ép chạy.
+-- Không chạy lại file khi lượt trước còn transaction mở: BEGIN không tạo transaction lồng.
+-- Nếu bỏ COMMIT cuối để xem dữ liệu, phải COMMIT hoặc ROLLBACK lượt đó trước khi chạy lại.
 -- Backup trước sửa được lưu trong schema scm_migration_backup, tên bảng trả ở cuối file.
 -- Cần quyền CREATE schema/table. Backup chứa dữ liệu công ty, giữ quyền truy cập phù hợp.
 -- Trạng thái lấy từ code PO: ApplicationConstants.BusinessStatus (String, không phải số).
@@ -55,6 +57,12 @@ BEGIN
   RAISE EXCEPTION 'Có trigger tùy chỉnh đang hoạt động chưa được đánh giá; dừng để tránh tác động ngoài phạm vi';
  END IF;
 END $target$;
+-- Chỉ dọn bảng tạm thuộc session hiện tại, không xóa bảng cùng tên ở schema nghiệp vụ/public.
+-- Không dùng IF NOT EXISTS để tái sử dụng kế hoạch cũ có thể thuộc CID hoặc snapshot khác.
+DROP TABLE IF EXISTS pg_temp.receipt_plan;
+DROP TABLE IF EXISTS pg_temp.orphan_usage;
+DROP TABLE IF EXISTS pg_temp.gr_plan;
+DROP TABLE IF EXISTS pg_temp.migration_backup_manifest;
 LOCK TABLE md_service.item,scm_inv_service.inv_header,scm_inv_service.inv_transaction,
  scm_po_service.gr_header,scm_po_service.gr_transaction,scm_po_service.po_header,
  scm_po_service.po_transaction,scm_po_service.ref_usage IN SHARE ROW EXCLUSIVE MODE;
