@@ -3,12 +3,29 @@ package com.xdp.inv.repository;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.data.jpa.repository.Query;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class InvTransactionManualLotQueryContractTest {
+
+    @Test
+    void singleAndBatchHeaderReadersKeepTheCompleteSourceReference() throws NoSuchMethodException {
+        String single = InvTransactionRepo.class.getMethod("getByInvHeader", Long.class, Long.class)
+                .getAnnotation(Query.class).value();
+        String batch = InvTransactionRepo.class.getMethod("getByHeaders", Long.class, Set.class)
+                .getAnnotation(Query.class).value();
+
+        // Đọc một phiếu phải giữ mã GR nguồn giống đọc batch, không chỉ giữ ID/mã dòng.
+        assertThat(single).contains("trans.refId AS refId", "trans.refCode AS refCode",
+                "trans.refHeaderCode AS refHeaderCode", "trans.receiptOrderQuantity AS receiptOrderQuantity",
+                "trans.companyId = :companyId");
+        assertThat(batch).contains("trans.refId AS refId", "trans.refCode AS refCode",
+                "trans.refHeaderCode AS refHeaderCode", "trans.receiptOrderQuantity AS receiptOrderQuantity",
+                "trans.companyId = :companyId");
+    }
 
     @Test
     void headerSearchAndListQueriesReturnManualLotSnapshotAndCatalogCode() {

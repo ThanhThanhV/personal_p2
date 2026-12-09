@@ -707,6 +707,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.manufacturedAt AS manufacturedAt, trans.expiredAt AS expiredAt,
                     trans.refId AS refId,
                     trans.refCode AS refCode,
+                    trans.refHeaderCode AS refHeaderCode,
                     trans.invHeaderId AS invHeaderId,
                     trans.itemId AS itemId,
                    trans.pricingMethod AS itemPricingMethod,
