@@ -59,11 +59,11 @@ FROM scm_po_service.gr_header WHERE company_id=current_setting('scm_migrate.comp
 GROUP BY 1,2,3,4,5 ORDER BY 1;
 ROLLBACK;
 
--- Báo cáo chi tiết độc lập, cùng tiêu chí với 00_check.sql.
+-- Báo cáo chi tiết độc lập, cùng tiêu chí với 01_check.sql.
 -- CHỈ ĐỌC: chạy toàn bộ file trước và sau migrate, không sửa dữ liệu.
 -- Phạm vi cố định beta/nspace company đã khai báo trong 00_config.sql; không phải script prod tổng quát.
 -- Dòng tổng đầu tiên cho biết tổng lỗi. Tối đa 200 lỗi chi tiết kèm ID/mã phiếu ở phía dưới.
--- Có lỗi không có nghĩa cứ chạy migrate là sửa được: 01_migrate.sql sẽ dừng khi không đủ bằng chứng.
+-- Có lỗi không có nghĩa cứ chạy migrate là sửa được: 02_migrate.sql sẽ dừng khi không đủ bằng chứng.
 -- Không so sánh hoặc cộng quantity khác đơn vị; các trường hợp đó được báo lỗi riêng.
 BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL statement_timeout='60s';
@@ -159,7 +159,7 @@ WITH warehouse AS (
  g.expected_progress,g.expected_progress IN('COMPLETE','PARTIAL'),g.expected_progress='COMPLETE',
  CASE WHEN g.expected_progress='COMPLETE' THEN 'CLOSED' ELSE 'NONE' END)
  UNION ALL
- SELECT 'SNAPSHOT_SCOPE',NULL,NULL,'Phạm vi khác snapshot đã duyệt; không chạy 01_migrate.sql hoặc đổi số guard để ép chạy',
+ SELECT 'SNAPSHOT_SCOPE',NULL,NULL,'Phạm vi khác snapshot đã duyệt; không chạy 02_migrate.sql hoặc đổi số guard để ép chạy',
  jsonb_build_object('warehouse_lines',(SELECT count(*) FROM warehouse),'expected_warehouse_lines',1448,
  'gr_complete',(SELECT count(*) FROM gr_progress WHERE expected_progress='COMPLETE'),'expected_complete',425,
  'gr_none',(SELECT count(*) FROM gr_progress WHERE expected_progress='NONE'),'expected_none',1080,

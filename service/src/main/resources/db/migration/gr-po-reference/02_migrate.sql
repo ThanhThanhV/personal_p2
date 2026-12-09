@@ -1,6 +1,6 @@
 -- Chạy 00_config.sql MỘT LẦN trên cùng connection trước khi chạy file này.
 -- Mọi tham số CID/database/server/port/FM lấy từ 00_config.sql, không sửa ở file này.
--- Chạy 00_check.sql trước; xem từng vấn đề rồi mới chạy file này và 02_verify.sql sau đó.
+-- Chạy 01_check.sql trước; xem từng vấn đề rồi mới chạy file này và 03_verify.sql sau đó.
 -- Tên file không có tiền tố V/R: chạy tay, không được đổi thành migration Flyway tự động.
 -- Dữ liệu beta đã migrate rồi: chỉ cần chạy check/verify, không cần apply lại nếu không có lệch.
 -- MIGRATE THỦ CÔNG beta/nspace, company đã khai báo trong 00_config.sql. Chạy TOÀN BỘ file cùng session.
