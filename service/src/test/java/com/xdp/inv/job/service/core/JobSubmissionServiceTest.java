@@ -1,10 +1,16 @@
 package com.xdp.inv.job.service.core;
 
 import com.xdp.inv.job.dto.request.JobRunRequest;
+import com.xdp.inv.job.dto.response.JobSubmissionResponse;
+import com.xdp.inv.config.ThreadPoolConfig;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import com.xdp.inv.job.repo.JobExecutionLogRepo;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.job.model.JobExecutionLog;
@@ -16,6 +22,44 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class JobSubmissionServiceTest {
+
+    @Test
+    void monthlySubmissionReturnsWhileTheBackgroundCalculationIsStillRunning() throws Exception {
+        JobManagerService manager = mock(JobManagerService.class);
+        JobExecutionLogService logs = mock(JobExecutionLogService.class);
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch completed = new CountDownLatch(1);
+        when(manager.run(eq("warehouse-monthly-summary"), any(), eq(true), eq(100L),
+                eq("tester"), anyString())).thenAnswer(call -> {
+            started.countDown();
+            if (!release.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Test did not release monthly calculation");
+            }
+            return true;
+        });
+        doAnswer(call -> {
+            completed.countDown();
+            return null;
+        }).when(logs).completeExecution(anyString());
+        try (ExecutorService background = new ThreadPoolConfig().virtualIoPool();
+             ExecutorService requests = Executors.newSingleThreadExecutor()) {
+            JobSubmissionService service = new JobSubmissionService(manager, logs, background,
+                    mock(JobExecutionLogRepo.class), new ObjectMapper());
+            try {
+                Future<JobSubmissionResponse> response = requests.submit(() -> service.submit(
+                        "warehouse-monthly-summary", new JobRunRequest(), 100L, "tester"));
+                assertThat(started.await(3, TimeUnit.SECONDS)).isTrue();
+                JobSubmissionResponse queued = response.get(3, TimeUnit.SECONDS);
+                assertThat(queued.status()).isEqualTo("QUEUED");
+                assertThat(queued.executionId()).isNotBlank();
+                assertThat(completed.getCount()).isEqualTo(1);
+            } finally {
+                release.countDown();
+            }
+            assertThat(completed.await(3, TimeUnit.SECONDS)).isTrue();
+        }
+    }
 
     @Test
     void returnsQueuedImmediatelyAndCompletesExecutionInWorker() {

@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import static com.xdp.inv.migrate.service.revalue.InventoryRevalueCalculator.ZONE;
 import static com.xdp.inv.migrate.service.revalue.RevalueRows.JSON;
@@ -26,6 +27,7 @@ import static com.xdp.inv.migrate.service.revalue.RevalueRows.number;
 import static com.xdp.inv.migrate.service.revalue.RevalueRows.object;
 import static com.xdp.inv.migrate.service.revalue.RevalueRows.text;
 import static com.xdp.inv.migrate.service.revalue.RevalueRows.requireEqual;
+import static com.xdp.inv.migrate.service.revalue.RevalueRows.time;
 import static com.xdp.inv.migrate.service.revalue.RevalueMovementPolicy.adjust;
 import static com.xdp.inv.migrate.service.revalue.RevalueMovementPolicy.cancel;
 import static com.xdp.inv.migrate.service.revalue.RevalueMovementPolicy.date;
@@ -43,20 +45,31 @@ final class RevalueMonthlyProjection {
     private final Map<Long, ObjectNode> headers;
     private final List<Event> events;
     private final Map<Long, Valuation> valuations;
+    private final Set<Long> neutralIssueTransactions;
+
+    RevalueMonthlyProjection(RevalueRows rows, Map<Long, ObjectNode> headers, List<Event> events,
+                             Map<Long, Valuation> valuations) {
+        this(rows, headers, events, valuations, Set.of());
+    }
 
     private record Month(BigDecimal incomingQty, BigDecimal outgoingQty, BigDecimal incoming,
-                         BigDecimal fixedOutgoing, BigDecimal averageOutgoingQty) {
+                         BigDecimal fixedOutgoing, BigDecimal averageOutgoingQty,
+                         BigDecimal neutralQty, BigDecimal neutralAmount) {
         static Month empty() {
-            return new Month(ZERO, ZERO, ZERO, ZERO, ZERO);
+            return new Month(ZERO, ZERO, ZERO, ZERO, ZERO, ZERO, ZERO);
         }
 
-        Month add(BigDecimal quantity, BigDecimal amount, boolean increase, boolean monthlyAverage) {
+        Month add(BigDecimal quantity, BigDecimal amount, boolean increase, boolean monthlyAverage,
+                  boolean neutralDecrease) {
             if (increase) {
-                return new Month(incomingQty.add(quantity), outgoingQty, incoming.add(amount), fixedOutgoing, averageOutgoingQty);
+                return new Month(incomingQty.add(quantity), outgoingQty, incoming.add(amount), fixedOutgoing,
+                        averageOutgoingQty, neutralQty, neutralAmount);
             }
             return new Month(incomingQty, outgoingQty.add(quantity), incoming,
                     monthlyAverage ? fixedOutgoing : fixedOutgoing.add(amount),
-                    monthlyAverage ? averageOutgoingQty.add(quantity) : averageOutgoingQty);
+                    monthlyAverage ? averageOutgoingQty.add(quantity) : averageOutgoingQty,
+                    neutralDecrease ? neutralQty.add(quantity) : neutralQty,
+                    neutralDecrease ? neutralAmount.add(amount) : neutralAmount);
         }
     }
 
@@ -91,12 +104,20 @@ final class RevalueMonthlyProjection {
             boolean receipt = "INCREASE".equals(event.command());
             ObjectNode line = rows.get("inv_transaction", event.transaction());
             boolean monthlyAverage = !receipt && !transfer(header) && !adjust(header) && !isReturn(header) && !cancel(header)
+                    // Hai vế hủy cùng thời điểm dùng cùng tiền nguồn; định giá lại riêng
+                    // vế xuất theo bình quân tháng sẽ phá hiệu lực ròng bằng không.
+                    && !neutralIssueTransactions.contains(event.transaction())
                     && "MOVING_AVERAGE".equalsIgnoreCase(text(line, "pricing_method"))
                     && (monthlyAverageAtWarehouse
                         || object(line.get("data")).path("inventoryWacMonthlyWarehouseAverage").asBoolean());
             Map<LocalDate, Month> bucket = monthly.computeIfAbsent(key, ignored -> new HashMap<>());
+            ObjectNode source = rows.find("inv_transaction", number(line, "ref_id"));
+            ObjectNode sourceHeader = source == null ? null : headers.get(number(source, "inv_header_id"));
+            boolean neutralDecrease = !receipt && (neutralIssueTransactions.contains(event.transaction())
+                    || cancel(header) && sourceHeader != null
+                    && time(header, "trans_date").equals(time(sourceHeader, "trans_date")));
             bucket.put(month, bucket.getOrDefault(month, Month.empty()).add(event.quantity(), amount,
-                    receipt, monthlyAverage));
+                    receipt, monthlyAverage, neutralDecrease));
         }
         Map<String, ObjectNode> existing = new HashMap<>();
         for (ObjectNode row : rows.all("warehouse_monthly_summary")) {
@@ -132,10 +153,15 @@ final class RevalueMonthlyProjection {
                 if (movement.averageOutgoingQty().signum() > 0) {
                     // Báo cáo kho dùng bình quân tháng của chính kho. Giá vốn chứng từ vẫn theo pricing scope của phiếu.
                     try {
-                        outgoing = MonthlyWarehouseValuation.calculate(openingQty, opening, movement.incomingQty(),
-                                movement.incoming(), movement.averageOutgoingQty(),
-                                movement.outgoingQty().subtract(movement.averageOutgoingQty()), movement.fixedOutgoing())
-                                .decreaseAmount();
+                        // Giữ tổng nhập/xuất để truy vết, nhưng loại lượng/tiền của cặp
+                        // hủy cùng thời điểm khỏi mẫu số giá tháng. Cặp ròng 0 không
+                        // được làm đổi đơn giá các lần xuất còn hiệu lực trong tháng.
+                        outgoing = MonthlyWarehouseValuation.calculate(openingQty, opening,
+                                movement.incomingQty().subtract(movement.neutralQty()),
+                                movement.incoming().subtract(movement.neutralAmount()), movement.averageOutgoingQty(),
+                                movement.outgoingQty().subtract(movement.averageOutgoingQty()).subtract(movement.neutralQty()),
+                                movement.fixedOutgoing().subtract(movement.neutralAmount()))
+                                .decreaseAmount().add(movement.neutralAmount());
                     } catch (IllegalArgumentException failure) {
                         throw error("SUMMARY_VALUE_BASIS", "warehouse_monthly_summary", row == null ? dimension : row,
                                 "Checkpoint tháng " + month + " tại kho " + number(dimension, "warehouse_id")

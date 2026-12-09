@@ -37,7 +37,7 @@ public class BackdatedInventoryController {
     }
 
     @PostMapping("/{id}/retry")
-    @Operation(summary = "Xếp lại yêu cầu replay bị lỗi", description = "Đọc lại chứng từ hiện tại rồi xử lý nền; giữ trạng thái phê duyệt và bảo vệ phạm vi công ty.")
+    @Operation(summary = "Xếp lại yêu cầu replay bị lỗi", description = "Chỉ ghi nhận hàng đợi rồi trả về, không chờ replay hoàn tất. Theo dõi state qua GET cùng đường dẫn; SUCCESS mới là đã commit. Bước ghi nhận giới hạn chờ khóa 1 giây; giữ trạng thái phê duyệt và phạm vi công ty.")
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> retry(@RequestHeader("cid") Long companyId,
                                    @RequestHeader(value = "uid", defaultValue = "system") String requester,

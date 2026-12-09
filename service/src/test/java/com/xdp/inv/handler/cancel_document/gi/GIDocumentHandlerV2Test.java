@@ -39,6 +39,8 @@ class GIDocumentHandlerV2Test {
         assertThat(result.getLotHistories()).singleElement().satisfies(history -> {
             assertThat(history.getQuantity()).isEqualByComparingTo("4");
             assertThat(history.getCommand()).isEqualTo("INCREASE");
+            assertThat(history.getInvTransactionId()).isEqualTo(2L);
+            assertThat(history.getInvTransactionId()).isNotEqualTo(20L);
         });
         assertThat(result.getItemWarehouseHistories()).hasSize(1);
         assertThat(result.getItemSiteHistories()).hasSize(1);

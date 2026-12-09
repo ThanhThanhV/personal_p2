@@ -141,7 +141,9 @@ public class GIDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
                     LotMasterDTO oldLot = MapperUtils.copy(lot, new LotMasterDTO());
                     lot.setAvailable(safe(lot.getAvailable()).add(quantity));
                     result.getLotHistories().add(LotHistoryDTO.buildHistory(
-                            lot, oldLot, header, movement, quantity,
+                            // Overload LotTransactionDTO dùng invTransactionId; overload generic
+                            // kèm quantity dùng getId() và sẽ lưu nhầm ID phân bổ vào history.
+                            lot, oldLot, header, movement,
                             ApplicationConstants.Command.INCREASE.name()));
                     ItemWarehouseDTO warehouse = warehouses.get(
                             CancellationSourceData.warehouseKey(movement));

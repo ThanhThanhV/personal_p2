@@ -50,6 +50,8 @@ import static com.xdp.inv.migrate.service.revalue.RevalueRows.text;
 @RegisterReflectionForBinding({InventoryRevalueResult.class, Difference.class, SourceReconciliation.class})
 public class InventoryRevalueService {
 
+    private static final int SUMMARY_ITEM_BATCH_SIZE = 16;
+
     private final InventoryRevalueRepository repository;
     private final InventoryResyncLockService stockLocks;
     private final RedisLockService locks;
@@ -68,6 +70,17 @@ public class InventoryRevalueService {
         if (protectedItems.isEmpty()) {
             return Set.of();
         }
+        List<Long> orderedItems = protectedItems.stream().sorted().toList();
+        // Hàng hóa độc lập về valuation. Giới hạn snapshot mỗi nhóm, giữ khóa công ty
+        // và cùng transaction cho toàn bộ lượt. Nhóm sau lỗi sẽ rollback cả nhóm trước.
+        for (int offset = 0; offset < orderedItems.size(); offset += SUMMARY_ITEM_BATCH_SIZE) {
+            refreshProtectedSummaryBatch(context, Set.copyOf(orderedItems.subList(offset,
+                    Math.min(offset + SUMMARY_ITEM_BATCH_SIZE, orderedItems.size()))));
+        }
+        return Set.copyOf(protectedItems);
+    }
+
+    private void refreshProtectedSummaryBatch(RequestContext context, Set<Long> protectedItems) {
         RevalueRows snapshot = repository.snapshot(context.getCompanyId(), protectedItems);
         locks.acquireItemLocksUntilTransactionCompletion(snapshot.all("inv_header").stream().map(header ->
                 RedisLockService.LockKeyBuilder.invHeader(context.getCompanyId(), id(header))).sorted().toList());
@@ -93,7 +106,7 @@ public class InventoryRevalueService {
         document.setItems(List.of(line));
         request.setDocuments(List.of(document));
         ObjectNode semantic = JSON.createObjectNode().put("operation", "refresh-protected-summary");
-        String originalDigest = fingerprint(snapshot, semantic);
+        String originalDigest = sourceDigest(snapshot, semantic);
         // Job báo cáo giữ snapshot giá AVERAGE_PERIOD như lúc WAC/merge; không chốt lại giá kỳ.
         // Calculator vẫn đối soát lịch sử/tiền, phía dưới chỉ cho phép ghi warehouse_monthly_summary.
         new InventoryRevalueCalculator(snapshot, protectedItems).calculateRecoveredDocuments(request);
@@ -110,13 +123,12 @@ public class InventoryRevalueService {
         }
         repository.publicationFence();
         if (!originalDigest.equals(
-                fingerprint(repository.snapshot(context.getCompanyId(), protectedItems), semantic))) {
+                sourceDigest(repository.sourceProof(context.getCompanyId(), protectedItems), semantic))) {
             throw error("PLAN_STALE", "warehouse_monthly_summary", null,
                     "Nguồn thay đổi khi dựng checkpoint; chạy lại job sau khi writer hoàn tất.");
         }
         repository.write(context,
                 changes.stream().filter(change -> "warehouse_monthly_summary".equals(change.table())).toList());
-        return Set.copyOf(protectedItems);
     }
 
     private ObjectNode snapshotHeader(RevalueRows snapshot, ObjectNode line) {
@@ -141,7 +153,7 @@ public class InventoryRevalueService {
                 refreshSummaries || repository.hasClosedSummary(context.getCompanyId(), currentMonth);
         ObjectNode command = JSON.createObjectNode().put("operation", "BACKDATED_POSTING")
                 .put("logId", logId).put("refreshSummaries", rebuildSummaries);
-        String before = fingerprint(snapshot, command);
+        String before = sourceDigest(snapshot, command);
         InventoryRevalueCalculator.Calculation result =
                 new InventoryRevalueCalculator(snapshot, itemIds).calculateBackdated(rebuildSummaries);
         List<RevalueRows.Change> changes = snapshot.changes();
@@ -179,7 +191,7 @@ public class InventoryRevalueService {
         repository.limitBackdatedPublicationTime();
         locks.tryItemLocksUntilTransactionCompletion(publishKeys);
         repository.publicationFence();
-        if (!before.equals(fingerprint(repository.snapshot(context.getCompanyId(), itemIds), command))
+        if (!before.equals(sourceDigest(repository.sourceProof(context.getCompanyId(), itemIds), command))
                 || !rebuildSummaries && repository.hasClosedSummary(context.getCompanyId(), currentMonth)) {
             throw error("PLAN_STALE", "inventory", null,
                     "Có giao dịch mới trong lúc tính lại. Toàn bộ thay đổi được hoàn tác; chạy lại yêu cầu.");
@@ -389,6 +401,14 @@ public class InventoryRevalueService {
     }
 
     private String fingerprint(RevalueRows snapshot, ObjectNode request) {
+        return fingerprint(snapshot, request, false);
+    }
+
+    private String sourceDigest(RevalueRows snapshot, ObjectNode request) {
+        return fingerprint(snapshot, request, true);
+    }
+
+    private String fingerprint(RevalueRows snapshot, ObjectNode request, boolean useSourceDigest) {
         MessageDigest hasher = sha256();
         hasher.update(InventoryRevalueCalculator.ENGINE.getBytes(StandardCharsets.UTF_8));
         hasher.update(LocalDate.now(InventoryRevalueCalculator.ZONE).withDayOfMonth(1)
@@ -401,7 +421,12 @@ public class InventoryRevalueService {
             for (ObjectNode row : snapshot.all(table).stream().sorted(Comparator.comparingLong(RevalueRows::id))
                     .toList()) {
                 // Hash tăng dần, không nhân đôi toàn bộ snapshot bằng StringBuilder trong heap.
-                hasher.update(row.toString().getBytes(StandardCharsets.UTF_8));
+                if (useSourceDigest && row.hasNonNull("_source_digest")) {
+                    hasher.update(Long.toString(id(row)).getBytes(StandardCharsets.UTF_8));
+                    hasher.update(text(row, "_source_digest").getBytes(StandardCharsets.UTF_8));
+                } else {
+                    hasher.update(row.toString().getBytes(StandardCharsets.UTF_8));
+                }
             }
         }
         return HexFormat.of().formatHex(hasher.digest());

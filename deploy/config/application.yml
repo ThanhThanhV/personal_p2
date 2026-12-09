@@ -53,7 +53,9 @@ spring:
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
     hikari:
-      connectionTimeout: 300000 #1 minutes
+      # API prod chỉ có 10–15 giây; pool bận phải báo lỗi sớm thay vì giữ request 5 phút.
+      connectionTimeout: ${DB_CONNECTION_TIMEOUT_MS:3000}
+      validationTimeout: ${DB_VALIDATION_TIMEOUT_MS:1000}
       maximumPoolSize: 16
       cachePrepStmts: true
       prepStmtCacheSize: 500

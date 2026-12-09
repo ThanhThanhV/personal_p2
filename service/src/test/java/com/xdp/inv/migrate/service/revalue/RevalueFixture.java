@@ -57,6 +57,25 @@ final class RevalueFixture {
         return rows;
     }
 
+    static RevalueRows neutralIssuePair() {
+        RevalueRows rows = RevalueFixture.company();
+        RevalueFixture.header(rows, 7, "GI-CANCELLED", "GI", "2026-08-20", 10000);
+        rows.get("inv_header", 7).put("canceled", true);
+        RevalueFixture.header(rows, 8, "REV-GI", "GI", "2026-08-20", 10000);
+        rows.get("inv_header", 8).put("ref_type", "DOCUMENT-CANCEL").put("ref_code", "GI-CANCELLED");
+        RevalueFixture.line(rows, 107, 7, 100, 100, 10000, 10);
+        RevalueFixture.line(rows, 108, 8, 100, 100, 10000, 10);
+        rows.get("inv_transaction", 108).put("ref_id", 107);
+        rows.get("inv_accounting", 1080).put("amount", -10000);
+        rows.get("inv_accounting", 1081).put("amount", -10000);
+        RevalueFixture.allocation(rows, 1008, 107, 7, 501, 10, 100, 100, "", "");
+        RevalueFixture.allocation(rows, 1009, 108, 8, 501, 10, 100, 100, "", "");
+        RevalueFixture.history(rows, 2008, 8, 108, 501, 100, 150, 190, 125, "INCREASE");
+        RevalueFixture.history(rows, 2009, 7, 107, 501, 100, 50, 90, 125, "DECREASE");
+        return rows;
+    }
+
+
     static InventoryRevalueRequest request(String code, long transaction, String newPrice) {
         Line line = new Line();
         line.setTransactionId(transaction);
