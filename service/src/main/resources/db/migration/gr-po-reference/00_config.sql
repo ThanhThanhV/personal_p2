@@ -6,11 +6,21 @@
 -- Không dùng SET LOCAL: các file check ROLLBACK nhưng tham số session vẫn được giữ.
 -- Phạm vi đã kiểm chứng: beta/nspace; snapshot 1.448 dòng Kho, 425 GR đủ, 1.080 GR chưa nhận.
 -- Chỉ đổi CID không biến bộ này thành migrate prod tổng quát; khác snapshot phải đối soát lại.
-SET scm_migrate.company_id='8399534749773824';
+SET scm_migrate.company_id=''; -- Bắt buộc điền CID công ty cần chạy, chỉ tại dòng này.
 SET scm_migrate.expected_database='nspace';
 SET scm_migrate.expected_server=''; -- IP máy chủ thực tế, lấy từ kết quả 00_check.sql.
 SET scm_migrate.expected_port='';   -- Cổng máy chủ thực tế, lấy từ kết quả 00_check.sql.
 SET scm_migrate.fm_disabled_confirmed='false'; -- Chỉ true sau xác minh FM runtime success=true/data=false.
+
+DO $company$
+BEGIN
+ IF current_setting('scm_migrate.company_id') !~ '^[1-9][0-9]{0,18}$' THEN
+  RAISE EXCEPTION 'Chưa khai báo CID hợp lệ: điền company_id trong 00_config.sql rồi chạy lại';
+ END IF;
+ IF current_setting('scm_migrate.company_id')::numeric>9223372036854775807 THEN
+  RAISE EXCEPTION 'CID vượt giới hạn bigint; kiểm tra lại mã công ty';
+ END IF;
+END $company$;
 
 SELECT current_setting('scm_migrate.company_id')::bigint AS company_id,
  current_database() AS database,inet_server_addr() AS server,inet_server_port() AS port;
