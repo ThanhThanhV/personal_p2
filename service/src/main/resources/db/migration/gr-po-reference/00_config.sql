@@ -4,6 +4,8 @@
 --    chạy toàn bộ 02_migrate.sql, cuối cùng 03_verify.sql.
 -- 3. Đổi tab/kết nối hoặc reconnect thì chạy lại config. SET chỉ giữ trong session hiện tại.
 -- Không dùng SET LOCAL: các file check ROLLBACK nhưng tham số session vẫn được giữ.
+-- Nếu migrate báo lỗi: chạy ROLLBACK; trước. Server/port là phía PostgreSQL,
+-- không phải localhost/port SSH tunnel. Chỉ điền sau khi xác nhận đúng môi trường/công ty.
 -- Phạm vi đã kiểm chứng: beta/nspace; snapshot 1.448 dòng Kho, 425 GR đủ, 1.080 GR chưa nhận.
 -- Chỉ đổi CID không biến bộ này thành migrate prod tổng quát; khác snapshot phải đối soát lại.
 SET scm_migrate.company_id=''; -- Bắt buộc điền CID công ty cần chạy, chỉ tại dòng này.
@@ -23,4 +25,8 @@ BEGIN
 END $company$;
 
 SELECT current_setting('scm_migrate.company_id')::bigint AS company_id,
- current_database() AS database,inet_server_addr() AS server,inet_server_port() AS port;
+ current_database() AS database,inet_server_addr() AS server,inet_server_port() AS port,
+ pg_is_in_recovery() AS replica,
+ current_setting('scm_migrate.expected_database') AS expected_database,
+ current_setting('scm_migrate.expected_server') AS expected_server,
+ current_setting('scm_migrate.expected_port') AS expected_port;

@@ -31,10 +31,22 @@ SET LOCAL statement_timeout='90s';
 SET LOCAL idle_in_transaction_session_timeout='60s';
 DO $target$
 BEGIN
+ IF nullif(current_setting('scm_migrate.expected_database',true),'') IS NULL
+ OR nullif(current_setting('scm_migrate.expected_server',true),'') IS NULL
+ OR nullif(current_setting('scm_migrate.expected_port',true),'') IS NULL THEN
+  RAISE EXCEPTION 'Chưa điền đủ database/server/port trong 00_config.sql; chạy ROLLBACK, kiểm tra kết nối rồi chạy lại config'
+   USING DETAIL=format('Kết nối hiện tại: database=%s, server=%s, port=%s, replica=%s',
+    current_database(),host(inet_server_addr()),inet_server_port(),pg_is_in_recovery());
+ END IF;
  IF current_database()<>current_setting('scm_migrate.expected_database')
  OR host(inet_server_addr()) IS DISTINCT FROM current_setting('scm_migrate.expected_server')
  OR inet_server_port()::text IS DISTINCT FROM current_setting('scm_migrate.expected_port') OR pg_is_in_recovery() THEN
-  RAISE EXCEPTION 'Sai cơ sở dữ liệu, địa chỉ/cổng máy chủ hoặc đang kết nối máy dự phòng; kiểm tra kết nối beta trước khi chạy';
+  RAISE EXCEPTION 'Kết nối không khớp cấu hình hoặc đang ở máy dự phòng; không thực hiện migrate'
+   USING DETAIL=format('Khai báo: database=%s, server=%s, port=%s. Hiện tại: database=%s, server=%s, port=%s, replica=%s',
+    current_setting('scm_migrate.expected_database'),current_setting('scm_migrate.expected_server'),
+    current_setting('scm_migrate.expected_port'),current_database(),host(inet_server_addr()),
+    inet_server_port(),pg_is_in_recovery()),
+   HINT='Chạy ROLLBACK; xác nhận đúng môi trường/công ty, chỉnh 00_config.sql rồi chạy lại trên cùng connection. Server/port là giá trị phía PostgreSQL, không phải localhost/port SSH tunnel.';
  END IF;
  IF current_setting('scm_migrate.fm_disabled_confirmed')<>'true' THEN
   RAISE EXCEPTION 'Chưa xác minh FM thực tế trả success=true và data=false cho công ty này; không được đóng GR khi chưa xác minh';
