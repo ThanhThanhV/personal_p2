@@ -1,5 +1,6 @@
+-- Chạy 00_config.sql MỘT LẦN trên cùng connection trước khi chạy file này.
 -- CHỈ ĐỌC: chạy toàn bộ file trước và sau migrate, không sửa dữ liệu.
--- Phạm vi cố định beta/nspace company 8399534749773824; không phải script prod tổng quát.
+-- Phạm vi cố định beta/nspace company đã khai báo trong 00_config.sql; không phải script prod tổng quát.
 -- Dòng tổng đầu tiên cho biết tổng lỗi. Tối đa 200 lỗi chi tiết kèm ID/mã phiếu ở phía dưới.
 -- Có lỗi không có nghĩa cứ chạy migrate là sửa được: 01_migrate.sql sẽ dừng khi không đủ bằng chứng.
 -- Không so sánh hoặc cộng quantity khác đơn vị; các trường hợp đó được báo lỗi riêng.
@@ -10,11 +11,11 @@ SELECT current_database() AS database,inet_server_addr() AS server,
 WITH warehouse AS (
  SELECT t.*,h.code inv_code FROM scm_inv_service.inv_transaction t
  JOIN scm_inv_service.inv_header h ON h.company_id=t.company_id AND h.id=t.inv_header_id
- WHERE t.company_id=8399534749773824 AND h.trans_type='GR-PO' AND h.status=1
+ WHERE t.company_id=current_setting('scm_migrate.company_id')::bigint AND h.trans_type='GR-PO' AND h.status=1
  AND t.status IS DISTINCT FROM 0 AND t.status IS DISTINCT FROM 4
  AND NOT coalesce(h.canceled,false) AND coalesce(h.ref_type,'')<>'DOCUMENT-CANCEL'
 ), usage AS (
- SELECT * FROM scm_po_service.ref_usage WHERE company_id=8399534749773824
+ SELECT * FROM scm_po_service.ref_usage WHERE company_id=current_setting('scm_migrate.company_id')::bigint
  AND source_type='GR' AND target_type='INV-GR' AND status=1
 ), matched AS (
  SELECT t.*,g.id gr_line_id,g.header_id gr_header_id,g.code gr_line_code,gh.code gr_code,
@@ -40,7 +41,7 @@ WITH warehouse AS (
  LEFT JOIN scm_po_service.gr_transaction g ON g.company_id=h.company_id AND g.header_id=h.id
  AND g.status IS DISTINCT FROM 0 AND g.status IS DISTINCT FROM 4 AND g.quantity>0
  LEFT JOIN received r ON r.ref_id=g.id
- WHERE h.company_id=8399534749773824 AND h.trans_type='GR-PO' AND h.status=1
+ WHERE h.company_id=current_setting('scm_migrate.company_id')::bigint AND h.trans_type='GR-PO' AND h.status=1
  GROUP BY h.id,h.code,h.request_status,h.inventory_progress,h.inventory_synced,
  h.inventory_closed,h.inventory_close_state
 ), issues AS (
@@ -78,12 +79,12 @@ WITH warehouse AS (
  UNION ALL
  SELECT 'OVER_RECEIVED',g.id,NULL,'Tổng lượng Kho vượt lượng dòng GR; không được cắt hoặc bù chéo dòng',
  jsonb_build_object('gr_qty',g.quantity,'warehouse_qty',r.quantity)
- FROM received r JOIN scm_po_service.gr_transaction g ON g.id=r.ref_id AND g.company_id=8399534749773824
+ FROM received r JOIN scm_po_service.gr_transaction g ON g.id=r.ref_id AND g.company_id=current_setting('scm_migrate.company_id')::bigint
  WHERE r.quantity>g.quantity AND NOT EXISTS(SELECT 1 FROM warehouse t WHERE t.ref_id=g.id AND t.unit IS DISTINCT FROM g.unit)
  UNION ALL
  SELECT 'OVER_USAGE',g.id,NULL,'Tổng lượng ref_usage vượt lượng dòng GR',
  jsonb_build_object('gr_qty',g.quantity,'usage_qty',u.quantity)
- FROM consumed u JOIN scm_po_service.gr_transaction g ON g.id=u.source_trans_id AND g.company_id=8399534749773824
+ FROM consumed u JOIN scm_po_service.gr_transaction g ON g.id=u.source_trans_id AND g.company_id=current_setting('scm_migrate.company_id')::bigint
  WHERE u.quantity>g.quantity AND NOT EXISTS(SELECT 1 FROM usage x WHERE x.source_trans_id=g.id AND x.unit IS DISTINCT FROM g.unit)
  UNION ALL
  SELECT 'GR_PROGRESS',g.id,g.code,'Trạng thái GR không khớp lượng Kho thực nhận; xem trạng thái mong đợi',
@@ -110,7 +111,7 @@ WITH warehouse AS (
  SELECT 0 sort,'SUMMARY' rule,NULL::bigint id,NULL::text code,
  CASE WHEN count(*)=0 THEN 'Không phát hiện lệch trong các kiểm tra của snapshot này'
  ELSE 'Có vấn đề cần xem chi tiết; chỉ hiển thị tối đa 200 dòng, tổng số lỗi trong detail' END message,
- jsonb_build_object('total_issues',count(*),'company_id',8399534749773824,
+ jsonb_build_object('total_issues',count(*),'company_id',current_setting('scm_migrate.company_id')::bigint,
  'warehouse_lines',(SELECT count(*) FROM warehouse),'active_usage',(SELECT count(*) FROM usage),
  'issues_by_rule',(SELECT coalesce(jsonb_object_agg(rule,quantity),'{}'::jsonb)
  FROM (SELECT rule,count(*) quantity FROM issues GROUP BY rule) counts)) detail FROM issues
