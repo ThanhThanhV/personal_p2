@@ -1,5 +1,5 @@
 -- Chạy 00_config.sql MỘT LẦN trên cùng connection trước khi chạy file này.
--- CID/database/FM lấy từ 00_config.sql; IP/port tự thu thập tại connection chạy config.
+-- CID/database lấy từ 00_config.sql; IP/port tự thu thập tại connection chạy config.
 -- Chạy 01_check.sql trước; xem từng vấn đề rồi mới chạy file này và 03_verify.sql sau đó.
 -- Tên file không có tiền tố V/R: chạy tay, không được đổi thành migration Flyway tự động.
 -- Dữ liệu beta đã migrate rồi: chỉ cần chạy check/verify, không cần apply lại nếu không có lệch.
@@ -7,8 +7,9 @@
 -- Không tự chạy bởi Flyway. Cuối file COMMIT; muốn chạy thử thì đổi thành ROLLBACK.
 -- 00_config.sql tự thu thập IP/port; vẫn cần chọn đúng database/CID trước khi chạy.
 -- Có thể xem: SELECT current_database(), inet_server_addr(), inet_server_port(), pg_is_in_recovery();
--- Chỉ đổi fm_disabled_confirmed thành true sau khi FM runtime trả success=true, data=false
--- cho company này/application scm-po-service. SQL không gọi HTTP để tự xác minh FM.
+-- Theo yêu cầu migrate: Kho nhận đủ từng dòng GR-PO thì đóng GR, không chặn bởi FM.
+-- CLOSED là trạng thái đóng GR theo Kho trong lượt migrate này; không xác nhận FM đã đóng.
+-- Cuối file trả danh sách GR nhận đủ để đối soát/xử lý FM riêng sau, không tự gọi FM.
 -- Có lỗi thì chạy ROLLBACK; trước khi chạy lại. Không bỏ guard hoặc sửa số kỳ vọng để ép chạy.
 -- Backup trước sửa được lưu trong schema scm_migration_backup, tên bảng trả ở cuối file.
 -- Cần quyền CREATE schema/table. Backup chứa dữ liệu công ty, giữ quyền truy cập phù hợp.
@@ -17,7 +18,7 @@
 -- GrInventoryProgressService.calculate tính riêng từng dòng; không bù thừa dòng này cho thiếu dòng khác.
 -- Chưa nhận: open/NONE, inventory_synced=false, inventory_closed=false, close_state=NONE.
 -- Nhận một phần: partial/PARTIAL, inventory_synced=true, inventory_closed=false, close_state=NONE.
--- Nhận đủ mọi dòng + FM xác minh không dùng: close/COMPLETE, synced=true, closed=true, close_state=CLOSED.
+-- Nhận đủ mọi dòng: close/COMPLETE, synced=true, closed=true, close_state=CLOSED, có close_date.
 -- status là trạng thái phê duyệt riêng; không gán open/partial/close vào cột status.
 -- Runtime có DRAFT/PENDING nhưng script chỉ sửa Kho approved hoặc pending đã chứng minh ghi sổ.
 -- Bộ này cố định snapshot 425 COMPLETE + 1.080 NONE; nếu có PARTIAL mới sẽ dừng để đánh giá lại.
@@ -47,9 +48,6 @@ BEGIN
     current_setting('scm_migrate.expected_port'),current_database(),host(inet_server_addr()),
     inet_server_port(),pg_is_in_recovery()),
    HINT='Chạy ROLLBACK; xác nhận đúng database/công ty rồi chạy lại 00_config.sql trên cùng connection. IP/port tự lấy từ PostgreSQL, không cần nhập port SSH tunnel.';
- END IF;
- IF current_setting('scm_migrate.fm_disabled_confirmed')<>'true' THEN
-  RAISE EXCEPTION 'Chưa xác minh FM thực tế trả success=true và data=false cho công ty này; không được đóng GR khi chưa xác minh';
  END IF;
  IF EXISTS(SELECT 1 FROM pg_trigger g JOIN pg_class t ON t.oid=g.tgrelid
  JOIN pg_namespace n ON n.oid=t.relnamespace WHERE n.nspname IN('scm_inv_service','scm_po_service')
@@ -157,7 +155,8 @@ BEGIN
       AND source_type='GR' AND target_type='INV-GR' AND status=1) = (1448 + (SELECT count(*) FROM orphan_usage))) THEN RAISE EXCEPTION 'Có ref_usage hoạt động ngoài các dòng Kho đã đối chiếu và tham chiếu mồ côi được phép gỡ; dừng để kiểm tra'; END IF;
  IF NOT (NOT ((SELECT EXISTS(SELECT 1 FROM gr_plan WHERE over_received)))) THEN RAISE EXCEPTION 'Tổng lượng Kho vượt số lượng yêu cầu của ít nhất một dòng GR; không bù chéo giữa các dòng hoặc cắt lượng vượt'; END IF;
  IF NOT (NOT ((SELECT EXISTS(SELECT 1 FROM gr_plan p JOIN scm_po_service.gr_header h ON h.company_id=current_setting('scm_migrate.company_id')::bigint AND h.id=p.id
-      WHERE h.request_status='close' AND NOT coalesce(h.inventory_closed,false))))) THEN RAISE EXCEPTION 'Có GR đã đóng thủ công; dừng để tránh đổi thành đóng tự động hoặc tự mở lại'; END IF;
+      WHERE h.request_status='close' AND NOT coalesce(h.inventory_closed,false)
+      AND p.progress<>'COMPLETE')))) THEN RAISE EXCEPTION 'Có GR đóng thủ công nhưng Kho chưa nhận đủ; dừng để tránh tự mở lại phiếu'; END IF;
  IF (SELECT count(*) FROM gr_plan WHERE progress='COMPLETE')<>425 OR (SELECT count(*) FROM gr_plan WHERE progress='NONE')<>1080 THEN RAISE EXCEPTION 'Phạm vi GR khác snapshot đã đối soát: cần đúng 425 phiếu nhận đủ và 1.080 phiếu chưa nhận; không sửa số kiểm tra để ép chạy'; END IF;
 END $guard$;
 SELECT progress,count(*) FROM gr_plan GROUP BY progress;
@@ -195,8 +194,9 @@ UPDATE scm_po_service.gr_header h SET request_status=p.request_status,
       close_date=CASE WHEN p.inventory_closed THEN coalesce(h.close_date,clock_timestamp()) ELSE h.close_date END,
       version=coalesce(h.version,0)+1,modified_date=clock_timestamp(),update_by='migration-gr-inventory-20261208'
       FROM gr_plan p WHERE h.company_id=current_setting('scm_migrate.company_id')::bigint AND h.id=p.id AND
-      (h.request_status,h.inventory_progress,h.inventory_synced,h.inventory_close_state,h.inventory_closed)
-      IS DISTINCT FROM(p.request_status,p.progress,p.synced,p.close_state,p.inventory_closed);
+      ((h.request_status,h.inventory_progress,h.inventory_synced,h.inventory_close_state,h.inventory_closed)
+      IS DISTINCT FROM(p.request_status,p.progress,p.synced,p.close_state,p.inventory_closed)
+      OR (p.inventory_closed AND h.close_date IS NULL));
 DELETE FROM orphan_usage;
 DO $verify$
 BEGIN
@@ -206,8 +206,15 @@ BEGIN
  IF NOT ((SELECT count(*) FROM scm_po_service.ref_usage WHERE company_id=current_setting('scm_migrate.company_id')::bigint AND source_type='GR' AND target_type='INV-GR' AND status=1) = 1448) THEN RAISE EXCEPTION 'Hậu kiểm không đạt: số ref_usage GR sang Kho đang hoạt động phải là 1.448; không được commit'; END IF;
  IF NOT ((SELECT count(*) FROM gr_plan p JOIN scm_po_service.gr_header h ON h.company_id=current_setting('scm_migrate.company_id')::bigint AND h.id=p.id
       WHERE (h.request_status,h.inventory_progress,h.inventory_synced,h.inventory_close_state,h.inventory_closed)
-      IS NOT DISTINCT FROM(p.request_status,p.progress,p.synced,p.close_state,p.inventory_closed)) = 1505) THEN RAISE EXCEPTION 'Hậu kiểm không đạt: trạng thái yêu cầu và các cờ tiến độ của 1.505 GR chưa khớp; không được commit'; END IF;
+      IS NOT DISTINCT FROM(p.request_status,p.progress,p.synced,p.close_state,p.inventory_closed)
+      AND (NOT p.inventory_closed OR h.close_date IS NOT NULL)) = 1505) THEN RAISE EXCEPTION 'Hậu kiểm không đạt: trạng thái yêu cầu, các cờ tiến độ hoặc ngày đóng của 1.505 GR chưa khớp; không được commit'; END IF;
 END $verify$;
 SELECT * FROM migration_backup_manifest ORDER BY source_table;
+SELECT h.id AS gr_header_id,h.code AS gr_code,h.request_status,h.inventory_progress,
+ h.inventory_synced,h.inventory_closed,h.inventory_close_state,h.close_date,
+ 'Đã đóng GR theo lượng Kho; FM chưa được SQL xác minh/thực hiện, xử lý riêng nếu cần' AS luu_y_fm
+FROM gr_plan p JOIN scm_po_service.gr_header h
+ ON h.company_id=current_setting('scm_migrate.company_id')::bigint AND h.id=p.id
+WHERE p.progress='COMPLETE' ORDER BY h.id;
 -- Chỉ đến đây khi toàn bộ guard/hậu kiểm đã đạt. Không chạy riêng COMMIT nếu trước đó có lỗi.
 COMMIT;

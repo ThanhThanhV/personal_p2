@@ -1,6 +1,6 @@
 -- CHỈ KHAI BÁO MỘT LẦN trong cùng tab SQL/connection; không sửa CID ở file khác.
 -- 1. Chạy file này ngoài transaction (autocommit), sau đó chạy 01_check.sql.
--- 2. Nếu cần sửa, xác minh database/CID và FM, chỉnh các giá trị dưới đây rồi chạy lại config;
+-- 2. Nếu cần sửa, xác minh database/CID rồi chạy lại config;
 --    chạy toàn bộ 02_migrate.sql, cuối cùng 03_verify.sql.
 -- 3. Đổi tab/kết nối hoặc reconnect thì chạy lại config. SET chỉ giữ trong session hiện tại.
 -- Không dùng SET LOCAL: các file check ROLLBACK nhưng tham số session vẫn được giữ.
@@ -12,7 +12,8 @@ SET scm_migrate.company_id=''; -- Bắt buộc điền CID công ty cần chạy
 SET scm_migrate.expected_database='nspace';
 SELECT set_config('scm_migrate.expected_server',coalesce(host(inet_server_addr()),''),false),
        set_config('scm_migrate.expected_port',coalesce(inet_server_port()::text,''),false);
-SET scm_migrate.fm_disabled_confirmed='false'; -- Chỉ true sau xác minh FM runtime success=true/data=false.
+-- Quy tắc migrate: Kho nhận đủ từng dòng GR-PO thì đóng GR theo dữ liệu Kho.
+-- Không gọi/xác nhận đóng FM trong SQL; nếu cần sẽ xử lý FM riêng sau.
 
 DO $company$
 BEGIN

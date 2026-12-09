@@ -60,6 +60,7 @@ GROUP BY 1,2,3,4,5 ORDER BY 1;
 ROLLBACK;
 
 -- Báo cáo chi tiết độc lập, cùng tiêu chí với 01_check.sql.
+-- Chạy 00_config.sql MỘT LẦN trên cùng connection trước khi chạy file này.
 -- CHỈ ĐỌC: chạy toàn bộ file trước và sau migrate, không sửa dữ liệu.
 -- Phạm vi cố định beta/nspace company đã khai báo trong 00_config.sql; không phải script prod tổng quát.
 -- Dòng tổng đầu tiên cho biết tổng lỗi. Tối đa 200 lỗi chi tiết kèm ID/mã phiếu ở phía dưới.
@@ -95,7 +96,7 @@ WITH warehouse AS (
  SELECT source_trans_id,sum(quantity) quantity FROM usage GROUP BY source_trans_id
 ), gr_progress AS (
  SELECT h.id,h.code,h.request_status,h.inventory_progress,h.inventory_synced,
- h.inventory_closed,h.inventory_close_state,
+ h.inventory_closed,h.inventory_close_state,h.close_date,
  CASE WHEN count(g.id)>0 AND bool_and(coalesce(r.quantity,0)=g.quantity) THEN 'COMPLETE'
  WHEN bool_or(coalesce(r.quantity,0)>0) THEN 'PARTIAL' ELSE 'NONE' END expected_progress
  FROM scm_po_service.gr_header h
@@ -104,7 +105,7 @@ WITH warehouse AS (
  LEFT JOIN received r ON r.ref_id=g.id
  WHERE h.company_id=current_setting('scm_migrate.company_id')::bigint AND h.trans_type='GR-PO' AND h.status=1
  GROUP BY h.id,h.code,h.request_status,h.inventory_progress,h.inventory_synced,
- h.inventory_closed,h.inventory_close_state
+ h.inventory_closed,h.inventory_close_state,h.close_date
 ), issues AS (
  SELECT 'WAREHOUSE_METADATA' rule,t.id id,t.inv_code code,
  'Kho thiếu/sai GR nguồn, mã phiếu/dòng, trạng thái, hàng/site/kho, đơn vị hoặc snapshot lượng lệnh nhập' message,
@@ -152,12 +153,14 @@ WITH warehouse AS (
  jsonb_build_object('actual_request_status',g.request_status,'actual_progress',g.inventory_progress,
  'actual_closed',g.inventory_closed,'expected_progress',g.expected_progress,
  'expected_request_status',CASE g.expected_progress WHEN 'COMPLETE' THEN 'close' WHEN 'PARTIAL' THEN 'partial' ELSE 'open' END,
- 'note','Đóng COMPLETE cần xác minh FM tắt; GR đóng tay/FM bật phải review riêng')
+ 'actual_close_date',g.close_date,
+ 'note','Kho nhận đủ thì đóng GR theo chính sách migrate; FM xử lý riêng sau, SQL không xác nhận FM đã đóng')
  FROM gr_progress g WHERE (g.request_status,g.inventory_progress,g.inventory_synced,g.inventory_closed,g.inventory_close_state)
  IS DISTINCT FROM (
  CASE g.expected_progress WHEN 'COMPLETE' THEN 'close' WHEN 'PARTIAL' THEN 'partial' ELSE 'open' END,
  g.expected_progress,g.expected_progress IN('COMPLETE','PARTIAL'),g.expected_progress='COMPLETE',
  CASE WHEN g.expected_progress='COMPLETE' THEN 'CLOSED' ELSE 'NONE' END)
+ OR (g.expected_progress='COMPLETE' AND g.close_date IS NULL)
  UNION ALL
  SELECT 'SNAPSHOT_SCOPE',NULL,NULL,'Phạm vi khác snapshot đã duyệt; không chạy 02_migrate.sql hoặc đổi số guard để ép chạy',
  jsonb_build_object('warehouse_lines',(SELECT count(*) FROM warehouse),'expected_warehouse_lines',1448,
