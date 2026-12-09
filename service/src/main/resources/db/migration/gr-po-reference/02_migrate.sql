@@ -1,11 +1,11 @@
 -- Chạy 00_config.sql MỘT LẦN trên cùng connection trước khi chạy file này.
--- Mọi tham số CID/database/server/port/FM lấy từ 00_config.sql, không sửa ở file này.
+-- CID/database/FM lấy từ 00_config.sql; IP/port tự thu thập tại connection chạy config.
 -- Chạy 01_check.sql trước; xem từng vấn đề rồi mới chạy file này và 03_verify.sql sau đó.
 -- Tên file không có tiền tố V/R: chạy tay, không được đổi thành migration Flyway tự động.
 -- Dữ liệu beta đã migrate rồi: chỉ cần chạy check/verify, không cần apply lại nếu không có lệch.
 -- MIGRATE THỦ CÔNG beta/nspace, company đã khai báo trong 00_config.sql. Chạy TOÀN BỘ file cùng session.
 -- Không tự chạy bởi Flyway. Cuối file COMMIT; muốn chạy thử thì đổi thành ROLLBACK.
--- Điền expected_server/expected_port theo kết nối beta đã xác minh (IP server, không phải hostname).
+-- 00_config.sql tự thu thập IP/port; vẫn cần chọn đúng database/CID trước khi chạy.
 -- Có thể xem: SELECT current_database(), inet_server_addr(), inet_server_port(), pg_is_in_recovery();
 -- Chỉ đổi fm_disabled_confirmed thành true sau khi FM runtime trả success=true, data=false
 -- cho company này/application scm-po-service. SQL không gọi HTTP để tự xác minh FM.
@@ -34,7 +34,7 @@ BEGIN
  IF nullif(current_setting('scm_migrate.expected_database',true),'') IS NULL
  OR nullif(current_setting('scm_migrate.expected_server',true),'') IS NULL
  OR nullif(current_setting('scm_migrate.expected_port',true),'') IS NULL THEN
-  RAISE EXCEPTION 'Chưa điền đủ database/server/port trong 00_config.sql; chạy ROLLBACK, kiểm tra kết nối rồi chạy lại config'
+  RAISE EXCEPTION 'Chưa có cấu hình kết nối hợp lệ; chạy ROLLBACK rồi chạy riêng 00_config.sql trên cùng connection TCP'
    USING DETAIL=format('Kết nối hiện tại: database=%s, server=%s, port=%s, replica=%s',
     current_database(),host(inet_server_addr()),inet_server_port(),pg_is_in_recovery());
  END IF;
@@ -46,7 +46,7 @@ BEGIN
     current_setting('scm_migrate.expected_database'),current_setting('scm_migrate.expected_server'),
     current_setting('scm_migrate.expected_port'),current_database(),host(inet_server_addr()),
     inet_server_port(),pg_is_in_recovery()),
-   HINT='Chạy ROLLBACK; xác nhận đúng môi trường/công ty, chỉnh 00_config.sql rồi chạy lại trên cùng connection. Server/port là giá trị phía PostgreSQL, không phải localhost/port SSH tunnel.';
+   HINT='Chạy ROLLBACK; xác nhận đúng database/công ty rồi chạy lại 00_config.sql trên cùng connection. IP/port tự lấy từ PostgreSQL, không cần nhập port SSH tunnel.';
  END IF;
  IF current_setting('scm_migrate.fm_disabled_confirmed')<>'true' THEN
   RAISE EXCEPTION 'Chưa xác minh FM thực tế trả success=true và data=false cho công ty này; không được đóng GR khi chưa xác minh';
